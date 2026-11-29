@@ -1,0 +1,263 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Chess } from 'chess.js';
+import { ApiClient, ApiRequestError, ensurePlayerAuthorization, getOrCreatePlayerId } from '../api/client';
+import { DEFAULT_BOT_LEVEL } from '../api/opponent';
+import type { PlaySessionRead, PositionAnalysisLine, VariantName } from '../api/types';
+import { VARIANT_NAMES } from '../variants';
+import { VariantAnalysisBoard } from './VariantAnalysisBoard';
+import { OwnedGameReview } from './OwnedGameReview';
+import { CoachBoard } from './CoachBoard';
+import { PositionHealthPanel } from './PositionHealthPanel';
+import { readHealthPanel } from '../healthPanel';
+import { ANNOTATION_SYMBOLS, analysisMoveLabel, analysisReplay, annotateMove, commitAnalysisMoves, createAnalysisTree, deleteMove, exportAnalysisPgn, promoteVariation, type AnalysisTree } from './analysisTree';
+import { AnalysisDesk } from './AnalysisDesk';
+import { EnginePane } from './EnginePane';
+import { EvaluationGraph } from './EvaluationGraph';
+import { NotationFrame, NotationPane } from './NotationPane';
+import { evaluationLabel, finishedProbability, lineProbability } from './evaluation';
+import { useEngine } from './useEngine';
+import { useLineKeys } from './useLineKeys';
+import { Button, Field, Panel } from './Primitives';
+import './WorkingScreens.css';
+import './AnalysisScreen.css';
+
+interface AnalysisScreenProps {
+  gameId?: string;
+  initialPly?: number;
+  onPlayFromHere?: (session: PlaySessionRead, fen: string) => void;
+}
+
+async function startPlayFromPosition(fen: string): Promise<PlaySessionRead> {
+  const playerId = await ensurePlayerAuthorization(getOrCreatePlayerId());
+  const game = await ApiClient.createGame({
+    pgn: `[FEN "${fen}"]\n[SetUp "1"]\n\n`,
+    player_id: playerId,
+    owner_color: fen.split(' ')[1] === 'b' ? 'black' : 'white',
+  });
+  return ApiClient.createPlaySession({
+    player_id: playerId,
+    game_id: game.id,
+    opponent_config: { provider: 'stockfish', bot_level: DEFAULT_BOT_LEVEL },
+  });
+}
+
+export function AnalysisScreen({ gameId, initialPly, onPlayFromHere }: AnalysisScreenProps) {
+  return gameId
+    ? <OwnedGameReview key={gameId} gameId={gameId} initialPly={initialPly} onPlayFromHere={onPlayFromHere} startPlayFromPosition={startPlayFromPosition} />
+    : <FreeAnalysis onPlayFromHere={onPlayFromHere} />;
+}
+
+/**
+ * Standard chess keeps the variation tree, and keeps it while a variant board
+ * is open; a variant board takes its rules from the server and starts from the
+ * variant's start position each time it is opened.
+ */
+function FreeAnalysis({ onPlayFromHere }: Pick<AnalysisScreenProps, 'onPlayFromHere'>) {
+  const [variant, setVariant] = useState<VariantName>('chess');
+  const [pending, setPending] = useState<VariantName>('chess');
+  // Opening a board disables its button; focus goes to the board opened, not the page.
+  const boardHeading = useRef<HTMLHeadingElement>(null);
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current) boardHeading.current?.focus();
+    opened.current = true;
+  }, [variant]);
+  return <div className="analysis-screen working-screen">
+    <header className="analysis-header">
+      <div className="analysis-header__title">
+        <h2>Analysis Board</h2>
+        <h3 ref={boardHeading} tabIndex={-1}>{VARIANT_NAMES[variant]} board</h3>
+      </div>
+      <form className="analysis-header__variant" aria-label="Choose a variant" onSubmit={event => { event.preventDefault(); setVariant(pending); }}>
+        <label htmlFor="analysis-variant">Variant</label>
+        <select id="analysis-variant" aria-describedby="analysis-variant-note" value={pending} onChange={event => setPending(event.target.value as VariantName)}>
+          {(Object.keys(VARIANT_NAMES) as VariantName[]).map(name => <option key={name} value={name}>{VARIANT_NAMES[name]}</option>)}
+        </select>
+        <Button type="submit" disabled={pending === variant}>Open {VARIANT_NAMES[pending]} board</Button>
+        <p id="analysis-variant-note" className="meta" data-quiet={pending === variant ? 'true' : undefined}>The Standard board keeps its moves while another variant is open; a variant board starts from its start position each time it is opened.</p>
+      </form>
+    </header>
+    <FreeAnalysisBoard onPlayFromHere={onPlayFromHere} hidden={variant !== 'chess'} />
+    {variant !== 'chess' && <VariantAnalysisBoard key={variant} variant={variant} />}
+  </div>;
+}
+
+function FreeAnalysisBoard({ onPlayFromHere, hidden }: Pick<AnalysisScreenProps, 'onPlayFromHere'> & { hidden: boolean }) {
+  const fenField = useRef<HTMLInputElement>(null);
+  const revision = useRef(0);
+  const loadGeneration = useRef(0);
+  const [study, setStudy] = useState(() => ({ tree: createAnalysisTree(), selected: 0, revision: 0 }));
+  const { tree, selected } = study;
+  const fen = tree.nodes[selected].fen;
+  const replay = useMemo(() => analysisReplay(tree, selected), [tree, selected]);
+  const [status, setStatus] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [fenInput, setFenInput] = useState(fen);
+  const [preview, setPreview] = useState<{ revision: number; moves: string[] } | null>(null);
+  const engine = useEngine(fen, study.revision);
+  const { evaluation } = engine;
+  // White's chances of every position seen so far, for the graph. Positions not seen yet stay open.
+  const [chances, setChances] = useState<Record<string, number | null>>({});
+  const best = evaluation.state === 'ready' ? evaluation.lines[0] : undefined;
+  const ended = useMemo(() => finishedProbability(fen), [fen]);
+  useEffect(() => {
+    if (best) setChances(known => ({ ...known, [fen]: lineProbability(best) }));
+  }, [best, fen]);
+  const shownLine = useMemo(() => {
+    if (preview?.revision !== study.revision) return null;
+    try {
+      const line = commitAnalysisMoves(tree, selected, preview.moves);
+      return analysisReplay(line.tree, line.selected);
+    } catch { return null; }
+  }, [preview, study.revision, tree, selected]);
+
+  // Invalidate in the interaction itself, not just effect cleanup: A → B → A
+  // must not allow the first A response to become current again.
+  const selectPosition = (nextTree: AnalysisTree, next: number) => {
+    revision.current += 1;
+    loadGeneration.current += 1;
+    setPreview(null);
+    setStudy({ tree: nextTree, selected: next, revision: revision.current });
+    setFenInput(nextTree.nodes[next].fen);
+    setError(null);
+    setStatus('');
+  };
+  // Symbols, comments and the order of variations change the sheet, not the position.
+  const editTree = (change: (tree: AnalysisTree) => AnalysisTree) => setStudy(current => ({ ...current, tree: change(current.tree) }));
+  useLineKeys(tree, selected, id => selectPosition(tree, id), !hidden && !loading);
+
+  useEffect(() => () => {
+    loadGeneration.current += 1;
+  }, []);
+
+  const handleMoves = (moves: string[]) => {
+    const next = commitAnalysisMoves(tree, selected, moves);
+    selectPosition(next.tree, next.selected);
+  };
+
+  const handleLoadFen = async () => {
+    const generation = ++loadGeneration.current;
+    let nextTree: AnalysisTree;
+    try {
+      nextTree = createAnalysisTree(fenInput);
+    } catch {
+      setError('Invalid FEN');
+      setStatus('');
+      fenField.current?.focus();
+      return;
+    }
+    const candidateFen = nextTree.nodes[0].fen;
+    setError(null);
+    setStatus('Validating FEN. The existing tree remains available.');
+    const accept = (result: { state: 'ready'; lines: PositionAnalysisLine[] } | { state: 'error'; message: string; busy: boolean }) => {
+      selectPosition(nextTree, 0);
+      engine.accept(revision.current, result);
+      setStatus('Position loaded. Started a new variation tree.');
+    };
+    try {
+      const playerId = await ensurePlayerAuthorization(getOrCreatePlayerId());
+      if (loadGeneration.current !== generation) return;
+      const result = await ApiClient.analyzePosition({ player_id: playerId, fen: candidateFen });
+      if (loadGeneration.current !== generation) return;
+      if (new Chess(result.fen).fen() !== candidateFen) throw new Error('Engine returned a different position. Try loading the FEN again.');
+      accept({ state: 'ready', lines: result.lines });
+    } catch (caught) {
+      if (loadGeneration.current !== generation) return;
+      // The endpoint validates the position before any pool/search 503.
+      if (caught instanceof ApiRequestError && caught.status === 503) {
+        accept({ state: 'error', message: caught.message, busy: true });
+      } else {
+        setStatus('');
+        setError(caught instanceof ApiRequestError && caught.status === 422
+          ? `Invalid FEN. ${caught.message}`
+          : caught instanceof Error ? caught.message : 'Could not validate this FEN.');
+        fenField.current?.focus();
+      }
+    }
+  };
+
+  const playFromHere = async () => {
+    if (!onPlayFromHere) return;
+    loadGeneration.current += 1;
+    setLoading(true);
+    setError(null);
+    try {
+      onPlayFromHere(await startPlayFromPosition(fen), fen);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Failed to start game');
+    } finally { setLoading(false); }
+  };
+
+  const node = tree.nodes[selected];
+  const board = shownLine ?? replay;
+  const probability = ended ?? (best ? lineProbability(best) : chances[fen] ?? null);
+  // `display: contents` keeps the board's parts direct children of the screen's grid.
+  return <div data-testid="standard-analysis" style={{ display: hidden ? 'none' : 'contents' }}>
+    {error && <p role="alert">{error}</p>}
+    <p role="status" className="analysis-status">{loading ? 'Loading...' : status}</p>
+    <AnalysisDesk title="Analysis Board" hidden={hidden} probability={probability} score={best ? evaluationLabel(best) : null} panesLabel="Analysis controls"
+      replayLabel="Replay navigation" tree={tree} selected={selected} onSelect={id => selectPosition(tree, id)}
+      engineOn={evaluation.state !== 'off'} onEngine={() => { setPreview(null); engine.toggle(); }}
+      board={(bar, flipped) => <CoachBoard controls={bar} flipped={flipped} editableReplay fen={tree.nodes[0].fen} pgn={board.pgn} preview={shownLine !== null}
+        selectedPly={board.selectedPly} onSelectedPlyChange={ply => selectPosition(tree, replay.path[ply])}
+        onMove={uci => handleMoves([uci])} disabled={loading} testId="free-analysis-board" />}
+      panes={<>
+        <EnginePane engine={engine} fen={fen} onPreview={moves => setPreview(moves && { revision: study.revision, moves })}
+          onPlay={moves => {
+            if (study.revision !== revision.current) return;
+            try { handleMoves(moves); }
+            catch { setError('The engine line is not legal in this position. Retry analysis.'); }
+          }} />
+        <section className="analysis-notation" aria-label="Variation tree">
+          <h3 className="visually-hidden">Variations</h3>
+          <NotationFrame fen={fen} foot={<div className="notation-tools">
+            <div className="notation-symbols" role="group" aria-label="Annotation symbol">
+              {ANNOTATION_SYMBOLS.map(([symbol, name]) => <button key={symbol} type="button" data-symbol={symbol} aria-label={name} title={name}
+                aria-pressed={node.symbol === symbol} disabled={selected === 0}
+                onClick={() => editTree(current => annotateMove(current, selected, { symbol: node.symbol === symbol ? undefined : symbol }))}>{symbol}</button>)}
+            </div>
+            <button type="button" disabled={promoteVariation(tree, selected) === tree} title="Make this variation the main line"
+              onClick={() => editTree(current => promoteVariation(current, selected))}>Promote</button>
+            <button type="button" disabled={selected === 0} title="Delete this move and the moves after it"
+              onClick={() => { const cut = deleteMove(tree, selected); selectPosition(cut.tree, cut.selected); }}>Delete</button>
+            <input type="text" aria-label="Comment on this move" placeholder={selected === 0 ? 'Select a move to add a comment' : `Comment on ${node.san}`}
+              disabled={selected === 0} value={node.comment ?? ''} autoComplete="off"
+              onChange={event => { const comment = event.target.value; editTree(current => annotateMove(current, selected, { comment: comment || undefined })); }} />
+          </div>}>
+            <NotationPane tree={tree} selected={selected} onSelect={id => selectPosition(tree, id)} initial aria-label="Retained variations" />
+          </NotationFrame>
+        </section>
+        <EvaluationGraph title="White win probability" testId="analysis-graph-ply" selected={selected} onSelect={id => selectPosition(tree, id)}
+          points={replay.path.map(id => ({
+            id, label: analysisMoveLabel(tree, id), probability: finishedProbability(tree.nodes[id].fen) ?? chances[tree.nodes[id].fen] ?? null,
+          }))} />
+      </>}
+      panel={readHealthPanel() && <Panel className="analysis-health">
+        <PositionHealthPanel fen={fen} previousFen={node.parent === null ? null : tree.nodes[node.parent].fen} />
+      </Panel>}
+      tools={<>
+        <section className="analysis-tools" aria-label="Use this position">
+          <Button variant="primary" onClick={playFromHere} disabled={loading || !onPlayFromHere} data-testid="play-from-here">{loading ? 'Starting...' : 'Play from here'}</Button>
+          <Button onClick={() => {
+            const url = URL.createObjectURL(new Blob([exportAnalysisPgn(tree)], { type: 'text/plain' }));
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = 'analysis.pgn';
+            link.click();
+            URL.revokeObjectURL(url);
+          }}>Download PGN</Button>
+          <Button onClick={() => {
+            void navigator.clipboard.writeText(fen)
+              .then(() => setStatus('FEN copied.'))
+              .catch(() => setError('Could not copy FEN.'));
+          }}>Copy FEN</Button>
+        </section>
+        <section className="analysis-fen" aria-label="FEN setup">
+          <Field ref={fenField} label="FEN" id="analysis-fen" type="text" value={fenInput} onChange={event => setFenInput(event.target.value)} placeholder="Paste FEN here" />
+          <Button onClick={handleLoadFen} disabled={loading}>Load FEN</Button>
+          <details className="review-rules"><summary>What loading does</summary><p>Loading a valid FEN starts a new tree and replaces all current variations.</p></details>
+        </section>
+      </>} />
+  </div>;
+}

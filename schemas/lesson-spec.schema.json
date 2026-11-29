@@ -1,0 +1,935 @@
+{
+  "$defs": {
+    "AcceptedMove": {
+      "properties": {
+        "san": {
+          "title": "San",
+          "type": "string"
+        },
+        "lan": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lan"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        }
+      },
+      "required": [
+        "san"
+      ],
+      "title": "AcceptedMove",
+      "type": "object"
+    },
+    "AnimateLineCommand": {
+      "properties": {
+        "command": {
+          "const": "animate_line",
+          "default": "animate_line",
+          "title": "Command",
+          "type": "string"
+        },
+        "description": {
+          "description": "Human-readable description for screen readers and text-only clients",
+          "title": "Description",
+          "type": "string"
+        },
+        "moves": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Moves",
+          "type": "array"
+        }
+      },
+      "required": [
+        "description",
+        "moves"
+      ],
+      "title": "AnimateLineCommand",
+      "type": "object"
+    },
+    "ComparePositionsCommand": {
+      "properties": {
+        "command": {
+          "const": "compare_positions",
+          "default": "compare_positions",
+          "title": "Command",
+          "type": "string"
+        },
+        "description": {
+          "description": "Human-readable description for screen readers and text-only clients",
+          "title": "Description",
+          "type": "string"
+        },
+        "fen_a": {
+          "title": "Fen A",
+          "type": "string"
+        },
+        "fen_b": {
+          "title": "Fen B",
+          "type": "string"
+        }
+      },
+      "required": [
+        "description",
+        "fen_a",
+        "fen_b"
+      ],
+      "title": "ComparePositionsCommand",
+      "type": "object"
+    },
+    "Diagnosis": {
+      "properties": {
+        "primary": {
+          "title": "Primary",
+          "type": "string"
+        },
+        "secondary": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Secondary",
+          "type": "array"
+        },
+        "confidence": {
+          "title": "Confidence",
+          "type": "number"
+        },
+        "evidence_refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Refs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "primary",
+        "confidence"
+      ],
+      "title": "Diagnosis",
+      "type": "object"
+    },
+    "DimIrrelevantPiecesCommand": {
+      "properties": {
+        "command": {
+          "const": "dim_irrelevant_pieces",
+          "default": "dim_irrelevant_pieces",
+          "title": "Command",
+          "type": "string"
+        },
+        "description": {
+          "description": "Human-readable description for screen readers and text-only clients",
+          "title": "Description",
+          "type": "string"
+        }
+      },
+      "required": [
+        "description"
+      ],
+      "title": "DimIrrelevantPiecesCommand",
+      "type": "object"
+    },
+    "DrawArrowCommand": {
+      "properties": {
+        "command": {
+          "const": "draw_arrow",
+          "default": "draw_arrow",
+          "title": "Command",
+          "type": "string"
+        },
+        "description": {
+          "description": "Human-readable description for screen readers and text-only clients",
+          "title": "Description",
+          "type": "string"
+        },
+        "origin": {
+          "title": "Origin",
+          "type": "string"
+        },
+        "target": {
+          "title": "Target",
+          "type": "string"
+        }
+      },
+      "required": [
+        "description",
+        "origin",
+        "target"
+      ],
+      "title": "DrawArrowCommand",
+      "type": "object"
+    },
+    "DrawAttackMapCommand": {
+      "properties": {
+        "command": {
+          "const": "draw_attack_map",
+          "default": "draw_attack_map",
+          "title": "Command",
+          "type": "string"
+        },
+        "description": {
+          "description": "Human-readable description for screen readers and text-only clients",
+          "title": "Description",
+          "type": "string"
+        },
+        "square": {
+          "title": "Square",
+          "type": "string"
+        }
+      },
+      "required": [
+        "description",
+        "square"
+      ],
+      "title": "DrawAttackMapCommand",
+      "type": "object"
+    },
+    "DrawDefenceMapCommand": {
+      "properties": {
+        "command": {
+          "const": "draw_defence_map",
+          "default": "draw_defence_map",
+          "title": "Command",
+          "type": "string"
+        },
+        "description": {
+          "description": "Human-readable description for screen readers and text-only clients",
+          "title": "Description",
+          "type": "string"
+        },
+        "square": {
+          "title": "Square",
+          "type": "string"
+        }
+      },
+      "required": [
+        "description",
+        "square"
+      ],
+      "title": "DrawDefenceMapCommand",
+      "type": "object"
+    },
+    "Explanation": {
+      "properties": {
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "claims": {
+          "items": {
+            "$ref": "#/$defs/ExplanationClaim"
+          },
+          "title": "Claims",
+          "type": "array"
+        },
+        "visualizations": {
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/HighlightSquareCommand"
+              },
+              {
+                "$ref": "#/$defs/HighlightRegionCommand"
+              },
+              {
+                "$ref": "#/$defs/HighlightPieceCommand"
+              },
+              {
+                "$ref": "#/$defs/DimIrrelevantPiecesCommand"
+              },
+              {
+                "$ref": "#/$defs/DrawArrowCommand"
+              },
+              {
+                "$ref": "#/$defs/DrawAttackMapCommand"
+              },
+              {
+                "$ref": "#/$defs/DrawDefenceMapCommand"
+              },
+              {
+                "$ref": "#/$defs/ShowGhostPieceCommand"
+              },
+              {
+                "$ref": "#/$defs/AnimateLineCommand"
+              },
+              {
+                "$ref": "#/$defs/FlipBoardCommand"
+              },
+              {
+                "$ref": "#/$defs/HideCoordinatesCommand"
+              },
+              {
+                "$ref": "#/$defs/TemporarilyHidePiecesCommand"
+              },
+              {
+                "$ref": "#/$defs/ComparePositionsCommand"
+              }
+            ]
+          },
+          "title": "Visualizations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "Explanation",
+      "type": "object"
+    },
+    "ExplanationClaim": {
+      "additionalProperties": false,
+      "description": "A structured factual claim that can be checked against verified evidence.",
+      "properties": {
+        "text": {
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        },
+        "evidence_ref": {
+          "minLength": 1,
+          "title": "Evidence Ref",
+          "type": "string"
+        },
+        "line": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Line",
+          "type": "array"
+        },
+        "certainty": {
+          "default": "observed",
+          "enum": [
+            "observed",
+            "likely",
+            "certain"
+          ],
+          "title": "Certainty",
+          "type": "string"
+        },
+        "disclosure_level": {
+          "minimum": 1,
+          "title": "Disclosure Level",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "text",
+        "evidence_ref",
+        "disclosure_level"
+      ],
+      "title": "ExplanationClaim",
+      "type": "object"
+    },
+    "FlipBoardCommand": {
+      "properties": {
+        "command": {
+          "const": "flip_board",
+          "default": "flip_board",
+          "title": "Command",
+          "type": "string"
+        },
+        "description": {
+          "description": "Human-readable description for screen readers and text-only clients",
+          "title": "Description",
+          "type": "string"
+        }
+      },
+      "required": [
+        "description"
+      ],
+      "title": "FlipBoardCommand",
+      "type": "object"
+    },
+    "HideCoordinatesCommand": {
+      "properties": {
+        "command": {
+          "const": "hide_coordinates",
+          "default": "hide_coordinates",
+          "title": "Command",
+          "type": "string"
+        },
+        "description": {
+          "description": "Human-readable description for screen readers and text-only clients",
+          "title": "Description",
+          "type": "string"
+        }
+      },
+      "required": [
+        "description"
+      ],
+      "title": "HideCoordinatesCommand",
+      "type": "object"
+    },
+    "HighlightPieceCommand": {
+      "properties": {
+        "command": {
+          "const": "highlight_piece",
+          "default": "highlight_piece",
+          "title": "Command",
+          "type": "string"
+        },
+        "description": {
+          "description": "Human-readable description for screen readers and text-only clients",
+          "title": "Description",
+          "type": "string"
+        },
+        "square": {
+          "title": "Square",
+          "type": "string"
+        }
+      },
+      "required": [
+        "description",
+        "square"
+      ],
+      "title": "HighlightPieceCommand",
+      "type": "object"
+    },
+    "HighlightRegionCommand": {
+      "properties": {
+        "command": {
+          "const": "highlight_region",
+          "default": "highlight_region",
+          "title": "Command",
+          "type": "string"
+        },
+        "description": {
+          "description": "Human-readable description for screen readers and text-only clients",
+          "title": "Description",
+          "type": "string"
+        },
+        "squares": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Squares",
+          "type": "array"
+        }
+      },
+      "required": [
+        "description",
+        "squares"
+      ],
+      "title": "HighlightRegionCommand",
+      "type": "object"
+    },
+    "HighlightSquareCommand": {
+      "properties": {
+        "command": {
+          "const": "highlight_square",
+          "default": "highlight_square",
+          "title": "Command",
+          "type": "string"
+        },
+        "description": {
+          "description": "Human-readable description for screen readers and text-only clients",
+          "title": "Description",
+          "type": "string"
+        },
+        "square": {
+          "title": "Square",
+          "type": "string"
+        }
+      },
+      "required": [
+        "description",
+        "square"
+      ],
+      "title": "HighlightSquareCommand",
+      "type": "object"
+    },
+    "Hint": {
+      "properties": {
+        "level": {
+          "title": "Level",
+          "type": "integer"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "squares": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Squares",
+          "type": "array"
+        },
+        "visualizations": {
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/HighlightSquareCommand"
+              },
+              {
+                "$ref": "#/$defs/HighlightRegionCommand"
+              },
+              {
+                "$ref": "#/$defs/HighlightPieceCommand"
+              },
+              {
+                "$ref": "#/$defs/DimIrrelevantPiecesCommand"
+              },
+              {
+                "$ref": "#/$defs/DrawArrowCommand"
+              },
+              {
+                "$ref": "#/$defs/DrawAttackMapCommand"
+              },
+              {
+                "$ref": "#/$defs/DrawDefenceMapCommand"
+              },
+              {
+                "$ref": "#/$defs/ShowGhostPieceCommand"
+              },
+              {
+                "$ref": "#/$defs/AnimateLineCommand"
+              },
+              {
+                "$ref": "#/$defs/FlipBoardCommand"
+              },
+              {
+                "$ref": "#/$defs/HideCoordinatesCommand"
+              },
+              {
+                "$ref": "#/$defs/TemporarilyHidePiecesCommand"
+              },
+              {
+                "$ref": "#/$defs/ComparePositionsCommand"
+              }
+            ]
+          },
+          "title": "Visualizations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "level",
+        "kind",
+        "text"
+      ],
+      "title": "Hint",
+      "type": "object"
+    },
+    "Interaction": {
+      "properties": {
+        "input": {
+          "title": "Input",
+          "type": "string"
+        },
+        "maximum_attempts": {
+          "title": "Maximum Attempts",
+          "type": "integer"
+        },
+        "accepted_moves": {
+          "items": {
+            "$ref": "#/$defs/AcceptedMove"
+          },
+          "title": "Accepted Moves",
+          "type": "array"
+        },
+        "solution": {
+          "description": "UCI line from source.fen, alternating solver moves and automatic replies.",
+          "items": {
+            "pattern": "^[a-h][1-8][a-h][1-8][qrbn]?$",
+            "type": "string"
+          },
+          "title": "Solution",
+          "type": "array"
+        }
+      },
+      "required": [
+        "input",
+        "maximum_attempts"
+      ],
+      "title": "Interaction",
+      "type": "object"
+    },
+    "MasteryImpact": {
+      "properties": {
+        "skill_key": {
+          "title": "Skill Key",
+          "type": "string"
+        },
+        "delta": {
+          "title": "Delta",
+          "type": "number"
+        }
+      },
+      "required": [
+        "skill_key",
+        "delta"
+      ],
+      "title": "MasteryImpact",
+      "type": "object"
+    },
+    "Objective": {
+      "properties": {
+        "type": {
+          "title": "Type",
+          "type": "string"
+        },
+        "instruction": {
+          "title": "Instruction",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "instruction"
+      ],
+      "title": "Objective",
+      "type": "object"
+    },
+    "ShowGhostPieceCommand": {
+      "properties": {
+        "command": {
+          "const": "show_ghost_piece",
+          "default": "show_ghost_piece",
+          "title": "Command",
+          "type": "string"
+        },
+        "description": {
+          "description": "Human-readable description for screen readers and text-only clients",
+          "title": "Description",
+          "type": "string"
+        },
+        "square": {
+          "title": "Square",
+          "type": "string"
+        },
+        "piece": {
+          "title": "Piece",
+          "type": "string"
+        }
+      },
+      "required": [
+        "description",
+        "square",
+        "piece"
+      ],
+      "title": "ShowGhostPieceCommand",
+      "type": "object"
+    },
+    "Source": {
+      "properties": {
+        "kind": {
+          "enum": [
+            "player_game",
+            "custom",
+            "external"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "fen": {
+          "title": "Fen",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "fen"
+      ],
+      "title": "Source",
+      "type": "object"
+    },
+    "TemporarilyHidePiecesCommand": {
+      "properties": {
+        "command": {
+          "const": "temporarily_hide_pieces",
+          "default": "temporarily_hide_pieces",
+          "title": "Command",
+          "type": "string"
+        },
+        "description": {
+          "description": "Human-readable description for screen readers and text-only clients",
+          "title": "Description",
+          "type": "string"
+        },
+        "squares": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Squares",
+          "type": "array"
+        }
+      },
+      "required": [
+        "description",
+        "squares"
+      ],
+      "title": "TemporarilyHidePiecesCommand",
+      "type": "object"
+    },
+    "Verification": {
+      "else": {
+        "properties": {
+          "engine": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "engine"
+        ]
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "source_verified"
+          }
+        }
+      },
+      "properties": {
+        "status": {
+          "title": "Status",
+          "type": "string"
+        },
+        "engine": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Engine"
+        },
+        "engine_binary_digest": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Engine Binary Digest"
+        },
+        "nodes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Nodes"
+        },
+        "multipv": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Multipv"
+        },
+        "verified_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Verified At"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "then": {
+        "properties": {
+          "engine": {
+            "type": "null"
+          },
+          "engine_binary_digest": {
+            "type": "null"
+          },
+          "nodes": {
+            "type": "null"
+          },
+          "multipv": {
+            "type": "null"
+          }
+        }
+      },
+      "title": "Verification",
+      "type": "object"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "source": {
+            "properties": {
+              "kind": {
+                "const": "player_game"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "diagnosis": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "diagnosis"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "verification": {
+            "properties": {
+              "status": {
+                "const": "source_verified"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "source": {
+            "properties": {
+              "kind": {
+                "const": "external"
+              }
+            }
+          },
+          "interaction": {
+            "properties": {
+              "solution": {
+                "minItems": 1
+              },
+              "accepted_moves": {
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "solution"
+            ]
+          },
+          "mastery": {
+            "type": "null"
+          }
+        }
+      }
+    }
+  ],
+  "properties": {
+    "schema_version": {
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "lesson_id": {
+      "title": "Lesson Id",
+      "type": "string"
+    },
+    "source": {
+      "$ref": "#/$defs/Source"
+    },
+    "diagnosis": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Diagnosis"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "objective": {
+      "$ref": "#/$defs/Objective"
+    },
+    "interaction": {
+      "$ref": "#/$defs/Interaction"
+    },
+    "hints": {
+      "items": {
+        "$ref": "#/$defs/Hint"
+      },
+      "title": "Hints",
+      "type": "array"
+    },
+    "explanation": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Explanation"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "verification": {
+      "$ref": "#/$defs/Verification"
+    },
+    "mastery": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MasteryImpact"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "schema_version",
+    "lesson_id",
+    "source",
+    "objective",
+    "interaction",
+    "verification"
+  ],
+  "title": "LessonSpec",
+  "type": "object"
+}

@@ -1,0 +1,193 @@
+.working-screen {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+  width: 100%;
+  min-width: 0;
+  max-width: var(--canvas-max);
+  color: var(--ink);
+  font-size: var(--type-body);
+}
+
+.working-screen > * { min-width: 0; }
+.lesson-study > button { justify-self: start; }
+.working-screen > header { display: grid; gap: var(--space-2); }
+.working-screen > header h1,
+.working-screen > header p { margin: 0; }
+
+.play-screen,
+.analysis-screen,
+.daily-training-screen,
+.opening-explorer,
+.famous-game-study,
+.lesson-study,
+.critical-moment-review { max-width: var(--workspace-max); }
+
+.play-setup { width: 100%; max-width: var(--reading-max); }
+.today-panels,
+.profile-records,
+.habit-panels { align-items: start; gap: var(--layout-gap); }
+
+.working-screen > h1,
+.working-screen > h2,
+.working-screen > p {
+  margin: 0;
+}
+
+.working-controls,
+.working-controls__section,
+.predict-controls {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+}
+
+.working-controls > button,
+.working-controls__section > button {
+  justify-self: start;
+}
+
+.working-controls h2,
+.working-controls h3,
+.working-controls h4,
+.working-controls p {
+  margin: 0;
+}
+
+.working-controls__section {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
+.working-controls__section:first-child {
+  padding-top: 0;
+  border-top: none;
+}
+
+.working-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.analysis-variations,
+.analysis-engine-lines {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+
+.analysis-variations {
+  max-height: 20rem;
+  overflow: auto;
+}
+
+.analysis-variation-origin {
+  display: block;
+  font-size: 0.875em;
+  overflow-wrap: anywhere;
+}
+
+.analysis-variations button {
+  max-width: 100%;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.analysis-variations button[aria-current='step'] {
+  border-color: var(--ink);
+  box-shadow: inset 3px 0 var(--accent);
+}
+
+.analysis-engine-lines > li {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  padding-block: var(--space-2);
+}
+
+.analysis-engine-lines .working-actions > button {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.working-list {
+  display: grid;
+  gap: var(--space-4);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.working-list > li > button {
+  text-align: start;
+}
+
+.working-list button[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--surface-2);
+  box-shadow: inset 3px 0 var(--accent);
+}
+
+.profile-records {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--layout-gap);
+  align-items: start;
+}
+
+.coach-dashboard__students,
+.coach-student__evidence {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.coach-student {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-4) var(--layout-gap);
+}
+.coach-student > header,
+.coach-student > .strength-summary { grid-column: 1 / -1; }
+.coach-student > * { min-width: 0; }
+.famous-games-list .working-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+.coach-student__header {
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+
+.coach-student__section > h3 { margin-top: 0; }
+
+.coach-student__evidence {
+  padding: 0;
+  list-style: none;
+}
+
+.coach-student__evidence li {
+  padding-block: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+.coach-student__evidence div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  color: var(--muted);
+  font-size: var(--type-label);
+}
+
+@media (max-width: 959px) {
+  .profile-records,
+  .coach-student,
+  .famous-games-list .working-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

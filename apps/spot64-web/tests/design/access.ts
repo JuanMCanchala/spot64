@@ -1,0 +1,169 @@
+/* Checks a sample of the screens (17 cases) for WCAG AA contrast (from the pixels, so wood and felt count), keyboard access,
+   a visible focus, and reduced motion. Run it from apps/spot64-web:
+     pnpm exec playwright test -c tests/design/playwright.config.ts */
+import { expect, test as base, type Page } from '@playwright/test';
+import { movePiece } from '../e2e/board';
+import { settle } from './photo';
+import { seed, signIn, type Seed } from './seed';
+
+const test = base.extend<object, { data: Seed }>({
+  data: [async ({ playwright }, use, info) => {
+    const request = await playwright.request.newContext({ baseURL: info.project.use.baseURL });
+    await use(await seed(request));
+    await request.dispose();
+  }, { scope: 'worker', timeout: 600_000 }],
+});
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
+
+/** Every visible text against the pixels behind it, with the text itself made invisible. */
+async function lowContrast(page: Page): Promise<string[]> {
+  const texts = await page.evaluate(() => {
+    const found: { text: string; x: number; y: number; width: number; height: number; color: string; minimum: number }[] = [];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const element = node.parentElement!;
+      const text = node.textContent!.trim();
+      if (!text || element.closest(':disabled, [aria-disabled="true"], .cg-wrap, .visually-hidden, .figurine, option, svg')) continue;
+      if (!element.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const box = range.getClientRects()[0];
+      if (!box || box.width < 2 || box.height < 2) continue;
+      const x = box.left + box.width / 2;
+      // Text that is clipped, scrolled away or under another layer is not on the screen.
+      const seen = (at: number) => {
+        const top = at >= 0 && at < innerHeight ? document.elementFromPoint(x, at) : null;
+        return top !== null && (element.contains(top) || top.contains(element));
+      };
+      let clipped = false;
+      for (let parent: Element | null = element; parent; parent = parent.parentElement) {
+        const { clipPath, overflowY } = getComputedStyle(parent);
+        const edge = parent.getBoundingClientRect();
+        if (clipPath !== 'none' || (overflowY !== 'visible' && (box.top < edge.top || box.bottom > edge.bottom))) clipped = true;
+      }
+      if (clipped || !seen(box.top + 1) || !seen(box.bottom - 1)) continue;
+      const style = getComputedStyle(element);
+      const size = parseFloat(style.fontSize);
+      const large = size >= 24 || (size >= 18.66 && Number(style.fontWeight) >= 700);
+      found.push({ text: text.slice(0, 40), x: Math.max(0, box.left), y: box.top, width: Math.min(box.width, innerWidth - box.left), height: box.height, color: style.color, minimum: large ? 3 : 4.5 });
+    }
+    return found;
+  });
+  const hide = await page.addStyleTag({ content: '*, *::before, *::after, *::placeholder { color: transparent !important; text-shadow: none !important; caret-color: transparent !important; transition: none !important; }' });
+  const png = (await page.screenshot({ animations: 'disabled' })).toString('base64');
+  await hide.evaluate(element => element.remove());
+  const reader = await page.context().browser()!.newPage();
+  try {
+    return await reader.evaluate(async ({ png, texts }) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${png}`;
+      await image.decode();
+      const canvas = new OffscreenCanvas(image.width, image.height);
+      const context = canvas.getContext('2d')!;
+      context.drawImage(image, 0, 0);
+      const luminance = (rgb: number[]) => {
+        const [r, g, b] = rgb.map(value => value / 255).map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      return texts.flatMap(({ text, x, y, width, height, color, minimum }) => {
+        const pixels = context.getImageData(Math.round(x), Math.round(y), Math.max(1, Math.floor(width)), Math.max(1, Math.floor(height))).data;
+        const mean = [0, 1, 2].map(channel => {
+          let sum = 0;
+          for (let index = channel; index < pixels.length; index += 4) sum += pixels[index];
+          return sum / (pixels.length / 4);
+        });
+        const parts = color.match(/[\d.]+/g)!.map(Number);
+        const scale = color.startsWith('color(') ? 255 : 1;
+        const alpha = parts[3] ?? 1;
+        const ink = parts.slice(0, 3).map((part, channel) => part * scale * alpha + mean[channel] * (1 - alpha));
+        const [bright, dim] = [luminance(ink), luminance(mean)].sort((a, b) => b - a);
+        const ratio = (bright + 0.05) / (dim + 0.05);
+        return ratio < minimum ? [`${text} (${ratio.toFixed(2)})`] : [];
+      });
+    }, { png, texts });
+  } finally { await reader.close(); }
+}
+
+/** Walk the page with Tab: every visible control takes the focus, and the focus shows. */
+async function keyboard(page: Page): Promise<string[]> {
+  await page.evaluate(() => {
+    let order = 0;
+    for (const control of document.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, summary')) {
+      const input = control as HTMLInputElement;
+      if (input.disabled || control.tabIndex < 0 || !control.checkVisibility({ visibilityProperty: true }) || control.closest('[inert]')) continue;
+      // One radio of a group is in the tab order.
+      if (input.type === 'radio' && !input.checked) continue;
+      control.dataset.tabCheck = String(order++);
+    }
+    (document.activeElement as HTMLElement | null)?.blur();
+  });
+  const unseen = new Set<string>();
+  const total = await page.locator('[data-tab-check]').count();
+  for (let step = 0; step < total + 30; step += 1) {
+    await page.keyboard.press('Tab');
+    const problem = await page.evaluate(() => {
+      const active = document.activeElement as HTMLElement | null;
+      if (!active || active === document.body) return null;
+      const style = getComputedStyle(active);
+      delete active.dataset.tabCheck;
+      const label = active.closest('label') ?? active;
+      const around = getComputedStyle(label.querySelector('span:last-child') ?? label);
+      const shown = style.outlineStyle !== 'none' || style.boxShadow !== 'none' || around.outlineStyle !== 'none'
+        || ['::before', '::after'].some(part => getComputedStyle(active, part).outlineStyle !== 'none') || (active.closest('tr, li') && getComputedStyle(active.closest('tr, li')!).outlineStyle !== 'none');
+      return shown ? null : `no focus mark: ${(active.getAttribute('aria-label') ?? active.textContent ?? active.tagName).slice(0, 40)}`;
+    });
+    if (problem) unseen.add(problem);
+  }
+  const missed = await page.locator('[data-tab-check]').evaluateAll(list => list.filter(item => (item as HTMLElement).checkVisibility())
+    .map(item => `Tab does not reach: ${(item.getAttribute('aria-label') ?? item.textContent ?? item.tagName).trim().slice(0, 40) || item.tagName}`));
+  return [...unseen, ...missed];
+}
+
+const motion = (page: Page) => page.evaluate(() => document.getAnimations()
+  .filter(item => Number(item.effect?.getComputedTiming().duration ?? 0) > 0)
+  .map(item => `moves: ${(item.effect as KeyframeEffect).target?.className ?? ''}`));
+
+const SCREENS: [string, string | ((data: Seed) => string)][] = [
+  ['today', '/'], ['play-setup', '/play'], ['games', '/games'], ['review', data => `/games/${data.games[0]}/analysis?ply=20`],
+  ['analysis', '/analysis'], ['import', '/import'], ['training', '/training'], ['puzzles', '/puzzles'],
+  ['profile', '/profile'], ['library', '/library'], ['explorer', '/explorer'], ['famous', '/famous'],
+  ['settings', '/settings'], ['not-found', '/no-such-page'],
+];
+
+for (const [name, path] of SCREENS) {
+  test(`${name}`, async ({ page, data }) => {
+    test.slow();
+    await signIn(page, data.player);
+    await page.goto(typeof path === 'string' ? path : path(data));
+    await settle(page);
+    const problems = [...await motion(page), ...await lowContrast(page), ...await keyboard(page)];
+    expect(problems).toEqual([]);
+  });
+}
+
+test('play-game', async ({ page, data }) => {
+  test.slow();
+  await signIn(page, data.player);
+  await page.goto('/play');
+  await expect(page.getByTestId('start-btn')).toBeEnabled();
+  await page.getByTestId('player-color-select').selectOption('white');
+  await page.getByTestId('start-btn').click();
+  await movePiece(page, page.getByTestId('chessground-board'), 'e2', 'e4');
+  await expect(page.getByText(/Black played .* White to move/).first()).toBeAttached({ timeout: 30_000 });
+  await settle(page);
+  expect([...await motion(page), ...await lowContrast(page), ...await keyboard(page)]).toEqual([]);
+});
+
+test('welcome', async ({ page }) => {
+  await page.goto('/');
+  await settle(page);
+  expect([...await motion(page), ...await lowContrast(page), ...await keyboard(page)]).toEqual([]);
+});
+
+test('coach', async ({ page, data }) => {
+  test.slow();
+  await signIn(page, data.coach);
+  await page.goto('/coach');
+  await settle(page);
+  expect([...await motion(page), ...await lowContrast(page), ...await keyboard(page)]).toEqual([]);
+});

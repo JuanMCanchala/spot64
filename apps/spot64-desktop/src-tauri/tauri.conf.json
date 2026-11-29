@@ -1,0 +1,37 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Spot64",
+  "version": "0.1.0",
+  "identifier": "org.spot64.desktop",
+  "build": {
+    "beforeDevCommand": "pnpm --dir ../spot64-web build",
+    "beforeBuildCommand": "pnpm --dir ../spot64-web build",
+    "frontendDist": "../../spot64-web/dist"
+  },
+  "app": {
+    "windows": [{
+      "label": "main",
+      "title": "Spot64",
+      "width": 1200,
+      "height": 820,
+      "minWidth": 960,
+      "minHeight": 560
+    }],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:*"
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": ["../../spot64-web/public/pwa-512x512.png", "icons/icon.ico"]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEExQkYzM0RDMEQyNjJEOUUKUldTZUxTWU4zRE8vb1hwNlhWMUxmT0hJZ2JXWGtYR0xyZEVWSHdSaTJ3eWNlc3YyVEdPN2YwclgK",
+      "endpoints": ["https://github.com/spot64-chess/spot64/releases/latest/download/latest.json"],
+      "dangerousInsecureTransportProtocol": false,
+      "requireSignedVersion": true,
+      "windows": { "installMode": "passive" }
+    }
+  }
+}

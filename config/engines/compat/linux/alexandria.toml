@@ -1,0 +1,4 @@
+# Linux compat set: no MultiPV, an unusual centipawn scale.
+[engine]
+name = "alexandria"
+binary_path = "~/.local/opt/engines/alexandria/Alexandria"

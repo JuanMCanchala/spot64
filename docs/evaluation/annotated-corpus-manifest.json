@@ -1,0 +1,57 @@
+{
+  "built": "2026-11-28",
+  "commit": "4260001f57bb86921d9e2f72d634358b0610c795",
+  "uncommitted_changes": false,
+  "config": "scripts/annotated-corpus.toml",
+  "config_sha256": "e1ddd6aaf5744c25820a676e2fcfa722142832064edf4302457fc94c486cc959",
+  "outputs": {
+    "games.jsonl": {
+      "sha256": "2eea17051b117bd383e510d47dbba00416c9beb9abcb189cb952a199c0f6cb46",
+      "bytes": 232969
+    },
+    "rejections.jsonl": {
+      "sha256": "81ef80ed12478d4f5607845ffaa118484a312707a88cf057310f9773cfee1ccc",
+      "bytes": 2956
+    }
+  },
+  "sources": {
+    "lasker_chess_strategy": {
+      "title": "Chess Strategy (second edition, translated by J. du Mont)",
+      "author": "Edward Lasker",
+      "published": 1915,
+      "page": "https://www.gutenberg.org/ebooks/5614",
+      "url": "https://mirror.csclub.uwaterloo.ca/gutenberg/5/6/1/5614/5614-0.txt",
+      "sha256": "85d9e3ea5175bc1abc8f1bd51652abe58c23e5d3e78ef6f28e866bf2674265c8",
+      "licence": "Public domain in the United States: published 1915; Project Gutenberg eBook #5614.",
+      "games_found": 48,
+      "games_replayed": 30,
+      "comments": 373,
+      "sentences": 779,
+      "rejected": {
+        "ambiguous": 5,
+        "layout": 4,
+        "move number": 3,
+        "no legal move fits": 3,
+        "not a descriptive move": 3
+      }
+    },
+    "em_lasker_manual": {
+      "title": "Lasker's Manual of Chess",
+      "author": "Emanuel Lasker",
+      "published": 1927,
+      "pending": "No public-domain plain text found; scans only. Needs a transcription source."
+    },
+    "nimzowitsch_my_system": {
+      "title": "My System (English translation)",
+      "author": "Aron Nimzowitsch",
+      "published": 1929,
+      "pending": "No public-domain plain text found; scans only. Needs a transcription source."
+    },
+    "steinitz_modern_chess_instructor": {
+      "title": "The Modern Chess Instructor",
+      "author": "Wilhelm Steinitz",
+      "published": 1889,
+      "pending": "No public-domain plain text found; scans only. Needs a transcription source."
+    }
+  }
+}
