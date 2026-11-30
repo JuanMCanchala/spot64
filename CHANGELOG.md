@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- The Linux and Windows engine benchmark records and their result tables. The benchmark tools refuse to change a stored record.
 - The narrator model-choice and voice study records and reports, with their tests.
 - The factor calibration report and the Stockfish 11 comparison, with their records and tests.
 - Contributors can replay board-checked explanations for 18 coaching groups covering pawn structure, piece differences and rook play (#222).
