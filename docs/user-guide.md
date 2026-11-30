@@ -123,7 +123,7 @@ The development-only `scripts/run.sh` instead uses the API on port 8001 and Vite
 
 The one-port source command is `uv run spot64-cli serve` after building the web client. It serves the UI, API and API reference at `http://127.0.0.1:8001`; use `--port PORT` to choose another port and `--no-browser` to suppress browser launch. Docker serves the same application on container port 8001 and keeps its database in `/data/spot64.db`; retain the `/data` volume. Source operation defaults to `database.db` in the working directory unless `SPOT64_DATABASE_URL` is set. Browser identity is tied to the exact browser origin, so changing hostname or port does not carry the stored token across.
 
-On your first visit, enter a display name and select **Start learning**. Spot64 creates a player identity once; its bearer token stays in that browser's local storage. Use a separate browser profile for a separate player. Returning visits keep the stored identity.
+On your first visit, enter a display name and select **Start learning**. Spot64 creates a player identity once; its bearer token stays in that browser's local storage. Use a separate browser profile for a separate player. Returning visits keep the stored identity. To change your name, open **Settings → Display name**, enter the new name and select **Save**. Your existing games and progress stay with the same player.
 
 **Today** puts **Your starting point** first while your introduction is pending or in progress, followed by **Your next step**. Returning players who have completed or skipped the introduction see their next useful action first, then their latest game and progress when available. Puzzle practice, skills, recurring patterns and daily goals appear only when there is something to show. The navigation groups game history and **Import games** under **Review**, daily lessons under **Train**, and Opening Explorer and Famous Games under **Library**, which also links to Import games. **Profile** shows named skills and evidence; **Coach** opens the existing linked-student dashboard. The shell follows your system's light or dark colour scheme.
 
@@ -199,12 +199,12 @@ unplaced and opt-in.
 ## Play a game
 
 1. Open **Play**.
-2. Leave **Display name (optional)** empty or enter a name; your stored identity is used, so no registration or ID is needed.
+2. Your existing player identity is used without asking for your name again.
 3. Keep the preselected **Bot level**, or explicitly change it to save your manual preference, and choose **Play as** (White, Black or Random). As Black, the opponent makes the opening move before you play.
 4. Select **Coach Mode** only for opt-in, post-move interruptions; start the game and use the labelled move field, source/destination taps or drag-and-drop. The SAN move list includes both sides' moves.
 5. If a pawn reaches the last rank, choose **queen**, **rook**, **bishop** or **knight**; that exact promotion is played. Play, Daily Training and critical-moment lessons share this board.
 6. Reload or return to **Play** to resume with your chosen colour and orientation from the server's latest state, including after browser Back or Forward. Untimed offline moves stay queued until the connection returns; timed moves require a live server response and are never queued. Moving, resigning and taking back stay disabled until the canonical game is loaded; if that refresh fails, use **Retry game refresh** before continuing. **Take back** undoes your last move and the bot's reply; it is unavailable in timed games, coach mode, after completion, while offline moves are queued, or before you have played a move pair. The bot's opening move is never removed.
-7. Select **Resign**, or finish by checkmate, draw or timed flag-fall. The server decides the result. Once a game has moves, **Review game** links to its analysis, which Spot64 queues automatically on completion. Resigning before the first move in an untimed game creates no empty game and has no review link.
+7. Select **Resign**, or finish by checkmate, draw or timed flag-fall. The server decides the result. Once a game has moves, Spot64 queues its analysis automatically on completion. Play shows **Review started**, **Review running**, **Review ready**, or **Review failed** beside **Review game**. If it fails, open **Review game** and select **Retry analysis**. If automatic status updates pause, select **Refresh review status**. Resigning before the first move in an untimed game creates no empty game and has no review link.
 
 A tracked-pattern link can open a different unfinished game without replacing the
 browser's previously stored game. Return to **Play** without a `session` query to

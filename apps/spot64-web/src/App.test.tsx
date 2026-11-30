@@ -426,6 +426,34 @@ it('asks once for a display name before creating the active player', async () =>
   expect(ApiClient.getPlayerProfile).toHaveBeenCalledWith(playerId);
 });
 
+it.each([['x', 128], ['😀', 100]] as const)('validates welcome names by code point: %s', async (character, validLength) => {
+  localStorage.clear();
+  const fetchMock = vi.fn().mockImplementation(async (_url: string, init: RequestInit) => {
+    const player = JSON.parse(init.body as string) as { id: string; display_name: string };
+    return { ok: true, json: async () => ({ ...player, preferences: {}, access_token: 'named-token' }) };
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  render(<App />);
+  const input = screen.getByRole('textbox', { name: 'Display name' });
+  const button = screen.getByRole('button', { name: 'Start learning' });
+  expect(input).not.toHaveAttribute('maxlength');
+  expect(input).toHaveAccessibleDescription(/Choose a name of 1–128 characters/);
+  fireEvent.change(input, { target: { value: '  ' } });
+  expect(button).toBeDisabled();
+  expect(screen.getByRole('alert')).toHaveTextContent('Enter a name.');
+  fireEvent.change(input, { target: { value: character.repeat(129) } });
+  expect(button).toBeDisabled();
+  expect(screen.getByRole('alert')).toHaveTextContent('Enter at most 128 characters.');
+  fireEvent.submit(input.closest('form')!);
+  expect(fetchMock).not.toHaveBeenCalled();
+  fireEvent.change(input, { target: { value: character.repeat(validLength) } });
+  expect(button).toBeEnabled();
+  fireEvent.click(button);
+  await screen.findByRole('heading', { name: 'Today' });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toMatchObject({ display_name: character.repeat(validLength) });
+});
+
 it('keeps a failed registration on the name form without storing an identity', async () => {
   localStorage.clear();
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, statusText: 'Unavailable' }));
