@@ -3,6 +3,10 @@ name = "spot64"
 version = "0.1.0"
 description = "Chess improvement content engine"
 readme = "README.md"
+authors = [
+    { name = "Tom Mathews", email = "tom.mathews@nyu.edu" },
+    { name = "Sydney Lewis", email = "sydches@gmail.com" },
+]
 requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.18.5",
