@@ -475,6 +475,7 @@ def report(config_path: Path) -> Path:
         "",
     ]
     output: Path = REPO_ROOT / spec["report"]
+    output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text("\n".join(lines), encoding="utf-8")
     return output
 

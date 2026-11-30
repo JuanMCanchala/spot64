@@ -11,12 +11,14 @@ from __future__ import annotations
 import dataclasses
 import json
 from pathlib import Path
+from typing import Any
 
 import chess
 import pytest
-from chess_lesson_spec import ExplanationClaim
+from chess_lesson_spec import Diagnosis, ExplanationClaim
 
 from spot64.chess.analysis.models import EngineAnalysis
+from spot64.explanations.assembly import grounding_context_for
 from spot64.explanations.board_lines import (
     board_slot_grounding,
     build_board_lines_facts,
@@ -41,6 +43,15 @@ from spot64.providers.llm import GeneratedExplanation
 
 ROOT = Path(__file__).parents[2]
 BOARD = json.loads((ROOT / "tests/fixtures/analysis_board_lines.json").read_text("utf-8"))
+LESSONS: dict[str, dict[str, Any]] = {
+    item["position_id"]: item
+    for item in json.loads((ROOT / "benchmarks/narrator/positions.json").read_text("utf-8"))[
+        "positions"
+    ]
+}
+UP_A_PIECE = "recorded:https://lichess.org/y3m3quag:35"  # learner ahead 3 to 9 points throughout
+LEVEL = "recorded:https://lichess.org/61wsdfp4:30"  # learner never more than a pawn ahead
+THREATS_FELL = "recorded:https://lichess.org/15lzmn9d:7"  # Threats change against the learner
 
 
 def _board(name: str) -> tuple[GroundedExplanationContext, str]:
@@ -49,6 +60,14 @@ def _board(name: str) -> tuple[GroundedExplanationContext, str]:
     analysis = EngineAnalysis(config=entry["config"], raw_result=entry["raw_result"])
     facts = build_board_lines_facts(board, scored_legal_lines(board, analysis)[:3])
     return board_slot_grounding(facts), "line-1"
+
+
+def _lesson(position_id: str) -> tuple[GroundedExplanationContext, str]:
+    item = LESSONS[position_id]
+    context = grounding_context_for(
+        Diagnosis(**item["diagnosis"]), [Evidence(**e) for e in item["evidence"]], item["fen"]
+    )
+    return context, context.evidence[0].evidence_id
 
 
 def _validate(text: str, context: GroundedExplanationContext, evidence_id: str) -> str:
@@ -99,6 +118,24 @@ def test_issue_claims_are_rejected_on_the_starting_position(text: str) -> None:
     expected = "chess_token_outside_slot" if CHESS_WORDS.search(text) else "unsupported_claim"
     assert _rejects(text, context, evidence_id, expected)
     assert unsupported_claim(text, _facts(context, evidence_id)) is not None
+
+
+def test_the_issue_example_passes_only_where_the_material_supports_it() -> None:
+    supported, supported_id = _lesson(UP_A_PIECE)
+    assert {3, 4} & _facts(supported, supported_id).balances
+    assert _validate("You are up a piece.", supported, supported_id) == "You are up a piece."
+    level, level_id = _lesson(LEVEL)
+    assert not {3, 4} & _facts(level, level_id).balances
+    assert _rejects("You are up a piece.", level, level_id)
+
+
+def test_a_claim_about_the_wrong_side_is_rejected() -> None:
+    context, evidence_id = _lesson(UP_A_PIECE)
+    assert _rejects("Your opponent is up a piece.", context, evidence_id)
+    threats, threats_id = _lesson(THREATS_FELL)
+    assert _validate("Your opponent has counterplay.", threats, threats_id)
+    assert _rejects("Your opponent has no counterplay.", threats, threats_id)
+    assert _rejects("You have counterplay.", threats, threats_id)
 
 
 SUPPORTING = ClaimFacts(
@@ -174,6 +211,34 @@ def test_paraphrased_and_negated_claims_need_a_fact(text: str) -> None:
     assert rejected is not None and rejected.negated == (" not " in text)
 
 
+def test_a_negated_claim_is_rejected_even_where_the_claim_is_true() -> None:
+    """No fact records an absence: "not up a piece" is rejected on a piece-up position."""
+    context, evidence_id = _lesson(UP_A_PIECE)
+    assert _rejects("You are not up a piece.", context, evidence_id, "negated_claim")
+    level, level_id = _lesson(LEVEL)
+    assert _rejects("You aren't up a piece.", level, level_id, "negated_claim")
+
+
+def test_a_judgement_around_a_factor_name_follows_its_sign() -> None:
+    context, evidence_id = _lesson(THREATS_FELL)
+    assert _validate("Your king safety is worse now.", context, evidence_id)
+    assert _rejects("Your king safety is excellent.", context, evidence_id)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "You are behind on the clock, so slow down.",
+        "You're ahead of the curve.",
+        "You are winning the learning game.",
+    ],
+)
+def test_tone_with_a_chess_word_is_no_claim(text: str) -> None:
+    """The claim rule does not read it; its chess word stays a vocabulary question."""
+    context, evidence_id = _lesson(LEVEL)
+    assert unsupported_claim(text, _facts(context, evidence_id)) is None
+
+
 NEUTRAL = [
     "They are better prepared than you think.",
     "That shows real initiative.",
@@ -184,6 +249,13 @@ NEUTRAL = [
     "Look again at {best}: calm and simple.",
     "You are doing well; stay curious and enjoy the game.",
 ]
+
+
+@pytest.mark.parametrize("text", NEUTRAL)
+def test_tone_and_personality_words_stay_allowed(text: str) -> None:
+    context, evidence_id = _lesson(LEVEL)
+    assert unsupported_claim(text, _facts(context, evidence_id)) is None
+    _validate(text, context, evidence_id)
 
 
 @pytest.mark.parametrize(
@@ -237,6 +309,45 @@ def test_only_threats_factor_names_are_phrases() -> None:
         _change("King", "king safety", "group"),
     ]
     assert factor_names(changes) == (("king safety", "weak queen"), ("rook threats",))
+
+
+def test_a_lesson_factor_name_and_its_slot() -> None:
+    context, evidence_id = _lesson(THREATS_FELL)
+    assert context.slots is not None
+    assert "king safety" in context.slots.terms[evidence_id]
+    assert not any(name.startswith("factor:") for name in context.slots.terms[evidence_id])
+    text = "After {played}, your king safety suffered."
+    assert _validate(text, context, evidence_id).endswith("your king safety suffered.")
+    assert _rejects("After {played}, your king safety improved.", context, evidence_id)
+
+
+def test_a_comparison_with_the_best_move_is_checked_for_its_topic() -> None:
+    """A change against the best move is played minus best: about the best move, flip it."""
+    context, evidence_id = _lesson(THREATS_FELL)
+    factors = _facts(context, evidence_id).factors
+    assert ("king", -1, "best") in factors and ("king", 1, "best") not in factors
+    for text in (
+        "The best move keeps your king safer.",
+        "{best} keeps your king safer.",
+        "Your king is safe only after the best move.",
+        "Your king safety is worse than after the best move.",
+    ):
+        assert _validate(text, context, evidence_id)
+    for text in (
+        "The best move makes your king weaker.",
+        "With the best move, your king is more exposed.",
+        "Your king is safer after your move.",
+    ):
+        assert _rejects(text, context, evidence_id)
+
+
+def test_the_pawn_unit_after_an_evaluation_slot_is_not_a_chess_word() -> None:
+    context, evidence_id = _lesson(LEVEL)
+    assert context.slots is not None and "eval_diff" in context.slots.slots_for(evidence_id)
+    text = _validate("The best move scores {eval_diff} pawns better.", context, evidence_id)
+    assert text.count("pawns") == 1
+    bare = SlotCatalogue(by_evidence={"ev": {}})
+    assert chess_words_outside_slots("you are two pawns short", bare.vocabulary("ev")) == "pawns"
 
 
 RICH_MATERIAL = ClaimFacts(
@@ -316,6 +427,24 @@ def test_material_wording_with_a_count_still_follows_the_facts() -> None:
     for text in ("You have two more pawns.", "Your material edge is two pawns."):
         assert unsupported_claim(text, RICH_MATERIAL) is None
         assert unsupported_claim(text, level) is not None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The best move scores {eval_diff} pawns better.",
+        "The evaluation went down by {eval_diff} pawns.",
+        "The swing is {eval_diff} pawns in favor of the better choice.",
+        "The position before your move had an evaluation of {eval_before} pawns.",
+        "The evaluation is down {eval_diff} pawns.",
+        "Evaluation: {eval_diff} pawns down.",
+        "The score is {eval_diff} pawns down from before.",
+        "That costs {eval_diff} pawns of evaluation.",
+    ],
+)
+def test_evaluation_wording_with_the_pawn_unit_passes(text: str) -> None:
+    context, evidence_id = _lesson(LEVEL)
+    assert _validate(text, context, evidence_id).count("pawns") == 1
 
 
 EDGE_CLAIMS = [

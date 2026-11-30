@@ -1,8 +1,14 @@
 """The Caissa positions file loads in the narrator benchmark and builds facts."""
 
+import json
+import tomllib
 from pathlib import Path
 
-from benchmarks.narrator.run_benchmark import load_config
+import pytest
+
+from benchmarks.narrator import build_positions_live
+from benchmarks.narrator.run_benchmark import load_config, load_positions
+from spot64.explanations.assembly import grounding_context_for
 
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG = ROOT / "benchmarks/narrator/narrator.toml"
@@ -21,3 +27,34 @@ def test_positions_file_switch_selects_the_caissa_file(tmp_path: Path) -> None:
     switched.write_text(text, encoding="utf-8")
     config = load_config(switched)
     assert config.positions_file == ROOT / "benchmarks/narrator/positions-caissa.json"
+
+
+def test_caissa_positions_keep_reference_ids_and_build_facts() -> None:
+    with CONFIG.open("rb") as stream:
+        live = tomllib.load(stream)["positions"]["live"]
+    path = ROOT / live["file"]
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    reference = json.loads((ROOT / raw["reference_positions"]).read_text(encoding="utf-8"))
+    reference_ids = [item["position_id"] for item in reference["positions"]]
+    assert [row["position_id"] for row in raw["comparison"]] == reference_ids
+    assert raw["engine"]["threads"] == 1
+    assert raw["engine"]["hash_mb"] == 64
+    assert len(raw["engine"]["binary_sha256"]) == 64
+    positions = load_positions(path)
+    assert positions
+    assert {position.position_id for position in positions} <= set(reference_ids)
+    for position in positions:
+        grounding_context_for(position.diagnosis, list(position.evidence), position.fen)
+
+
+def test_the_report_creates_its_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    with CONFIG.open("rb") as stream:
+        live = tomllib.load(stream)["positions"]["live"]
+    for name in (live["file"], "benchmarks/narrator/positions.json"):
+        target = tmp_path / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes((ROOT / name).read_bytes())
+    monkeypatch.setattr(build_positions_live, "REPO_ROOT", tmp_path)
+    report = build_positions_live.report(CONFIG)
+    assert report == tmp_path / live["report"]
+    assert report.is_file()
