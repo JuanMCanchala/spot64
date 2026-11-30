@@ -12,7 +12,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
-- **Settings → Chessboard** and the welcome picture default to **Sophia (GNOME Chess)** pieces on the **Green and buff** board for better contrast; saved choices and their existing companion defaults stay unchanged.
+- **Settings → Chessboard** defaults to **Satin Wood Staunton** on green and buff and offers five more original piece sets, including Deep Sea and Arcade Robots with matching palettes.
+- Added a contrast check for the default chessboard and kept saved choices and their existing companion defaults.
 - Every pull request now adds its own line to this change log, so `[Unreleased]` always lists what the next release contains.
 
 ### Fixed

@@ -49,11 +49,11 @@ An empty puzzle library shows setup across the main content area instead of rese
 
 ### Board appearance
 
-Open **Settings → Chessboard** to choose Wooden Staunton, Classic black and white, Merida, Chessnut, Spatial, Firi, California, Maestro, Staunty, mpchess or Sophia (GNOME Chess) pieces, and a board. Flat colours: Brown and cream, Green and buff, Classic brown, Classic green, Walnut, Sand, Slate, Sage or Graphite. Wood: Walnut and maple, Rosewood and boxwood, Mahogany and maple, or Ebony and boxwood. Stone: White and black marble, or Grey and blue granite. Sophia (GNOME Chess) and Green and buff are the defaults for players who have not saved a choice; the welcome picture always shows this pair. Piece and palette choices persist independently of **Appearance → System / Light / Dark**. California, Maestro and Staunty are licensed for non-commercial use only; Settings links to the separate artwork licences and attribution.
+Open **Settings → Chessboard** to choose a piece set and a board palette. The welcome picture and new installations use **Satin Wood Staunton** on **Green and buff**. The other original Staunton finishes are Ivory and Charcoal, Porcelain and Navy, and Maple and Mahogany. For the expressive sets, choose **Deep Sea** with **Tidewater and slate** or **Arcade Robots** with **Lavender and plum**. You can also mix pieces with flat, wood or stone palettes. Piece and palette choices persist independently of **Appearance → System / Light / Dark**. Settings links to the artwork licences and attribution.
 
 The traditional palettes follow FIDE's equipment standard for tournament boards. The current [FIDE Handbook C.02](https://handbook.fide.com/chapter/ChessEquipmentWithoutElectronicComponenets032026) (from 1 March 2026) gives white, cream, ivory or buff light squares and brown or walnut-tone dark squares: Brown and cream and Classic brown. Earlier editions also named green dark squares with buff or off-white light squares ([FIDE Arbiters' Manual 2020](https://www.fide.com/docs/regulations/ARB%20Manual%202020.pdf), "Chess boards"): Green and buff and Classic green. Brown and cream and Green and buff use darker squares than their classic versions for stronger contrast.
 
-Spot64 compares the mean relative luminance of the rendered opaque piece pixels (giving each piece type equal weight) with each square colour. Sophia and Green and buff had the strongest weakest pairing across the eleven sets and two green palettes: 1.68:1, compared with 1.20:1 for the former default. A test requires at least 1.60:1 to preserve that improvement while allowing for small rasterization differences. This is a comparison of multicolour chess artwork, not a WCAG conformance threshold.
+Spot64 compares the mean relative luminance of opaque piece pixels with each square colour, giving each piece type equal weight. For Satin Wood Staunton on Green and buff, the lowest ratio from these comparisons is about 1.63:1. The existing test requires at least 1.60:1 for the default pairing.
 
 The wood and stone boards use photographed veneer and stone with a matte finish. They use colour maps only, with no gloss, specular highlight or glare. Every square takes its own crop and orientation of the source, so the grain and veining do not repeat. FIDE gives no numeric contrast for light and dark squares, so Spot64 measures the mean [WCAG relative-luminance](https://www.w3.org/TR/WCAG22/#dfn-relative-luminance) ratio of the light squares to the dark squares and requires at least the Brown and cream palette (3.10:1). The ratio is measured on the encoded texture and checked again on the rendered board in Chromium.
 
@@ -72,6 +72,9 @@ Settings lists the piece sets in two groups: **Staunton pattern** and **Other de
 
 | Piece set | Staunton pattern | Licence |
 |---|---|---|
+| Satin Wood Staunton, default | Yes | GPL-3.0-or-later |
+| Ivory and Charcoal, Porcelain and Navy, Maple and Mahogany | Yes | GPL-3.0-or-later |
+| Deep Sea, Arcade Robots | No | GPL-3.0-or-later |
 | Wooden Staunton (adapted from cburnett) | Yes | GPL-2.0-or-later |
 | Classic black and white (cburnett) | Yes | GPL-2.0-or-later |
 | Merida | Yes | GPL-2.0-or-later |
@@ -80,11 +83,11 @@ Settings lists the piece sets in two groups: **Staunton pattern** and **Other de
 | Maestro | Yes | CC BY-NC-SA 4.0 (non-commercial) |
 | Staunty | Yes | CC BY-NC-SA 4.0 (non-commercial) |
 | mpchess | Yes | GPL-3.0-or-later |
-| Sophia (GNOME Chess), default | Yes | W3C Software Notice and License |
+| Sophia (GNOME Chess) | Yes | W3C Software Notice and License |
 | Spatial | No | MIT |
 | Firi | No | CC BY 4.0 |
 
-In all eleven sets, each piece's visible outline sits centred in its square, while keeping its original proportions.
+In every set, each piece's visible outline sits centred in its square while keeping its original proportions.
 
 ### Board controls
 

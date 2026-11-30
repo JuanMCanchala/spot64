@@ -3,6 +3,10 @@
  * tournament pieces. Settings groups sets by this flag; stored values never change.
  */
 export const PIECE_SET_OPTIONS = [
+  { value: 'satin-wood', label: 'Satin Wood Staunton', staunton: true },
+  { value: 'staunton-ivory', label: 'Ivory and Charcoal Staunton', staunton: true },
+  { value: 'porcelain-and-navy', label: 'Porcelain and Navy Staunton', staunton: true },
+  { value: 'maple-and-mahogany', label: 'Maple and Mahogany Staunton', staunton: true },
   { value: 'wood', label: 'Wooden Staunton', staunton: true },
   { value: 'cburnett', label: 'Classic black and white', staunton: true },
   { value: 'merida', label: 'Merida', staunton: true },
@@ -14,6 +18,8 @@ export const PIECE_SET_OPTIONS = [
   { value: 'staunty', label: 'Staunty (non-commercial)', staunton: true },
   { value: 'mpchess', label: 'mpchess', staunton: true },
   { value: 'sophia', label: 'Sophia (GNOME Chess)', staunton: true },
+  { value: 'deep-sea', label: 'Deep Sea', staunton: false },
+  { value: 'arcade-robots', label: 'Arcade Robots', staunton: false },
 ] as const;
 
 /**
@@ -31,6 +37,8 @@ export const BOARD_THEME_OPTIONS = [
   { value: 'slate', label: 'Slate', material: 'flat' },
   { value: 'sage', label: 'Sage', material: 'flat' },
   { value: 'graphite', label: 'Graphite', material: 'flat' },
+  { value: 'tidewater', label: 'Tidewater and slate', material: 'flat' },
+  { value: 'lavender-plum', label: 'Lavender and plum', material: 'flat' },
   { value: 'walnut-maple', label: 'Walnut and maple', material: 'wood' },
   { value: 'rosewood-boxwood', label: 'Rosewood and boxwood', material: 'wood' },
   { value: 'mahogany-maple', label: 'Mahogany and maple', material: 'wood' },
@@ -44,7 +52,7 @@ export type BoardTheme = typeof BOARD_THEME_OPTIONS[number]['value'];
 export type BoardMaterial = typeof BOARD_THEME_OPTIONS[number]['material'];
 export interface BoardAppearance { pieceSet: PieceSet; boardTheme: BoardTheme }
 
-export const DEFAULT_BOARD_APPEARANCE = { pieceSet: 'sophia', boardTheme: 'green' } as const satisfies BoardAppearance;
+export const DEFAULT_BOARD_APPEARANCE = { pieceSet: 'satin-wood', boardTheme: 'green' } as const satisfies BoardAppearance;
 const LEGACY_BOARD_APPEARANCE = { pieceSet: 'wood', boardTheme: 'walnut-maple' } as const satisfies BoardAppearance;
 const PIECE_SET_KEY = 'spot64-piece-set';
 const BOARD_THEME_KEY = 'spot64-board-theme';

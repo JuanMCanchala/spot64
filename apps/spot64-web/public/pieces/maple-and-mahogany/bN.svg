@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">
+    <defs><linearGradient id="wood" x1="0" y1="0" x2="1" y2=".12" gradientUnits="objectBoundingBox">
+    <stop stop-color="#573137"/><stop offset=".24" stop-color="#9a6559"/><stop offset=".53" stop-color="#573137"/><stop offset="1" stop-color="#351c22"/></linearGradient></defs>
+    <g transform="translate(0.25 -0.75)"><path d="M35 20 L37 10 L45 17 L51 12 L54 19 Q72 23 75 48 Q78 63 67 73 Q71 76 69 78 Q78 81 78 86 L78 88 Q50 95 22 88 L22 85 Q23 80 31 78 Q29 75 34 72 Q35 65 48 53 Q54 48 54 42 Q47 45 42 45 L36 52 Q33 55 29 52 L23 48 Q20 46 23 41 L33 24 Z" fill="url(#wood)" stroke="#2b191b" stroke-width="3.2" stroke-linejoin="round"/>
+    <path d="M52 22 Q68 25 69 44 Q70 59 59 68 Q66 50 61 37 Q59 29 52 22Z" fill="#351c22"/><circle cx="36" cy="36" r="1.65" fill="#2b191b"/><g fill="none" stroke="#ddb19b" stroke-width="2.2" stroke-linecap="round"><path d="M33 73 Q48 77 65 73"/><path d="M34 35 Q37 32 40 32"/><path d="M31 78 Q50 84 69 78"/></g></g></svg>
