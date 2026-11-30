@@ -1,0 +1,127 @@
+@import './boardMaterials.generated.css';
+.board-workspace {
+  display: grid;
+  grid-template-columns:
+    minmax(0, min(var(--board-max), max(400px, var(--board-available-height, var(--board-max)))))
+    clamp(var(--controls-min), calc(100% - var(--board-max) - var(--layout-gap)), var(--controls-max));
+  width: 100%;
+  max-width: var(--workspace-max);
+  gap: var(--layout-gap);
+  align-items: start;
+}
+.board-workspace__board { min-width: 0; }
+.board-workspace__side { min-width: 0; display: grid; align-content: start; gap: var(--space-4); }
+.board-workspace__side:empty { display: none; }
+.coach-board { min-width: 0; color: var(--ink); font-size: var(--type-body); }
+.coach-board > .coach-board__frame {
+  position: relative;
+  width: 100%;
+  max-width: var(--board-max);
+  aspect-ratio: 1;
+  scroll-margin-block: var(--space-4) calc(var(--shell-clearance, 0px) + var(--space-4));
+}
+/* The frame: four walnut rails with mitred corners. A maple string and a brass line hold the squares, and the coordinates lie in the wood. */
+.coach-board > .coach-board__frame {
+  box-sizing: border-box;
+  padding: var(--board-frame);
+  border-radius: var(--radius-sm);
+  margin-bottom: var(--space-2);
+  background:
+    conic-gradient(from -45deg, var(--frame-light) 0 25%, var(--frame-side) 0 50%, var(--frame-shade) 0 75%, var(--frame-edge) 0),
+    var(--walnut) var(--tex-walnut) center / 240% 120% no-repeat;
+  box-shadow: inset 0 1px 0 var(--wood-sheen), inset 0 0 0 1px var(--walnut-3), inset 0 0 0 4px var(--wood-edge), inset 0 0 0 5px var(--wood-line), var(--shadow), 0 14px 30px -12px var(--piece-lift);
+}
+.coach-board__ground { width: 100%; height: 100%; }
+.coach-board cg-board {
+  background-color: var(--board-light);
+  background-image: var(--board-texture, none), var(--board-checkerboard);
+  background-size: 100% 100%, 25% 25%;
+}
+/* Chessground rounds the squares to whole pixels. The inlay follows them, and the rest goes to the frame evenly. */
+.coach-board cg-container { inset: 0; margin: auto; box-shadow: 0 0 0 1px var(--walnut-3), 0 0 0 3px var(--brass), 0 0 0 4px var(--walnut-3), 0 0 10px 4px var(--wood-edge); }
+.coach-board cg-board square.last-move { background: var(--board-mark); box-shadow: inset 0 0 0 2px var(--board-mark-edge); }
+.coach-board cg-board square.selected { background: var(--board-select); box-shadow: inset 0 0 0 3px var(--board-mark-edge); }
+.coach-board cg-board square.move-dest { background: radial-gradient(circle, var(--board-dest) 17%, var(--board-dest-halo) 18% 22%, var(--transparent) 24%); }
+.coach-board cg-board square.oc.move-dest { background: radial-gradient(circle, var(--transparent) 56%, var(--board-dest) 58% 66%, var(--board-dest-halo) 67% 69%, var(--transparent) 71%); }
+.coach-board cg-board square.last-move.move-dest { background-color: var(--board-mark); }
+.coach-board cg-board square.check { background: radial-gradient(circle, var(--board-check) 30%, var(--transparent) 72%); }
+.coach-board cg-board square.current-premove { background: var(--board-premove); }
+.coach-board .cg-wrap coords { color: var(--brass-2); opacity: 1; font: 600 14px/1 var(--heading); font-variant-numeric: lining-nums; text-transform: none; text-shadow: 0 -1px 0 var(--walnut-3), 0 1px 0 var(--wood-sheen); }
+.coach-board .cg-wrap coords.ranks { top: 0; left: calc(var(--board-frame) * -1); width: calc(var(--board-frame) - 5px); height: 100%; text-align: center; }
+.coach-board .cg-wrap coords.files { bottom: calc(var(--board-frame) * -1); left: 0; height: calc(var(--board-frame) - 5px); text-transform: none; }
+.coach-board .cg-wrap coords coord { display: flex; flex: 1 1 0; align-items: center; justify-content: center; transform: none; }
+@media (max-width: 600px) { .coach-board { --board-frame: 15px; } .coach-board .cg-wrap coords { font-size: 11px; } }
+.board-visualizations { position: absolute; inset: 0; margin: auto; width: var(--board-squares, calc(100% - 2 * var(--board-frame))); height: var(--board-squares, calc(100% - 2 * var(--board-frame))); pointer-events: none; }
+.board-visualizations text { font-family: var(--sans); font-weight: 600; }
+.coach-board__moves { display: flex; flex-wrap: wrap; gap: var(--space-2); list-style: none; padding: 0; }
+.coach-board p, .coach-board li, .board-annotation-text,
+.hint-panel p, .hint-panel li, .critical-moment-review p,
+.critical-moment-review .hint, .critical-moment-review .objective,
+.critical-moment-review .step-content { font-size: var(--type-body); color: var(--ink); line-height: 1.6; }
+.coach-board { position: relative; }
+/* Under the board: the state of the game in one line, and three small tools. Help and the move field open from them. */
+.coach-board__foot { position: relative; display: flex; align-items: center; gap: var(--space-1); min-height: 36px; }
+.coach-board .coach-board__foot > [role='status'] { flex: 1 1 0; margin: 0; min-width: 0; font-size: 14px; line-height: 1.35; }
+.coach-board__tool { display: grid; place-items: center; flex: none; min-width: 36px; min-height: 36px; padding: 0; color: var(--muted); background: var(--transparent); border-color: var(--transparent); border-radius: var(--radius-sm); box-shadow: none; }
+.coach-board__tool:is([aria-expanded='true'], [aria-pressed='true']) { color: var(--ink); background: var(--edge-shadow); }
+@media (hover: hover) and (pointer: fine) { .coach-board__tool:hover { color: var(--ink); background: var(--edge-shadow); } }
+@media (pointer: coarse) { .coach-board__tool { min-width: 44px; min-height: 44px; } }
+.board-icon { display: block; flex: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.board-icon:is([data-icon='First'], [data-icon='Previous'], [data-icon='Next'], [data-icon='Last'], [data-icon='play']) { fill: currentColor; }
+.board-icon:is([data-icon='more'], [data-icon='keyboard']) { stroke-width: 2.4; }
+.board-icon[data-icon='keyboard'] { stroke-width: 1.8; }
+/* Closed drawers stay in the tab order, and open when the focus enters them. */
+:is(.coach-board__help, .coach-board__entry):not([data-open], :focus-within) { position: absolute; inset: auto auto 0 0; width: 1px; height: 1px; margin: 0; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.coach-board__help { color: var(--muted); font-size: var(--type-label); }
+.coach-board__help summary { min-height: 36px; padding-block: 6px; cursor: pointer; }
+.coach-board__help ul { columns: 10rem; }
+.coach-board__entry { --ink: var(--wood-ink); --focus: var(--brass-2); }
+/* The drawer covers the line of state and moves nothing, so a click outside it lands where the player aimed. */
+.coach-board__entry:is([data-open], :focus-within) { position: absolute; inset: -4px 0 auto; z-index: 3; display: grid; grid-template-columns: auto minmax(72px, 1fr) auto; align-items: center; gap: var(--space-3); padding: 0 0 0 var(--space-3); background: linear-gradient(var(--wood-edge), var(--wood-edge)), var(--walnut-2) var(--tex-walnut) center / 900px 450px; border-radius: var(--radius-sm); box-shadow: inset 0 1px 0 var(--wood-sheen), var(--shadow); }
+.coach-board__entry:is([data-open], :focus-within) > label { margin: 0; color: var(--wood-ink); font-size: var(--type-label); }
+.coach-board .coach-board__entry > input { color: var(--mark-ink); background: var(--ivory); }
+.coach-board__entry > button { color: var(--wood-ink); background: linear-gradient(180deg, var(--wood-button-top), var(--wood-button-bottom)); border-color: var(--oak); }
+.player-setup { display: grid; gap: var(--space-3); }
+.coach-board input:not([type='range']), .player-setup input:not([type='checkbox']), .player-setup select { min-width: 0; width: 100%; }
+/* The slim bar under a board. */
+.replay-rail, .play-dock { --ink: var(--wood-ink); --focus: var(--brass-2); display: flex; align-items: stretch; min-height: 42px; background: linear-gradient(var(--wood-shade), var(--wood-shade)), var(--walnut) var(--tex-walnut) center / 900px 450px; border: 1px solid var(--walnut-3); border-radius: var(--radius-sm); box-shadow: inset 0 1px 0 var(--wood-sheen), var(--shadow-sm); }
+:is(.replay-rail, .play-steps) > button { display: grid; place-items: center; flex: none; min-width: 46px; min-height: 40px; padding: 0; color: var(--wood-ink); background: var(--transparent); border: 0; border-radius: 3px; box-shadow: none; }
+:is(.replay-rail, .play-steps) > button:disabled { opacity: .4; }
+:is(.replay-rail, .play-steps) > button:focus-visible { outline-offset: -3px; }
+.replay-rail > button[aria-pressed='true'] { color: var(--brass-2); background: var(--wood-edge); }
+@media (hover: hover) and (pointer: fine) { :is(.replay-rail, .play-steps) > button:hover:not(:disabled) { transform: none; background-color: var(--wood-line); } }
+.replay-rail > .replay-rail__phone { display: none; }
+@media (min-width: 768px) { .replay-rail { height: 42px; } .replay-rail > :is(button, input):not(#_) { min-height: 0; height: 40px; } }
+/* A brass bead on a brass thread. */
+.replay-rail__slider { appearance: none; flex: 1 1 60px; min-width: 40px; margin: 0 var(--space-3); padding: 0; background: var(--transparent); border: 0; box-shadow: none; cursor: pointer; }
+.replay-rail__slider:not(#_) { min-height: 40px; }
+.replay-rail__slider::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--brass-2) var(--share, 0%), var(--walnut-3) 0); box-shadow: 0 0 0 1px var(--oak); }
+.replay-rail__slider::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--brass-2) var(--share, 0%), var(--walnut-3) 0); box-shadow: 0 0 0 1px var(--oak); }
+.replay-rail__slider::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; margin-top: -7px; border: 1px solid var(--walnut-3); border-radius: var(--radius-round); background: radial-gradient(circle at 35% 30%, var(--ivory), var(--brass-2) 40%, var(--brass)); box-shadow: 0 1px 3px var(--wood-edge); }
+.replay-rail__slider::-moz-range-thumb { width: 18px; height: 18px; border: 1px solid var(--walnut-3); border-radius: var(--radius-round); background: radial-gradient(circle at 35% 30%, var(--ivory), var(--brass-2) 40%, var(--brass)); }
+.replay-rail__slider:disabled { opacity: .4; }
+.hint-panel li + li, .critical-moment-review .step-content > div + div { margin-top: var(--space-4); }
+.hint-panel button, .critical-moment-review .actions button,
+.coach-board [role='group'] button { margin: var(--space-1); }
+.critical-moment-review .actions { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-4); }
+.critical-moment-review textarea { width: 100%; min-height: 96px; }
+@media (max-width: 959px) {
+  .board-workspace { grid-template-columns: minmax(0, 1fr); }
+  .board-workspace__board { width: 100%; max-width: min(var(--board-max), calc(100svh - var(--shell-clearance, 0px) - var(--space-8))); }
+  .board-workspace__side { width: 100%; max-width: var(--reading-max); }
+}
+/* Phone: the board runs from edge to edge on the wood, and no card stands around it. */
+@media (max-width: 767px) {
+  .app-shell[data-viewport='phone'] .board-workspace .coach-board { --board-frame: 0px; }
+  .app-shell[data-viewport='phone'] .board-workspace .coach-board__frame { width: calc(100% + 2 * var(--page-padding)); max-width: min(100vw, calc(100svh - var(--shell-clearance, 0px) - var(--space-8))); margin-inline: calc(-1 * var(--page-padding)); border-radius: 0; background: none; box-shadow: 0 3px 10px var(--piece-lift); }
+  .app-shell[data-viewport='phone'] .board-workspace .cg-wrap cg-container { box-shadow: 0 0 0 1px var(--walnut-3); }
+  /* The squares take the whole width, so the coordinates move into their corners. */
+  .app-shell[data-viewport='phone'] .board-workspace .cg-wrap coords { font: 700 10px/1 var(--sans); text-shadow: none; color: var(--walnut-3); z-index: 1; }
+  .app-shell[data-viewport='phone'] .board-workspace .cg-wrap coords.ranks { left: 2px; width: 10px; height: 100%; }
+  .app-shell[data-viewport='phone'] .board-workspace .cg-wrap coords.ranks coord { align-items: flex-start; justify-content: flex-start; padding-top: 2px; }
+  .app-shell[data-viewport='phone'] .board-workspace .cg-wrap coords.files { bottom: 0; height: 12px; }
+  .app-shell[data-viewport='phone'] .board-workspace .cg-wrap coords.files coord { justify-content: flex-end; padding-inline-end: 3px; }
+  .app-shell[data-viewport='phone'] .board-workspace .cg-wrap coords.ranks coord:nth-child(even), .app-shell[data-viewport='phone'] .board-workspace .cg-wrap coords.files coord:nth-child(odd) { color: var(--ivory); }
+  .app-shell[data-viewport='phone'] .board-workspace .board-workspace__side.ui-panel { padding: 0; background: none; border: 0; box-shadow: none; border-radius: 0; }
+  .app-shell[data-viewport='phone'] .working-screen:has(.coach-board__frame) > .ui-panel, .app-shell[data-viewport='phone'] .working-screen:has(.coach-board__frame) .ui-panel:not(.player-setup, .settings-board-appearance) { padding-inline: 0; background: none; border-color: var(--transparent); border-inline: 0; border-radius: 0; box-shadow: none; }
+}

@@ -1,0 +1,4 @@
+# Compat set: truncated PVs.
+[engine]
+name = "obsidian"
+binary_path = "~/.local/opt/engines/Obsidian"

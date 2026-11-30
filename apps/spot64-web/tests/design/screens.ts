@@ -1,0 +1,405 @@
+/* Photographs every screen of Spot64. Run it from apps/spot64-web:
+     SCREENS_SET=before pnpm exec playwright test -c tests/design/playwright.config.ts
+   The app is the real build on a real server, with a new, empty
+   database in the system temporary folder. Only states that a real server cannot reach on demand
+   (errors, a missing puzzle library, the desktop shell) use a mocked answer. */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { expect, test as base, type Page } from '@playwright/test';
+import { Chess } from 'chess.js';
+import { attemptMovePiece, movePiece } from '../e2e/board';
+import { photograph, settle } from './photo';
+import { asDesktopApp, seed, signIn, type Seed } from './seed';
+
+const test = base.extend<object, { data: Seed }>({
+  data: [async ({ playwright }, use, info) => {
+    const request = await playwright.request.newContext({ baseURL: info.project.use.baseURL });
+    await use(await seed(request));
+    await request.dispose();
+  }, { scope: 'worker', timeout: 600_000 }],
+});
+
+const ROOT = resolve(import.meta.dirname, '../../../..');
+const button = (page: Page, name: string | RegExp) => page.getByRole('main').getByRole('button', { name, exact: typeof name === 'string' });
+const shows = (page: Page, text: string | RegExp) => expect(page.getByRole('main').getByText(text).first()).toBeVisible({ timeout: 60_000 });
+
+/** Every seeded puzzle is a mate in one, so the legal moves hold the answer. */
+function answers(fen: string): { right: string; wrong: string } {
+  const moves = new Chess(fen).moves();
+  const right = moves.find(move => move.endsWith('#'));
+  const wrong = moves.find(move => !move.endsWith('#'));
+  if (!right || !wrong) throw new Error(`Not a mate-in-one puzzle: ${fen}`);
+  return { right, wrong };
+}
+
+test.describe('without data', () => {
+  test('welcome', async ({ page }, info) => {
+    await page.goto('/');
+    await shows(page, 'Welcome to Spot64');
+    await photograph(page, info, 'welcome');
+  });
+
+  for (const [name, path, text] of [
+    ['today-empty', '/', 'Your starting point'],
+    ['games-empty', '/games', 'No games yet'],
+    ['training-empty', '/training', 'No training lessons available'],
+    ['profile-empty', '/profile', 'Your strength record'],
+    ['coach-empty', '/coach', 'Pattern ledger'],
+    ['not-found', '/no-such-page', 'Page not found'],
+  ] as const) {
+    test(name, async ({ page, data }, info) => {
+      await signIn(page, data.fresh);
+      await page.goto(path);
+      await shows(page, text);
+      await photograph(page, info, name);
+    });
+  }
+
+  test('puzzles-empty', async ({ page, data }, info) => {
+    await signIn(page, data.fresh);
+    await page.route('**/v1/puzzles/modes', route => route.fulfill({ json: { themes: [], streak: { current: 0, best: 0, reset_reason: null } } }));
+    await page.route('**/v1/puzzles/active', route => route.fulfill({ json: { status: 'empty', run: null, daily: null, streak: null, message: 'No puzzle catalog is installed.' } }));
+    await page.goto('/puzzles');
+    await shows(page, 'Build your puzzle library');
+    await photograph(page, info, 'puzzles-empty');
+  });
+});
+
+test.describe('errors', () => {
+  test('today-error', async ({ page, data }, info) => {
+    await signIn(page, data.player);
+    await page.route('**/v1/reports/weekly?*', route => route.fulfill({ status: 503, json: { detail: 'The server is busy.' } }));
+    await page.goto('/');
+    await shows(page, 'Try again');
+    await photograph(page, info, 'today-error');
+  });
+
+  test('screen-error', async ({ page, data }, info) => {
+    await signIn(page, data.player);
+    await page.route('**/assets/GamesListScreen-*.js', route => route.abort());
+    await page.goto('/games');
+    await shows(page, 'Screen unavailable');
+    await photograph(page, info, 'screen-error');
+  });
+
+  test('analysis-error', async ({ page, data }, info) => {
+    await signIn(page, data.player);
+    await page.route('**/v1/analysis/position', route => route.fulfill({ status: 503, json: { detail: 'The engine did not answer.' } }));
+    await page.goto('/analysis');
+    await expect(page.getByRole('main').getByRole('alert').first()).toBeVisible();
+    await photograph(page, info, 'analysis-error');
+  });
+
+  test('import-error', async ({ page, data }, info) => {
+    await signIn(page, data.player);
+    await page.route('**/v1/games', route => route.fulfill({ status: 400, json: { detail: 'Invalid PGN' } }));
+    await page.goto('/import');
+    await page.getByTestId('pgn-textarea').fill('this is not a game');
+    await page.getByTestId('import-btn').click();
+    await expect(page.getByTestId('import-error')).toBeVisible();
+    await photograph(page, info, 'import-error');
+  });
+});
+
+test.describe('play', () => {
+  const start = async (page: Page, coach = false) => {
+    await page.goto('/play');
+    if (coach) await page.getByTestId('coach-mode-toggle').check();
+    await expect(page.getByTestId('start-btn')).toBeEnabled();
+    await page.getByTestId('bot-level-select').selectOption('1');
+    await expect(page.getByTestId('start-btn')).toBeEnabled();
+    await page.getByTestId('player-color-select').selectOption('white');
+    await page.getByTestId('start-btn').click();
+    await expect(page.getByTestId('session-info')).toBeVisible();
+  };
+  const move = async (page: Page, from: string, to: string) => {
+    await movePiece(page, page.getByTestId('chessground-board'), from, to);
+    await expect(page.getByText('Opponent thinking…')).toHaveCount(0, { timeout: 30_000 });
+  };
+
+  test('play-setup', async ({ page, data }, info) => {
+    await signIn(page, data.player);
+    await page.goto('/play');
+    await expect(page.getByTestId('start-btn')).toBeEnabled();
+    await photograph(page, info, 'play-setup');
+  });
+
+  test('play-game and play-hint', async ({ page, data }, info) => {
+    await signIn(page, data.player);
+    await start(page);
+    await move(page, 'e2', 'e4');
+    await expect(page.getByText(/Black played .* White to move/).first()).toBeAttached({ timeout: 30_000 });
+    await photograph(page, info, 'play-game');
+    for (let step = 1; step <= 3; step += 1) {
+      await button(page, 'Hint').click();
+      await shows(page, `Hint ${step} of 3`);
+    }
+    await photograph(page, info, 'play-hint');
+  });
+
+  test('play-candidates and play-result', async ({ page, data }, info) => {
+    await signIn(page, data.player);
+    await start(page);
+    for (const candidate of ['e2e4', 'd2d4', 'f2f3']) await page.getByLabel('Add candidate move').selectOption(candidate);
+    await button(page, 'Grade candidates').click();
+    await expect(page.getByRole('list', { name: 'Candidate grades' })).toBeVisible({ timeout: 60_000 });
+    await photograph(page, info, 'play-candidates');
+    await button(page, 'Resign').click();
+    await button(page, 'Resign game').click();
+    await expect(page.getByTestId('game-result')).toBeVisible();
+    await photograph(page, info, 'play-result');
+  });
+
+  test('play-blunder-guard', async ({ page, data }, info) => {
+    await signIn(page, data.player);
+    // The grade is fixed, because the bot's replies decide which moves are blunders.
+    await page.route('**/v1/play-sessions/*/assistance', route => {
+      const { fen, moves } = route.request().postDataJSON() as { fen: string; moves: string[] };
+      return route.fulfill({ json: { fen, generation: 1, mode: 'guard', assistance_modes: ['guard'],
+        grades: [{ move: moves[0], san: 'g4', band: 'blunder', win_probability_loss: 0.31 }] } });
+    });
+    await start(page);
+    await page.getByRole('checkbox', { name: 'Blunder guard' }).check();
+    await attemptMovePiece(page, page.getByTestId('chessground-board'), 'g2', 'g4');
+    await expect(page.getByRole('alertdialog')).toBeVisible();
+    await photograph(page, info, 'play-blunder-guard');
+  });
+
+  test('play-coach-review', async ({ page, data }, info) => {
+    await signIn(page, data.player);
+    await page.route('**/v1/play-sessions/*/moves', route => route.fulfill({ json: {
+      opponent_move: 'e7e5', status: 'active', critical_interruption: { opportunity_id: 'o', study_session_id: 's', lesson: {
+        schema_version: '0.2.0', lesson_id: 'lesson-1',
+        source: { kind: 'player_game', fen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2' },
+        diagnosis: { primary: 'board_awareness.hanging_piece', secondary: [], confidence: 1, evidence_refs: [] },
+        objective: { type: 'tactic', instruction: 'Attack the undefended pawn.' },
+        interaction: { input: 'move', maximum_attempts: 1, accepted_moves: [{ san: 'Nf3', lan: 'g1f3' }] },
+        hints: [{ text: 'Look at the e5 pawn.', visualizations: [] }], explanation: { text: 'Nf3 attacks e5 and develops a knight.' },
+        verification: { status: 'verified', engine: 'stockfish', engine_binary_digest: 'd', nodes: 1, multipv: 1, verified_at: '2026-07-31T00:00:00Z' },
+        mastery: { skill_key: 'board_awareness.hanging_piece', delta: 0.1 },
+      } },
+    } }));
+    await start(page, true);
+    await movePiece(page, page.getByTestId('chessground-board'), 'e2', 'e4');
+    await expect(page.getByTestId('critical-moment-review')).toBeVisible();
+    await photograph(page, info, 'play-coach-review');
+  });
+});
+
+test.describe('review and analysis', () => {
+  test.beforeEach(async ({ page, data }) => { await signIn(page, data.player); });
+
+  test('games', async ({ page }, info) => {
+    await page.goto('/games');
+    await shows(page, /Morphy|Spot64|Reference/);
+    await photograph(page, info, 'games');
+  });
+
+  test('review-start', async ({ page, data }, info) => {
+    await page.goto(`/games/${data.games[3]}/analysis`);
+    await expect(page.getByTestId('start-analysis')).toBeVisible();
+    await photograph(page, info, 'review-start');
+  });
+
+  test('review and review-retry', async ({ page, data }, info) => {
+    await page.goto(`/games/${data.games[0]}/analysis?ply=20`);
+    await expect(page.getByRole('heading', { name: 'Key moments', exact: true })).toBeVisible({ timeout: 60_000 });
+    await photograph(page, info, 'review');
+    const retry = page.locator('main [aria-expanded="false"]').filter({ hasText: /retry/i }).first();
+    await retry.click();
+    await expect(page.getByRole('region', { name: /Retry key moment/ })).toBeVisible();
+    await photograph(page, info, 'review-retry');
+  });
+
+  test('analysis and analysis-explained', async ({ page }, info) => {
+    await page.goto('/analysis');
+    const entry = page.getByRole('main').getByRole('textbox', { name: /Move/ }).first();
+    const explain = button(page, /Explain/);
+    for (const san of ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4']) {
+      // The server refuses a burst of positions, so each evaluation arrives before the next move.
+      await expect(explain).toBeEnabled({ timeout: 60_000 });
+      await entry.fill(san);
+      await entry.press('Enter');
+      await expect(page.getByText(`played ${san}.`).first()).toBeAttached();
+    }
+    await expect(explain).toBeEnabled({ timeout: 60_000 });
+    await photograph(page, info, 'analysis');
+    await explain.click();
+    await expect(page.locator('.analysis-line-claim, main [role="alert"]').first()).toBeVisible({ timeout: 60_000 });
+    await photograph(page, info, 'analysis-explained');
+  });
+
+  test('analysis-variant', async ({ page }, info) => {
+    await page.goto('/analysis');
+    await page.getByLabel('Variant', { exact: true }).selectOption({ label: 'Crazyhouse' });
+    await button(page, /Open Crazyhouse/).click();
+    await shows(page, 'Pieces in hand');
+    await photograph(page, info, 'analysis-variant');
+  });
+
+  test('import', async ({ page }, info) => {
+    await page.goto('/import');
+    await shows(page, 'PGN game text');
+    await photograph(page, info, 'import');
+  });
+
+  test('import-lessons and import-lesson', async ({ page }, info) => {
+    await page.goto('/import');
+    await page.getByTestId('pgn-textarea').fill(readFileSync(resolve(ROOT, 'tests/fixtures/reference_amateur_game.pgn'), 'utf8'));
+    await page.getByLabel('Your side').selectOption('white');
+    await page.getByTestId('import-btn').click();
+    await expect(page.getByTestId('lessons-list')).toBeVisible({ timeout: 100_000 });
+    await photograph(page, info, 'import-lessons');
+    await page.getByTestId('lessons-list').getByRole('button', { name: 'Review' }).first().click();
+    await expect(page.getByRole('region', { name: 'Imported game lesson' })).toBeVisible();
+    await photograph(page, info, 'import-lesson');
+  });
+});
+
+test.describe('training and puzzles', () => {
+  test.beforeEach(async ({ page, data }) => { await signIn(page, data.player); });
+
+  test('training and training-hint', async ({ page }, info) => {
+    await page.goto('/training');
+    await shows(page, /Lesson 1 of/);
+    await photograph(page, info, 'training');
+    await page.getByTestId('request-hint-button').click();
+    await expect(page.getByTestId('lesson-hint')).toBeVisible();
+    await photograph(page, info, 'training-hint');
+  });
+
+  test('training-safe-or-blunder', async ({ page }, info) => {
+    await page.goto('/training');
+    await shows(page, /Lesson 1 of/);
+    await page.getByRole('group', { name: 'Training mode' }).getByRole('button', { name: /safe or blunder/i }).click();
+    await shows(page, /Safe or blunder|No safe-or-blunder/);
+    await settle(page);
+    await photograph(page, info, 'training-safe-or-blunder');
+  });
+
+  test('puzzles, puzzle-active, puzzle-wrong, puzzle-hint and puzzle-solved', async ({ page }, info) => {
+    test.slow();
+    await page.goto('/puzzles');
+    const startButton = button(page, /^Start /);
+    await expect(startButton).toBeEnabled();
+    await photograph(page, info, 'puzzles');
+    const started = page.waitForResponse(response => response.url().endsWith('/v1/puzzles/runs') && response.request().method() === 'POST');
+    await startButton.click();
+    const { run } = await (await started).json() as { run: { fen: string } };
+    const { right, wrong } = answers(run.fen);
+    await expect(button(page, 'Show hint')).toBeEnabled();
+    await photograph(page, info, 'puzzle-active');
+    const entry = page.getByRole('main').getByRole('textbox', { name: /Move/ }).first();
+    await button(page, 'Show hint').click();
+    await shows(page, 'Hint 1');
+    await photograph(page, info, 'puzzle-hint');
+    await entry.fill(wrong);
+    await entry.press('Enter');
+    await shows(page, 'not the source move');
+    await photograph(page, info, 'puzzle-wrong');
+    await button(page, 'Try again').click();
+    await entry.fill(right);
+    await entry.press('Enter');
+    await shows(page, 'Puzzle solved');
+    await photograph(page, info, 'puzzle-solved');
+  });
+
+  test('puzzles-mistakes', async ({ page }, info) => {
+    await page.goto('/puzzles');
+    await page.getByRole('radio', { name: 'Your mistakes' }).check();
+    await expect(page.getByRole('region', { name: 'Your mistakes' }).or(page.getByRole('heading', { name: 'Your mistakes' })).first()).toBeVisible();
+    await photograph(page, info, 'puzzles-mistakes');
+  });
+});
+
+test.describe('study, progress and settings', () => {
+  test.beforeEach(async ({ page, data }) => { await signIn(page, data.player); });
+
+  test('library', async ({ page }, info) => {
+    await page.goto('/library');
+    await shows(page, 'Community lesson packs');
+    await photograph(page, info, 'library');
+  });
+
+  test('library-pack and library-lesson', async ({ page }, info) => {
+    await page.goto('/library');
+    const pack = JSON.parse(readFileSync(resolve(ROOT, 'docs/lesson-packs-example.json'), 'utf8')) as { id: string; lessons: object[] };
+    // Each project installs its own copy, with only the sound lesson.
+    const own = { ...pack, id: `${pack.id}-${info.project.name}`, lessons: pack.lessons.slice(0, 1) };
+    await page.getByLabel('Lesson pack JSON file').setInputFiles({ name: 'pack.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(own)) });
+    const open = button(page, /^Open Finish with the queen/).first();
+    await expect(async () => {
+      await button(page, 'Refresh lesson packs').click();
+      await expect(page.getByText('verified', { exact: true }).first()).toBeVisible({ timeout: 1500 });
+    }).toPass({ timeout: 60_000 });
+    await photograph(page, info, 'library-pack');
+    await open.click();
+    await expect(button(page, 'Back to lesson packs')).toBeVisible();
+    await photograph(page, info, 'library-lesson');
+  });
+
+  for (const [name, path, text] of [
+    ['today', '/', 'This week'],
+    ['profile', '/profile', 'Strengths and weaknesses'],
+    ['explorer', '/explorer', 'Families'],
+    ['famous', '/famous', 'Study Famous Games'],
+    ['settings', '/settings', 'About and licences'],
+  ] as const) {
+    test(name, async ({ page }, info) => {
+      await page.goto(path);
+      await shows(page, text);
+      await photograph(page, info, name);
+    });
+  }
+
+  test('explorer-family', async ({ page }, info) => {
+    await page.goto('/explorer');
+    await shows(page, 'Families');
+    await page.getByRole('region', { name: 'Opening study controls' }).or(page.locator('[aria-label="Opening study controls"]')).first()
+      .getByRole('button').first().click();
+    await shows(page, 'Missions');
+    await photograph(page, info, 'explorer-family');
+  });
+
+  test('famous-study', async ({ page }, info) => {
+    await page.goto('/famous');
+    await page.locator('[aria-label="Famous games"]').getByRole('button').first().click();
+    await shows(page, 'Back to Games');
+    await photograph(page, info, 'famous-study');
+  });
+});
+
+test('coach', async ({ page, data }, info) => {
+  await signIn(page, data.coach);
+  await page.goto('/coach');
+  await shows(page, 'Evidence trail');
+  await photograph(page, info, 'coach');
+});
+
+test.describe('desktop app', () => {
+  // The desktop window cannot become as narrow as a phone.
+  test.beforeEach(({ viewport }) => { test.skip(viewport!.width < 768); });
+
+  test('desktop-today', async ({ page, data }, info) => {
+    await signIn(page, data.player);
+    await asDesktopApp(page);
+    await page.goto('/');
+    await shows(page, 'This week');
+    await photograph(page, info, 'desktop-today');
+  });
+
+  test('desktop-settings', async ({ page, data }, info) => {
+    await signIn(page, data.player);
+    await asDesktopApp(page);
+    await page.goto('/settings');
+    await shows(page, 'Download');
+    await photograph(page, info, 'desktop-settings');
+  });
+
+  test('desktop-failure', async ({ page }, info) => {
+    await asDesktopApp(page, { failure: 'The server stopped before it was ready. Log: spot64-server.log' });
+    await page.goto('/');
+    await shows(page, 'Spot64 could not connect to its server');
+    await photograph(page, info, 'desktop-failure');
+  });
+});

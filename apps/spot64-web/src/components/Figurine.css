@@ -1,0 +1,12 @@
+/* Figurine notation. The letter keeps its place in the text, and the icon is drawn over it in the colour of the text. */
+.figurine { --figurine: none; display: inline-block; position: relative; width: 1.08em; height: 1.15em; margin-inline-end: .04em; vertical-align: -.2em; overflow: hidden; text-indent: 2em; white-space: nowrap; }
+.figurine::before { content: ''; position: absolute; inset: 0; background: currentColor; -webkit-mask: var(--figurine) center / contain no-repeat; mask: var(--figurine) center / contain no-repeat; }
+.figurine[data-piece='K'] { --figurine: url('/pieces/figurines/K.svg'); }
+.figurine[data-piece='Q'] { --figurine: url('/pieces/figurines/Q.svg'); }
+.figurine[data-piece='R'] { --figurine: url('/pieces/figurines/R.svg'); }
+.figurine[data-piece='B'] { --figurine: url('/pieces/figurines/B.svg'); }
+.figurine[data-piece='N'] { --figurine: url('/pieces/figurines/N.svg'); }
+.figurine[data-piece='P'] { --figurine: url('/pieces/figurines/P.svg'); }
+:root[data-notation='letters'] .figurine { display: inline; text-indent: 0; }
+:root[data-notation='letters'] .figurine::before { content: none; }
+@media (forced-colors: active) { .figurine::before { background: CanvasText; } }
