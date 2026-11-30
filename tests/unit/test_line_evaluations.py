@@ -19,7 +19,9 @@ import chess
 import chess.engine
 import chess.variant
 import pytest
+from chess_lesson_spec import Diagnosis
 
+from spot64.chess.analysis.line_scoring import score_verified_lines
 from spot64.chess.analysis.models import EngineAnalysis
 from spot64.explanations.board_lines import (
     board_line_positions,
@@ -30,21 +32,56 @@ from spot64.explanations.board_lines import (
     template_board_claims,
 )
 from spot64.explanations.facts import (
+    LINE_EVALUATIONS_FIELD,
     LINE_NODES,
     MAX_LINE_PLIES,
+    CentipawnEvaluation,
     UnknownEvaluation,
+    build_narrator_facts,
 )
 from spot64.explanations.validator import validate_generated_explanation
+from spot64.learning.evidence.models import Evidence
 from spot64.providers.engine.uci import EngineCapabilityError
 from spot64.providers.stockfish.adapter import StockfishConfig
 from spot64.providers.stockfish.pool import EnginePoolManager, PooledStockfishAdapter
 
 _ROOT = Path(__file__).parents[2]
+_LESSONS = json.loads((_ROOT / "benchmarks/narrator/positions.json").read_text())["positions"]
+_LESSON_SEARCHES = json.loads((_ROOT / "tests/fixtures/narrator_line_evaluations.json").read_text())
 _BOARD_RECORDING = json.loads((_ROOT / "tests/fixtures/analysis_board_lines.json").read_text())
 _BOARD = _BOARD_RECORDING["positions"]
 _BOARD_SEARCHES = json.loads(
     (_ROOT / "tests/fixtures/analysis_board_line_evaluations.json").read_text()
 )
+
+
+class _RecordedAdapter:
+    """Answers each FEN with its recorded search; fails on any other FEN."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, int | None, int]] = []
+
+    async def analyze_position(
+        self,
+        fen: str,
+        nodes: int | None = None,
+        depth: int | None = None,
+        time_ms: int | None = None,
+        multipv: int = 1,
+    ) -> EngineAnalysis:
+        self.calls.append((fen, nodes, multipv))
+        return EngineAnalysis(
+            config=_LESSON_SEARCHES["config"], raw_result=_LESSON_SEARCHES["searches"][fen]
+        )
+
+
+async def _scored_lesson(lesson: dict[str, Any]) -> tuple[list[Evidence], _RecordedAdapter]:
+    evidence = [Evidence.model_validate(item) for item in lesson["evidence"]]
+    adapter = _RecordedAdapter()
+    await score_verified_lines(
+        adapter, evidence, lesson["diagnosis"]["evidence_refs"], lesson["fen"], concurrency=2
+    )
+    return evidence, adapter
 
 
 def _ends_game(fen: str, uci: tuple[str, ...]) -> bool:
@@ -55,6 +92,75 @@ def _ends_game(fen: str, uci: tuple[str, ...]) -> bool:
 
 
 # --- Lessons ------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("lesson", _LESSONS, ids=[lesson["position_id"] for lesson in _LESSONS])
+async def test_every_ply_of_every_lesson_line_is_scored(lesson: dict[str, Any]) -> None:
+    evidence, adapter = await _scored_lesson(lesson)
+    assert all(call[1:] == (LINE_NODES, 1) for call in adapter.calls)
+    assert len({call[0] for call in adapter.calls}) == len(adapter.calls)
+    facts = build_narrator_facts(
+        Diagnosis.model_validate(lesson["diagnosis"]), evidence, lesson["fen"]
+    )
+    assert facts.lines
+    for line in facts.lines:
+        assert len(line.moves) <= MAX_LINE_PLIES
+        for move in line.moves:
+            if isinstance(move.evaluation_after, UnknownEvaluation):
+                # Only a game-over position is left unscored; its move states the result.
+                assert move.ply == len(line.moves) and _ends_game(lesson["fen"], line.uci)
+        if not isinstance(facts.position.evaluation_before, UnknownEvaluation):
+            change = line.evaluation_change
+            assert change is not None
+            assert change.start == facts.position.evaluation_before
+            assert change.end == line.moves[change.end_ply - 1].evaluation_after
+            if isinstance(change.start, CentipawnEvaluation) and isinstance(
+                change.end, CentipawnEvaluation
+            ):
+                assert change.change_cp == change.end.centipawns - change.start.centipawns
+
+
+@pytest.mark.asyncio
+async def test_line_scores_are_stored_in_the_payload_from_the_side_to_move() -> None:
+    lesson = _LESSONS[0]
+    evidence, _ = await _scored_lesson(lesson)
+    referenced = [e for e in evidence if e.evidence_id in lesson["diagnosis"]["evidence_refs"]]
+    entries = referenced[0].payload[LINE_EVALUATIONS_FIELD]
+    assert entries and all(
+        set(entry) == {"fen", "score_cp", "score_mate", "analysis_id"} for entry in entries
+    )
+    facts = build_narrator_facts(
+        Diagnosis.model_validate(lesson["diagnosis"]), evidence, lesson["fen"]
+    )
+    learner = chess.Board(lesson["fen"]).turn
+    by_fen = {entry["fen"]: entry for entry in entries}
+    checked = 0
+    for line in facts.lines:
+        board = chess.Board(lesson["fen"])
+        for move in line.moves:
+            board.push_uci(move.uci)
+            entry = by_fen.get(board.fen())
+            evaluation = move.evaluation_after
+            if entry is None or not isinstance(evaluation, CentipawnEvaluation):
+                continue
+            if evaluation.source != "line_pass":
+                continue
+            sign = 1 if board.turn == learner else -1
+            assert evaluation.centipawns == sign * entry["score_cp"]
+            checked += 1
+    assert checked
+
+
+@pytest.mark.asyncio
+async def test_scoring_twice_searches_nothing_new() -> None:
+    lesson = _LESSONS[0]
+    evidence, first = await _scored_lesson(lesson)
+    again = _RecordedAdapter()
+    count = await score_verified_lines(
+        again, evidence, lesson["diagnosis"]["evidence_refs"], lesson["fen"]
+    )
+    assert first.calls and count == 0 and again.calls == []
 
 
 def _timed_out_capability() -> EngineCapabilityError:
@@ -72,6 +178,96 @@ _SEARCH_FAILURES = [
     (_timed_out_capability(), "timeout"),
     (BrokenPipeError(), "os_error"),
 ]
+
+
+class _FailingAdapter(_RecordedAdapter):
+    """Fails every other search with ``error``; answers the rest from the recording."""
+
+    def __init__(self, error: Exception) -> None:
+        super().__init__()
+        self.error = error
+        self.failed: set[str] = set()
+
+    async def analyze_position(
+        self,
+        fen: str,
+        nodes: int | None = None,
+        depth: int | None = None,
+        time_ms: int | None = None,
+        multipv: int = 1,
+    ) -> EngineAnalysis:
+        if len(self.calls) % 2 == 0:
+            self.calls.append((fen, nodes, multipv))
+            self.failed.add(fen)
+            raise self.error
+        return await super().analyze_position(fen, nodes, depth, time_ms, multipv)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("error", "reason"), _SEARCH_FAILURES, ids=lambda value: str(value))
+async def test_a_failed_line_search_leaves_its_plies_unknown(
+    error: Exception, reason: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    lesson = _LESSONS[0]
+    evidence = [Evidence.model_validate(item) for item in lesson["evidence"]]
+    adapter = _FailingAdapter(error)
+    with caplog.at_level("WARNING", logger="spot64.chess.analysis.line_scoring"):
+        count = await score_verified_lines(
+            adapter, evidence, lesson["diagnosis"]["evidence_refs"], lesson["fen"], concurrency=2
+        )
+    assert count == len(adapter.calls) > len(adapter.failed) > 0
+    facts = build_narrator_facts(
+        Diagnosis.model_validate(lesson["diagnosis"]), evidence, lesson["fen"]
+    )
+    unknown = scored = 0
+    for line in facts.lines:
+        board = chess.Board(lesson["fen"])
+        for move in line.moves:
+            board.push_uci(move.uci)
+            if board.fen() in adapter.failed:
+                assert isinstance(move.evaluation_after, UnknownEvaluation)
+                unknown += 1
+            elif not isinstance(move.evaluation_after, UnknownEvaluation):
+                scored += 1
+    assert unknown and scored
+    [record] = caplog.records
+    assert record.getMessage().endswith(f": {reason}")
+    # A reason code only: no position, move or engine message reaches the log.
+    assert not any(fen.split()[0] in record.getMessage() for fen in adapter.failed)
+    assert str(error) == "" or str(error) not in record.getMessage()
+
+
+@pytest.mark.asyncio
+async def test_a_programming_error_in_line_scoring_is_not_hidden() -> None:
+    lesson = _LESSONS[0]
+    evidence = [Evidence.model_validate(item) for item in lesson["evidence"]]
+    with pytest.raises(KeyError):
+        await score_verified_lines(
+            _FailingAdapter(KeyError("bug")),
+            evidence,
+            lesson["diagnosis"]["evidence_refs"],
+            lesson["fen"],
+        )
+
+
+@pytest.mark.asyncio
+async def test_lesson_factor_rule_uses_the_scores_at_the_measured_points() -> None:
+    used_points = 0
+    for lesson in _LESSONS:
+        evidence, _ = await _scored_lesson(lesson)
+        facts = build_narrator_facts(
+            Diagnosis.model_validate(lesson["diagnosis"]), evidence, lesson["fen"]
+        )
+        if facts.factors is None:
+            continue
+        for swing in facts.factors.swings:
+            assert all(
+                change.change_pawns > 0 if swing.swing_cp > 0 else change.change_pawns < 0
+                for change in facts.factors.changes
+                if change.compared_with == swing.compared_with
+            )
+            used_points += swing.source == "points"
+    assert used_points >= 50
 
 
 # --- Analysis Board -------------------------------------------------------------------

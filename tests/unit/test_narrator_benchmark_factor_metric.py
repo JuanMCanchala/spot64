@@ -2,15 +2,21 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
 
 from benchmarks.narrator.run_benchmark import (
     factor_metric,
+    factor_positions,
+    load_config,
     names_factor,
     summary_markdown,
 )
+
+ROOT = Path(__file__).resolve().parents[2]
+KING_FACT = "recorded:https://lichess.org/15lzmn9d:7"
 
 
 def _run(position_id: str, *slots: tuple[str, str | None]) -> dict[str, Any]:
@@ -47,6 +53,14 @@ def test_factor_metric_over_accepted_and_where_available() -> None:
         "factor_named_accepted": None,
         "factor_named_where_available": None,
     }
+
+
+def test_factor_positions_follow_the_configured_pipeline() -> None:
+    config = load_config(ROOT / "benchmarks/narrator/narrator.toml")
+    found = factor_positions(config)
+    assert KING_FACT in found
+    # 33 of the 49 measured benchmark positions have a fitted factor change.
+    assert len(found) == 33
 
 
 def test_summary_table_has_the_factor_column() -> None:

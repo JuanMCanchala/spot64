@@ -5,8 +5,11 @@ from __future__ import annotations
 import json
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import chess
+import pytest
+from chess_lesson_spec import Diagnosis
 
 from spot64.explanations.factor_facts import (
     FACTOR_CONFIG,
@@ -20,6 +23,36 @@ from spot64.explanations.factor_facts import (
     quiet_ply,
 )
 from spot64.explanations.factors import GUIDE_COMMIT, PARTS
+from spot64.explanations.facts import NarratorFacts, build_narrator_facts
+from spot64.learning.evidence.models import Evidence
+
+POSITIONS: dict[str, dict[str, Any]] = {
+    item["position_id"]: item
+    for item in json.loads(
+        (Path(__file__).parents[2] / "benchmarks/narrator/positions.json").read_text("utf-8")
+    )["positions"]
+}
+CLEAR_CAUSE = "recorded:https://lichess.org/15lzmn9d:7"
+NO_CAUSE = "recorded:https://lichess.org/fiv37vzi:35"
+UNQUIET = "recorded:https://lichess.org/l0gjct48:47"
+
+
+def _facts(position_id: str) -> NarratorFacts:
+    item = POSITIONS[position_id]
+    return build_narrator_facts(
+        Diagnosis(**item["diagnosis"]), [Evidence(**e) for e in item["evidence"]], item["fen"]
+    )
+
+
+def _no_cause_facts() -> NarratorFacts:
+    """NO_CAUSE with its factor changes removed: the facts of a mistake with no cause.
+
+    Under the fitted thresholds every quiet benchmark mistake has a factor change;
+    the slot and prompt rules for "no cause" are tested on this copy.
+    """
+    facts = _facts(NO_CAUSE)
+    assert facts.factors is not None
+    return facts.model_copy(update={"factors": facts.factors.model_copy(update={"changes": ()})})
 
 
 def test_config_is_one_table_with_the_fitted_thresholds() -> None:
@@ -110,11 +143,58 @@ def test_excluded_groups_and_the_cap() -> None:
 # --- Three points per mistake -----------------------------------------------------------
 
 
+def test_a_mistake_with_a_clear_factor_cause() -> None:
+    facts = _facts(CLEAR_CAUSE)
+    factors = facts.factors
+    assert factors is not None and factors.source == FACTOR_SOURCE
+    assert [p.point for p in factors.points] == ["before", "played", "best"]
+    assert all(p.quiet for p in factors.points)
+    played_point = factors.points[1]
+    assert played_point.uci[0] == facts.position.played_move.uci
+    assert factors.points[2].uci[0] == facts.position.best_move.uci  # type: ignore[union-attr]
+    assert factors.engine_swing_cp is not None and factors.engine_swing_cp < 0
+    king = [c for c in factors.changes if c.key == "king_safety"]
+    assert {c.compared_with for c in king} == {"before", "best"}
+    assert all(c.change_pawns <= -FACTOR_CONFIG.threshold("group", "King") for c in king)
+
+
 def test_a_mistake_with_no_factor_cause() -> None:
     # 1.Nf3 instead of 1.Nc3, scored 50 cp worse: no factor falls by a threshold.
     factors = mistake_factor_facts(chess.Board(), ["g1f3", "g8f6"], ["b1c3", "g8f6"], -50)
     assert all(p.quiet for p in factors.points)
     assert factors.changes == ()
+
+
+def test_no_quiet_position_means_no_measurement() -> None:
+    factors = _facts(UNQUIET).factors
+    assert factors is not None
+    assert [p.quiet for p in factors.points] == [True, False, True]
+    assert factors.changes == ()
+
+
+@pytest.mark.parametrize("position_id", sorted(POSITIONS))
+def test_every_change_agrees_with_the_engine_swing(position_id: str) -> None:
+    factors = _facts(position_id).factors
+    if factors is None or not factors.changes:
+        return
+    assert factors.engine_swing_cp is not None
+    for change in factors.changes:
+        assert (change.change_pawns > 0) == (factors.engine_swing_cp > 0)
+        threshold = FACTOR_CONFIG.threshold(change.kind, change.guide_name)
+        assert abs(change.change_pawns) >= threshold - 0.005
+
+
+def test_a_flipped_engine_swing_drops_every_disagreeing_change() -> None:
+    facts = _facts(CLEAR_CAUSE)
+    factors = facts.factors
+    assert factors is not None and factors.engine_swing_cp is not None
+    board = chess.Board(facts.position.fen)
+    played, best = factors.points[1].uci, factors.points[2].uci
+    flipped = mistake_factor_facts(board, played, best, -factors.engine_swing_cp)
+    assert all(c.change_pawns > 0 for c in flipped.changes)
+    assert not {(c.key, c.compared_with) for c in flipped.changes} & {
+        (c.key, c.compared_with) for c in factors.changes
+    }
 
 
 def test_analysis_board_line_against_line_one() -> None:
@@ -127,6 +207,39 @@ def test_analysis_board_line_against_line_one() -> None:
 
 
 # --- Slots ---------------------------------------------------------------------------
+
+
+def test_lesson_factor_slots_are_code_rendered_and_labelled() -> None:
+    from spot64.explanations.slots import lesson_slot_catalogue
+
+    facts = _facts(CLEAR_CAUSE)
+    slots = lesson_slot_catalogue(facts).slots_for(facts.evidence[0].evidence_id)
+    factor = {name: slot for name, slot in slots.items() if name.startswith("factor:")}
+    assert factor
+    assert len(factor) == len(facts.factors.changes)  # type: ignore[union-attr]
+    king = factor["factor:king_safety:best"]
+    change = next(
+        c
+        for c in facts.factors.changes  # type: ignore[union-attr]
+        if (c.key, c.compared_with) == ("king_safety", "best")
+    )
+    assert king.value == (
+        f"after your move, king safety is {abs(change.change_pawns):.2f} pawns worse for you "
+        "than after the best move"
+    )
+    before = next(c for c in facts.factors.changes if c.compared_with == "before")  # type: ignore[union-attr]
+    assert factor[f"factor:{before.key}:played"].value == (
+        f"after your move, {before.name} fell by {abs(before.change_pawns):.2f} pawns for you"
+    )
+    assert king.source == FACTOR_SOURCE
+    assert all(slot.source == FACTOR_SOURCE for slot in factor.values())
+
+
+def test_no_factor_slot_without_a_passed_change() -> None:
+    from spot64.explanations.slots import lesson_slot_catalogue
+
+    catalogue = lesson_slot_catalogue(_no_cause_facts())
+    assert not any(name.startswith("factor:") for name in catalogue.names())
 
 
 def test_analysis_board_factor_slots_name_their_line() -> None:
@@ -158,6 +271,48 @@ def test_analysis_board_factor_slots_name_their_line() -> None:
 
 
 # --- Prompt -----------------------------------------------------------------------------
+
+
+def test_the_prompt_lists_the_factor_slots_and_names_causes_only_through_them() -> None:
+    from spot64.explanations.assembly import _explanation_request
+    from spot64.explanations.slots import FACTOR_SLOT_SUFFIX
+
+    facts = _facts(CLEAR_CAUSE)
+    system, slots = _explanation_request(facts).messages
+    assert "Name a cause only through a {factor:...} slot" in system.content
+    assert "With no factor slot, name no cause." in system.content
+    for change in facts.factors.changes:  # type: ignore[union-attr]
+        suffix = FACTOR_SLOT_SUFFIX[change.compared_with]
+        assert f"{{factor:{change.key}:{suffix}}} = after your move, {change.name} " in (
+            slots.content
+        )
+    assert f"come from {FACTOR_SOURCE}." in slots.content
+    assert "king" in slots.content.split("Allowed plain words: ")[1]
+    none = _explanation_request(_no_cause_facts()).messages[1].content
+    assert "{factor:" not in none and FACTOR_SOURCE not in none
+    assert "No factor slot: no cause was measured, so name no cause." in none
+
+
+def test_a_slot_claim_without_a_line_cites_the_line_of_its_slots() -> None:
+    from chess_lesson_spec import ExplanationClaim
+
+    from spot64.explanations.assembly import grounding_context_for
+    from spot64.explanations.validator import validate_generated_explanation
+    from spot64.providers.llm import GeneratedExplanation
+
+    item = POSITIONS[CLEAR_CAUSE]
+    context = grounding_context_for(
+        Diagnosis(**item["diagnosis"]), [Evidence(**e) for e in item["evidence"]], item["fen"]
+    )
+    evidence_id = context.evidence[0].evidence_id
+    verified = context.verified_lines[evidence_id]
+    claims = (
+        ExplanationClaim(text="See {line:L1}.", evidence_ref=evidence_id, disclosure_level=1),
+        ExplanationClaim(text="Keep calm.", evidence_ref=evidence_id, disclosure_level=1),
+    )
+    explanation = validate_generated_explanation(GeneratedExplanation(claims=claims), context)
+    assert explanation.claims[0].line in verified
+    assert explanation.claims[1].line == ()
 
 
 def test_a_board_comparison_claim_is_linked_through_its_slots() -> None:
