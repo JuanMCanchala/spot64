@@ -169,7 +169,26 @@ The [motif holdout protocol](motif-holdout-protocol.md) preregisters revision `m
 
 Record once with `uv run python scripts/record_diagnosis_reference.py SOURCE.pgn.zst --motif-holdout --preregistration-commit FULL_SHA`. Artifacts are `motif_holdout_recorded.json`, `motif_holdout_real_games.pgn` and `motif_holdout_manifest.json`; their independently pinned measurement identity includes the protocol and freeze hashes. A bounded manifest finalization operation may recover only publication of the same complete digest-bound outputs, never resume or repeat a search. Replay fails closed until `MOTIF_HOLDOUT_MEASUREMENT` is pinned. Report every motif's individual precision, support, TP, FP, FN and verdict; derive trust solely from that declared gate.
 
-<!-- RESULTS: motif holdout -->
+### Motif holdout measured result
+
+Preregistration commit: `d1cb51c59dd8f273c319fe356cb2a26ec5f83b4f` (revision `motif-holdout-v1`). The checksum-verified source yielded exactly qualifying ordinals 361–440 after skipping ordinals 281–360: 80 games, 5,223 plies, 729 candidate moves. The Site-ID prefixes through ordinal 280 were verified and no selected identity overlaps an earlier corpus. The single recording run completed all 80 games in 3,861 seconds and published the manifest automatically. These ordinals had been exposed to an earlier measurement of the same detectors, so this recording is not a first look at them.
+
+| Identity | Value |
+| --- | --- |
+| Preregistration | `d1cb51c59dd8f273c319fe356cb2a26ec5f83b4f` |
+| `motif_holdout_recorded.json` SHA256 | `9677855c7e544a489864f03ab58cce0b6ec6fb541adf7f9a9275ee48073b2be1` |
+| `motif_holdout_real_games.pgn` SHA256 | `a8c82c5b12f9d1615be8c3c6ba045b10fc5fbfaa37752404c627775b73b01353` |
+| `motif_holdout_manifest.json` SHA256 | `21552abc457b2a3fb3707d6150060070a608d8904e7f2d5cf18edf3e7b14c6c7` |
+| Protocol SHA256 | `e9ab8ec9e0834fccdd2774c4915a70be113e531c07ac6a80f3bd140f09600b2a` |
+| Frozen source manifest SHA256 | `fddba7eb7f921e2982147514398b36918d8c7e150ec5d8cc617d276882309b19` |
+
+| Code | TP | FP | FN | Support (TP+FP) | Precision | Decision |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| `tactics.skewer` | 1 | 0 | 1 | 1 | 1.000 | Below support 10; hidden |
+| `tactics.discovered_attack` | 0 | 0 | 0 | 0 | Not estimable | No emissions; hidden |
+| `tactics.back_rank` | 0 | 0 | 0 | 0 | Not estimable | No emissions; hidden |
+
+No motif code passes, so none enters current trust, historical trust, recurring Patterns, training lessons or puzzle weak-skill weighting. Zero emitted diagnoses do not establish precision; the evaluator's numeric zero convention does not change that. Knight fork trust from the tactics holdout and its theme mapping are unchanged. A below-gate result does not authorize another sample or rule tuning. These are engine-derived operational-reference results, not human-coach validation or evidence of learning improvement.
 
 ## Exact original40 allowed-mate false-positive evidence
 

@@ -67,7 +67,14 @@ TACTICS_HOLDOUT_MEASUREMENT: TacticsMeasurementIdentity | None = TacticsMeasurem
     recording_sha256="68a6c2cbe8a8230f844e85265769d4057e9ade88648a4357ecf63ae6d398b50c",
     pgn_sha256="653cbc0d643af543d8fff47ea130146a2705686648024276e8a2721e40040622",
 )
-MOTIF_HOLDOUT_MEASUREMENT: MeasurementIdentity | None = None
+MOTIF_HOLDOUT_MEASUREMENT: MeasurementIdentity | None = MeasurementIdentity(
+    preregistration_commit="d1cb51c59dd8f273c319fe356cb2a26ec5f83b4f",
+    recording_sha256="9677855c7e544a489864f03ab58cce0b6ec6fb541adf7f9a9275ee48073b2be1",
+    pgn_sha256="a8c82c5b12f9d1615be8c3c6ba045b10fc5fbfaa37752404c627775b73b01353",
+    manifest_sha256="21552abc457b2a3fb3707d6150060070a608d8904e7f2d5cf18edf3e7b14c6c7",
+    protocol_sha256="e9ab8ec9e0834fccdd2774c4915a70be113e531c07ac6a80f3bd140f09600b2a",
+    source_revisions_sha256="fddba7eb7f921e2982147514398b36918d8c7e150ec5d8cc617d276882309b19",
+)
 ORIGINAL_GATED_CODES = frozenset(
     {
         "board_awareness.hanging_piece",

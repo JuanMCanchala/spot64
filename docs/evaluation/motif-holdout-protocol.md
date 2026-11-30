@@ -52,4 +52,4 @@ Before first replay, independently pin the recording, PGN, manifest, protocol, f
 
 The gate is **precision >=0.80 and support (TP+FP) >=10 per code**. No pooling, extra ordinals, threshold adjustment, tuning, or another recording. Promote only actual passing codes consistently across trust, saved consumers, Patterns, training, archive, explanations and puzzle mapping; hide failing codes. Established corpus gates remain mandatory. Add the actual byte pins and exact-count regression expectations only after recording.
 
-<!-- RESULTS: motif holdout -->
+The measured result and its pinned identities are in [real-game diagnosis](real-game-diagnosis.md#motif-holdout-measured-result).
