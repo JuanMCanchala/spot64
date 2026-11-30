@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- The factor calibration report and the Stockfish 11 comparison, with their records and tests.
 - Contributors can replay board-checked explanations for 18 coaching groups covering pawn structure, piece differences and rook play (#222).
 - Contributors can replay board-checked explanations for 14 reviewed groups covering exchanges, defence and extra material (#219).
 - Contributors can replay board-checked explanations for 12 reviewed groups covering king attacks, forcing moves, and central pawn breaks (#220).
