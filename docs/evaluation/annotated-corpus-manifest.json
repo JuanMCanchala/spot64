@@ -1,9 +1,9 @@
 {
-  "built": "2026-11-28",
-  "commit": "4260001f57bb86921d9e2f72d634358b0610c795",
+  "built": "2026-11-29",
+  "commit": "f388d968c2eb86d186bd14c61c6ff126e1fc0c49",
   "uncommitted_changes": false,
   "config": "scripts/annotated-corpus.toml",
-  "config_sha256": "e1ddd6aaf5744c25820a676e2fcfa722142832064edf4302457fc94c486cc959",
+  "config_sha256": "d3de24279daccb87c4de9e8822d7a042d4d715811284a0024995551e74be8d4e",
   "outputs": {
     "games.jsonl": {
       "sha256": "2eea17051b117bd383e510d47dbba00416c9beb9abcb189cb952a199c0f6cb46",

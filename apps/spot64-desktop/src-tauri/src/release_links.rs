@@ -132,7 +132,7 @@ mod tests {
             "https://github.com:443/spot64-chess/spot64/releases/latest",
             "https://github.com./spot64-chess/spot64/releases/latest",
             "https://github.com/Other/Spot64/releases/latest",
-            "https://github.com/spot64-chess/spot64/releases/latest",
+            "https://github.com/spot64-chess/Spot64/releases/latest",
             "https://github.com/spot64-chess/spot64/releases/latest?download=1",
             "https://github.com/spot64-chess/spot64/releases/latest#notes",
             "https://github.com/spot64-chess/spot64/releases/../issues",

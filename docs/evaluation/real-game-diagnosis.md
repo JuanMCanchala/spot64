@@ -37,7 +37,7 @@ After the source-depth correction, original40 replay produced allowed mate TP 11
 Preregistration commit: `c4490fa`. The checksum-verified archive yielded precisely qualifying ordinals 41–120: 80 games, 5,116 plies, 866 candidate moves. No extension or early stopping occurred. The separate fixture `fresh80_recorded.json` has SHA256 `3bb73c22eca1906da3570a27f119e3948254987af53ec7328d5cfd30792a3539`; `fresh80_real_games.pgn` has SHA256 `858de447e6494b2618711953c77f5319a05246f4c26629de203c454b8c20eb8b`. The original fixtures were not rewritten.
 
 | Code | Precision | Support | TP | FP | FN | Meets numeric gate |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
 | `board_awareness.hanging_piece` | 0.914 | 140 | 128 | 12 | 27 | yes |
 | `threat_processing.missed_check` | 0.907 | 75 | 68 | 7 | 21 | yes |
 | `threat_processing.missed_capture` | 0.759 | 112 | 85 | 27 | 45 | no |
@@ -117,7 +117,27 @@ Original40 and fresh80 are development data for missed capture, not evidence for
 
 Select exactly qualifying ordinals 121–200 and verify the complete established Site-ID prefix (original40 and fresh80). Record once at the committed preregistration revision with `uv run python scripts/record_diagnosis_reference.py SOURCE.pgn.zst --trust-holdout`. The recorder captures HEAD, refuses a dirty frozen tree or existing output, and writes `trust_holdout_recorded.json` and `trust_holdout_real_games.pgn`. Pin the full preregistration SHA in `TRUST_HOLDOUT_PREREGISTRATION` before replay. Apply the precision and support gate to missed capture independently; report all code rows and suppression checks. Do not tune, extend, or repeat the selection.
 
-<!-- RESULTS: trust holdout -->
+### Trust holdout measured result
+
+Preregistration commit: `f388d968c2eb86d186bd14c61c6ff126e1fc0c49`. The checksum-verified source yielded exactly qualifying ordinals 121–200: 80 games, 4,946 plies, 798 candidate moves, with Stockfish 19, one thread, 16 MB hash and the search limits above. The original40 and fresh80 Site-ID prefixes were verified. One uninterrupted recording run took 4,278 seconds; no hand-selection, extension, early stopping or outcome filtering occurred. These ordinals had been exposed to an earlier measurement of the same detectors, so this recording is not a first look at them.
+
+`trust_holdout_recorded.json` has SHA256 `626d637c96d471bfe03212398b02473f9beb9d7a7e63a943e2372c51f4d106b8`; `trust_holdout_real_games.pgn` has SHA256 `958ee8358bff5d271788225eb03b0977d80921b395cd41d0843fcce3e5e7cd16`.
+
+| Code | Precision | Support | TP | FP | FN | Meets numeric gate |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| `board_awareness.hanging_piece` | 0.882 | 127 | 112 | 15 | 30 | yes |
+| `threat_processing.missed_check` | 0.953 | 64 | 61 | 3 | 28 | yes |
+| `threat_processing.missed_capture` | **0.839** | **93** | **78** | **15** | **29** | **yes** |
+| `threat_processing.missed_direct_threat` | 0.826 | 195 | 161 | 34 | 65 | yes |
+| `tactics.fork.knight` | 0.750 | 4 | 3 | 1 | 2 | no |
+| `tactics.pin` | 0.046 | 65 | 3 | 62 | 1 | no |
+| `tactics.overloaded_defender` | 0.020 | 152 | 3 | 149 | 0 | no |
+| `calculation.stopped_too_early` | 0.300 | 407 | 122 | 285 | 81 | no |
+| `opening.delayed_development` | 0.138 | 80 | 11 | 69 | 3 | no |
+| `positional.king_safety_neglect` | 0.349 | 195 | 68 | 127 | 25 | no |
+| `threat_processing.allowed_mate` | 1.000 | 36 | 36 | 0 | 0 | yes |
+
+**Decision: missed capture is trusted**, from the trust holdout alone: precision 78/93 = 0.839, support 93, under the omission reference. The other three established codes keep their original40 gates and allowed mate keeps its fresh80 gate; the other rows are descriptive, not trust samples. The `hangingPiece` practice mapping includes missed capture.
 
 ## Tactics holdout
 
@@ -127,7 +147,21 @@ The candidate threshold remains 150 cp; each motif requires a swing of at least 
 
 Report TP, FP, FN, support, precision and verdict separately for `tactics.fork.knight`, `tactics.pin` and `tactics.overloaded_defender`. No changes to detectors, references, thresholds or selection after measuring; no pooling, extension or repeated recording.
 
-<!-- RESULTS: tactics holdout -->
+### Tactics holdout measured result
+
+Preregistration commit: `f388d968c2eb86d186bd14c61c6ff126e1fc0c49` (revision `tactics-holdout-v1`). The checksum-verified source yielded exactly qualifying ordinals 201–280: 80 games, 4,493 plies, 787 candidate moves. The Site-ID prefix through ordinal 200 was verified. The single recording run completed all 80 games in 7,846 seconds; the decompressor's broken-pipe message records the intentional stop after the fixed prefix. No detector, reference, threshold or selection changed after the preregistration commit. These ordinals had been exposed to an earlier measurement of the same detectors, so this recording is not a first look at them.
+
+`tactics_holdout_recorded.json` has SHA256 `68a6c2cbe8a8230f844e85265769d4057e9ade88648a4357ecf63ae6d398b50c`; `tactics_holdout_real_games.pgn` has SHA256 `653cbc0d643af543d8fff47ea130146a2705686648024276e8a2721e40040622`.
+
+| Code | TP | FP | FN | Support (TP+FP) | Precision | Verdict |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| `tactics.fork.knight` | 9 | 1 | 5 | 10 | 0.900 | pass; knight fork is trusted |
+| `tactics.pin` | 2 | 76 | 2 | 78 | 0.026 | fail; hidden |
+| `tactics.overloaded_defender` | 6 | 140 | 0 | 146 | 0.041 | fail; hidden |
+
+The fork result is exactly at the minimum emitted support, not a high-coverage or human-validated claim. No additional games were consumed to raise support, and the gate was not weakened for pin or overloaded defender despite their emitted support. The other codes on this holdout are descriptive: hanging piece 120/130 (0.923), missed check 45/46 (0.978), missed capture 69/83 (0.831), missed direct threat 186/207 (0.899), allowed mate 21/21 (1.000), stopped too early 157/414, delayed development 23/161, king-safety neglect 49/150.
+
+Offline replay pins both fixture digests, the exact preregistration SHA, every frozen protocol field and revision, the game count and disjoint Site identities.
 
 ## Motif holdout
 

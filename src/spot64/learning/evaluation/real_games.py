@@ -49,7 +49,7 @@ FRESH_CORPUS = CORPUS.with_name("fresh80_recorded.json")
 ALLOWED_MATE = "threat_processing.allowed_mate"
 MISSED_CAPTURE = "threat_processing.missed_capture"
 TRUST_HOLDOUT_CORPUS = CORPUS.with_name("trust_holdout_recorded.json")
-TRUST_HOLDOUT_PREREGISTRATION: str | None = None
+TRUST_HOLDOUT_PREREGISTRATION: str | None = "f388d968c2eb86d186bd14c61c6ff126e1fc0c49"
 TACTICS_HOLDOUT_CORPUS = CORPUS.with_name("tactics_holdout_recorded.json")
 MOTIF_HOLDOUT_CORPUS = CORPUS.with_name("motif_holdout_recorded.json")
 
@@ -62,7 +62,11 @@ class TacticsMeasurementIdentity:
 
 
 # Only the measured-data phase may populate these independent byte pins.
-TACTICS_HOLDOUT_MEASUREMENT: TacticsMeasurementIdentity | None = None
+TACTICS_HOLDOUT_MEASUREMENT: TacticsMeasurementIdentity | None = TacticsMeasurementIdentity(
+    preregistration_commit="f388d968c2eb86d186bd14c61c6ff126e1fc0c49",
+    recording_sha256="68a6c2cbe8a8230f844e85265769d4057e9ade88648a4357ecf63ae6d398b50c",
+    pgn_sha256="653cbc0d643af543d8fff47ea130146a2705686648024276e8a2721e40040622",
+)
 MOTIF_HOLDOUT_MEASUREMENT: MeasurementIdentity | None = None
 ORIGINAL_GATED_CODES = frozenset(
     {

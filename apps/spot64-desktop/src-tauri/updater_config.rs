@@ -1,7 +1,8 @@
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::Value;
 
-const ENDPOINT: &str = "https://github.com/spot64-chess/spot64/releases/latest/download/latest.json";
+const ENDPOINT: &str =
+    "https://github.com/spot64-chess/spot64/releases/latest/download/latest.json";
 const PLACEHOLDER: &str = "SPOT64_PRODUCTION_UPDATER_PUBLIC_KEY_REQUIRED";
 
 // Match the JSON merge-patch semantics used by tauri-build for TAURI_CONFIG.

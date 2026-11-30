@@ -1,6 +1,6 @@
 # Annotated-game corpus
 
-Built 2026-11-28 by `scripts/build-annotated-corpus.py` from `scripts/annotated-corpus.toml`.
+Built 2026-11-29 by `scripts/build-annotated-corpus.py` from `scripts/annotated-corpus.toml`.
 The corpus itself (`games.jsonl`, `rejections.jsonl`) is written outside the repository.
 
 | Source | Games found | Replayed | Rejected | Comments | Sentences | Moves | Decided by missing "ch" |
