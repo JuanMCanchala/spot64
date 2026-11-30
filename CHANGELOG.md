@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Debug builds of the desktop app can be controlled from the same computer ([how](docs/desktop-control.md)); release builds do not contain this code.
 - The Linux and Windows engine benchmark records and their result tables. The benchmark tools refuse to change a stored record.
 - The narrator model-choice and voice study records and reports, with their tests.
 - The factor calibration report and the Stockfish 11 comparison, with their records and tests.
