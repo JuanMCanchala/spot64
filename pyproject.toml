@@ -5,7 +5,7 @@ description = "Chess improvement content engine"
 readme = "README.md"
 authors = [
     { name = "Tom Mathews", email = "tom.mathews@nyu.edu" },
-    { name = "Sydney Lewis", email = "sydches@gmail.com" },
+    { name = "Sydney Lewis", email = "6592118+sydches@users.noreply.github.com" },
 ]
 requires-python = ">=3.12"
 dependencies = [
