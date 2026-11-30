@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { cleanup, render, screen } from '@testing-library/react';
 import App from './App';
-import { initializeBoardAppearance } from './boardAppearance';
+import { PIECE_SET_OPTIONS, initializeBoardAppearance } from './boardAppearance';
 
 const roles = ['king', 'queen', 'bishop', 'knight', 'rook', 'pawn'];
 
@@ -49,9 +49,8 @@ function meanPieceLuminance(paths: string[]): number {
 
 function expectContrast(board: CSSStyleDeclaration, paths: (colour: string) => string[]): void {
   const squares = ['light', 'dark'].map(square => squareLuminance(board.getPropertyValue(`--board-${square}`).trim()));
-  // Wooden Staunton with Walnut and maple measured 1.20:1 at worst; Sophia with
-  // Green and buff measured 1.68:1. The 1.60 floor preserves that improvement with
-  // rasterization headroom, not a claim of WCAG compliance for multicolour silhouettes.
+  // Satin Wood Staunton with Green and buff measures about 1.63:1 at worst
+  // by this mean-luminance comparison. The established floor is 1.60.
   for (const colour of ['white', 'black']) {
     const mean = meanPieceLuminance(paths(colour));
     for (const [index, square] of squares.entries()) {
@@ -77,6 +76,25 @@ afterEach(() => {
   delete document.documentElement.dataset.pieceSet;
   delete document.documentElement.dataset.boardTheme;
   localStorage.clear();
+});
+
+it('uses the matching SVG for every selectable piece set on a playing board', () => {
+  const wrap = document.createElement('div');
+  wrap.className = 'cg-wrap';
+  const piece = document.createElement('piece');
+  wrap.append(piece);
+  document.body.append(wrap);
+
+  for (const { value } of PIECE_SET_OPTIONS) {
+    document.documentElement.dataset.pieceSet = value;
+    for (const colour of ['white', 'black']) {
+      for (const [index, role] of roles.entries()) {
+        piece.className = `${role} ${colour}`;
+        const path = `/pieces/${value}/${colour[0]}${'KQBNRP'[index]}.svg`;
+        expect(getComputedStyle(piece).backgroundImage).toBe(`url("${path}")`);
+      }
+    }
+  }
 });
 
 it.each([true, false])('keeps the default piece/square contrast above the measured floor (initialized: %s)', initialized => {
