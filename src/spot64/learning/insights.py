@@ -155,7 +155,7 @@ def insight_step(
         return NudgeInsight(
             text=text,
             visualizations=[
-                HighlightSquareCommand(square=square, description="Inspect this square.")
+                HighlightSquareCommand(square=square, description=f"Inspect {square}.")
             ],
         )
     # Even tactical reasons for a castle can identify it ("check with your king").
@@ -173,9 +173,11 @@ def insight_step(
         square=origin,
         targets=targets,
         visualizations=[
-            HighlightSquareCommand(square=origin, description=f"Consider your {piece}."),
+            HighlightSquareCommand(
+                square=origin, description=f"Consider your {piece} on {origin}."
+            ),
             *(
-                HighlightSquareCommand(square=square, description="Idea target.")
+                HighlightSquareCommand(square=square, description=f"Target square: {square}.")
                 for square in targets
                 if square != origin
             ),
