@@ -2,16 +2,18 @@ name: Desktop
 
 on:
   # Every pull request starts this workflow; the areas job decides whether the
-  # desktop jobs run (scripts/ci_areas.py). Manual runs build everything.
+  # desktop jobs run (scripts/ci_areas.py). Manual and nightly runs build everything.
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: '47 3 * * *'
 
 permissions:
   contents: read
   pull-requests: read
 
 concurrency:
-  group: desktop-${{ github.ref }}
+  group: desktop-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
