@@ -935,7 +935,11 @@ describe('PlayScreen', () => {
       vi.mocked(ApiClient.recordHealthHint).mockRejectedValue(new ApiRequestError('PlaySession position changed', 409));
       vi.mocked(ApiClient.makePlaySessionMove).mockResolvedValue({ opponent_move: 'e7e5', status: 'active' });
       render(<PlayScreen initialSession={assistanceSession} />);
-      expect(await screen.findByTestId('position-health-error')).toHaveTextContent('PlaySession position changed');
+      const failure = await screen.findByTestId('position-health-error');
+      expect(failure).toHaveTextContent('The meters stay hidden because this position could not be counted as a hint. Refresh to get the latest information before trying again.');
+      expect(screen.getByText(/PlaySession position changed/)).not.toBeVisible();
+      fireEvent.click(within(failure).getByRole('button', { name: 'Details' }));
+      expect(screen.getByText(/PlaySession position changed/)).toBeVisible();
       expect(screen.queryByRole('img', { name: /^You overall/ })).not.toBeInTheDocument();
       await act(async () => { await getRegisteredMoveHandler()('e2', 'e4'); });
       await waitFor(() => expect(ApiClient.makePlaySessionMove).toHaveBeenCalledWith('assisted-game', { move: 'e2e4' }));
@@ -1861,7 +1865,7 @@ describe('PlayScreen', () => {
     vi.mocked(ApiClient.getPlaySession).mockRejectedValueOnce(cause).mockRejectedValueOnce(cause)
       .mockReturnValueOnce(retry.promise);
     render(<PlayScreen />);
-    expect(await screen.findByRole('alert')).toHaveTextContent(`Unable to resume game: ${cause.message}`);
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't resume the game.");
     expect(screen.queryByTestId('start-btn')).not.toBeInTheDocument();
     expect(localStorage.getItem('spot64_active_play_session_id')).toBe(storedId);
     expect(ApiClient.getPlaySession).toHaveBeenCalledExactlyOnceWith(timedSession.id);
@@ -2444,7 +2448,7 @@ describe('PlayScreen', () => {
       window.dispatchEvent(new CustomEvent(QUEUED_MOVE_SYNC_SUCCEEDED, { detail: {
         queuedMove: { sessionId: 'sess-123', move: 'e2e4', timestamp: 1, sourcePgn: '' },
         response: null,
-        botPlayUnavailable: 'Bot play is unavailable under the active engine profile. Switch to the Stockfish profile to play the bot.',
+        botPlayUnavailable: new BotPlayUnavailableError('no Skill Level'),
       } }));
     });
     render(<PlayScreen initialSession={playSession} />);
@@ -2865,7 +2869,7 @@ describe('PlayScreen', () => {
     render(<PlayScreen />);
 
     await waitFor(() => {
-      expect(screen.getByText('Unable to resume game: Not Found')).toBeInTheDocument();
+      expect(screen.getByText(/Couldn't resume the game/)).toBeInTheDocument();
     });
     expect(localStorage.getItem('spot64_active_play_session_id')).toBe('sess-123');
   });

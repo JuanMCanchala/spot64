@@ -1,3 +1,5 @@
+import { errorNotice } from './ErrorNotice';
+import type { ReactNode } from 'react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ApiClient, getActivePlayerId } from '../api/client';
 import type { SharedCoachRead } from '../api/types';
@@ -5,10 +7,6 @@ import { Button, Field, ListRow, Panel, StatusLine } from './Primitives';
 
 function readPlayer(): string | null {
   try { return getActivePlayerId(); } catch { return null; }
-}
-
-function errorMessage(cause: unknown, fallback: string): string {
-  return cause instanceof Error ? cause.message : fallback;
 }
 
 function sharedDateText(value: string): string {
@@ -40,11 +38,11 @@ function PlayerCoachSharing({ playerId }: { playerId: string }) {
   const [code, setCode] = useState('');
   const [fieldError, setFieldError] = useState<string>();
   const [coaches, setCoaches] = useState<SharedCoachRead[] | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<ReactNode>(null);
   const [loadRequest, setLoadRequest] = useState<{ sharedCode?: string }>({});
   const [confirming, setConfirming] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const [notice, setNotice] = useState<{ kind: 'status' | 'error'; message: string } | null>(null);
+  const [notice, setNotice] = useState<{ kind: 'status' | 'error'; message: ReactNode } | null>(null);
   const locked = useRef(false);
   const codeField = useRef<HTMLInputElement>(null);
   const listHeading = useRef<HTMLHeadingElement>(null);
@@ -66,7 +64,7 @@ function PlayerCoachSharing({ playerId }: { playerId: string }) {
         }
       } catch (cause) {
         if (cancelled) return;
-        setLoadError(errorMessage(cause, 'Could not load your coaches.'));
+        setLoadError(errorNotice(cause, 'load your coaches'));
         if (loadRequest.sharedCode) setNotice({ kind: 'status', message: 'Now sharing with this coach.' });
       }
     };
@@ -97,7 +95,7 @@ function PlayerCoachSharing({ playerId }: { playerId: string }) {
       setCode('');
       refresh(trimmed);
     } catch (cause) {
-      setNotice({ kind: 'error', message: errorMessage(cause, 'Could not share with this coach.') });
+      setNotice({ kind: 'error', message: errorNotice(cause, 'share with this coach') });
     } finally {
       setPending(false);
       locked.current = false;
@@ -116,7 +114,7 @@ function PlayerCoachSharing({ playerId }: { playerId: string }) {
       setConfirming(null);
       setNotice({ kind: 'status', message: `Stopped sharing with ${coach.display_name || 'Unnamed coach'}.` });
     } catch (cause) {
-      setNotice({ kind: 'error', message: errorMessage(cause, 'Could not stop sharing.') });
+      setNotice({ kind: 'error', message: errorNotice(cause, 'stop sharing your progress') });
     } finally {
       setPending(false);
       locked.current = false;

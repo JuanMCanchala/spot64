@@ -1,3 +1,5 @@
+import { errorNotice } from './ErrorNotice';
+import { errorWords } from '../errorWords';
 import { createContext, useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { browserUpdateStatus, checkUpdates, downloadUpdate, isDesktop, openReleaseUrl, restartToUpdate, setCheckAutomatically, setPreviewUpdates, subscribeUpdateStatus, type UpdateStatus } from '../platform';
 import { Button, LoadingLine, Panel, StatusLine } from './Primitives';
@@ -6,7 +8,7 @@ import './Updates.css';
 function useUpdater() {
   const [status, setStatus] = useState<UpdateStatus | null>(() => isDesktop() ? null : browserUpdateStatus);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ failure: unknown; action: string } | null>(null);
   const mounted = useRef(false);
   const acting = useRef(false);
   function receive(next: UpdateStatus) {
@@ -16,11 +18,11 @@ function useUpdater() {
     mounted.current = true;
     const controller = new AbortController();
     void subscribeUpdateStatus(receive, controller.signal).catch((failure: unknown) => {
-      if (!controller.signal.aborted) setError(String(failure));
+      if (!controller.signal.aborted) setError({ failure, action: 'read the update status' });
     });
     return () => { mounted.current = false; controller.abort(); };
   }, []);
-  async function act(action: () => Promise<UpdateStatus>) {
+  async function act(action: () => Promise<UpdateStatus>, description: string) {
     if (acting.current) return;
     acting.current = true;
     setBusy(true);
@@ -28,7 +30,7 @@ function useUpdater() {
     try {
       receive(await action());
     } catch (failure) {
-      if (mounted.current) setError(String(failure));
+      if (mounted.current) setError({ failure, action: description });
     } finally {
       acting.current = false;
       if (mounted.current) setBusy(false);
@@ -39,7 +41,7 @@ function useUpdater() {
     try {
       await openReleaseUrl(url);
     } catch (failure) {
-      if (mounted.current) setError(String(failure));
+      if (mounted.current) setError({ failure, action: 'open the release information' });
     }
   }
   return { status, busy, error, act, openRelease };
@@ -48,8 +50,8 @@ function useUpdater() {
 interface Updater {
   status: UpdateStatus | null;
   busy: boolean;
-  error: string | null;
-  act: (action: () => Promise<UpdateStatus>) => Promise<void>;
+  error: { failure: unknown; action: string } | null;
+  act: (action: () => Promise<UpdateStatus>, description: string) => Promise<void>;
   openRelease: (url: string) => Promise<void>;
 }
 const UpdatesContext = createContext<Updater | null>(null);
@@ -75,9 +77,9 @@ function statusText(status: UpdateStatus): string {
 function UpdateActions({ updater }: { updater: Updater }) {
   const { status, busy, act } = updater;
   if (!status) return null;
-  if (status.state === 'available') return <Button disabled={busy} onClick={() => { void act(downloadUpdate); }}>Download</Button>;
-  if (status.state === 'ready') return <Button disabled={busy} onClick={() => { void act(restartToUpdate); }}>Restart to update</Button>;
-  if (status.state === 'failed') return <Button disabled={busy} onClick={() => { void act(checkUpdates); }}>Retry</Button>;
+  if (status.state === 'available') return <Button disabled={busy} onClick={() => { void act(downloadUpdate, 'update Spot64'); }}>Download</Button>;
+  if (status.state === 'ready') return <Button disabled={busy} onClick={() => { void act(restartToUpdate, 'update Spot64'); }}>Restart to update</Button>;
+  if (status.state === 'failed') return <Button disabled={busy} onClick={() => { void act(checkUpdates, 'check for updates'); }}>Retry</Button>;
   return null;
 }
 
@@ -106,15 +108,15 @@ function UpdatesPanelContent({ updater }: { updater: Updater }) {
       {status.state === 'downloading' ? <progress aria-label="Update download" max={100} value={status.percent ?? undefined} /> : null}
     </> : <LoadingLine>Loading update settings…</LoadingLine>}
     <div className="updates-actions">
-      <Button disabled={busy || pending || unavailable} onClick={() => { void act(checkUpdates); }}>Check for updates</Button>
+      <Button disabled={busy || pending || unavailable} onClick={() => { void act(checkUpdates, 'check for updates'); }}>Check for updates</Button>
       <UpdateActions updater={updater} />
     </div>
-    <label className="updates-automatic"><input type="checkbox" checked={status?.checkAutomatically ?? false} disabled={!status || busy || unavailable} aria-describedby="automatic-updates-description" onChange={(event) => { const enabled = event.target.checked; void act(() => setCheckAutomatically(enabled)); }} />Automatically check for updates</label>
+    <label className="updates-automatic"><input type="checkbox" checked={status?.checkAutomatically ?? false} disabled={!status || busy || unavailable} aria-describedby="automatic-updates-description" onChange={(event) => { const enabled = event.target.checked; void act(() => setCheckAutomatically(enabled), 'save your update setting'); }} />Automatically check for updates</label>
     <p className="muted" id="automatic-updates-description">Checks at launch and daily, and downloads updates in the background. Spot64 only restarts when you choose Restart to update.</p>
-    <label className="updates-automatic"><input type="checkbox" checked={status?.preview ?? false} disabled={busy || pending || unavailable} aria-describedby="preview-updates-description" onChange={(event) => { const enabled = event.target.checked; void act(() => setPreviewUpdates(enabled)); }} />Get Preview builds</label>
+    <label className="updates-automatic"><input type="checkbox" checked={status?.preview ?? false} disabled={busy || pending || unavailable} aria-describedby="preview-updates-description" onChange={(event) => { const enabled = event.target.checked; void act(() => setPreviewUpdates(enabled), 'save your update setting'); }} />Get Preview builds</label>
     <p className="muted" id="preview-updates-description">The newest features, usually every day or two. They may have rough edges, and your data is backed up before every update.</p>
     {status ? <p><a href={status.releaseNotesUrl} target="_blank" rel="noreferrer" onClick={openLink} onAuxClick={openLink}>Release notes</a>{unavailable ? <> · <a href={status.downloadUrl} target="_blank" rel="noreferrer" onClick={openLink} onAuxClick={openLink}>Download Spot64</a></> : null}</p> : null}
-    {error ? <StatusLine kind="error">{error}</StatusLine> : null}
+    {error ? <StatusLine kind="error">{errorNotice(error.failure, error.action)}</StatusLine> : null}
   </Panel>;
 }
 function StandaloneUpdatesPanel() {
@@ -128,7 +130,7 @@ export function UpdatesFoot({ onOpenSettings }: { onOpenSettings: () => void }) 
   const updater = useContext(UpdatesContext);
   if (!updater?.status || !['downloading', 'ready', 'available'].includes(updater.status.state)) return null;
   const { status } = updater;
-  const message = updater.error ? `${statusText(status)} ${updater.error}` : statusText(status);
+  const message = updater.error ? `${statusText(status)} ${errorWords(updater.error.failure, updater.error.action)}` : statusText(status);
   return <div className="updates-foot" aria-label="App update">
     <p className="visually-hidden" role="status">{message}</p>
     <button className="updates-indicator" aria-label={`Updates: ${message} Open Settings`} title={message} onClick={onOpenSettings}>
@@ -137,7 +139,7 @@ export function UpdatesFoot({ onOpenSettings }: { onOpenSettings: () => void }) 
     <div className="updates-foot-details">
       <p>{status.state === 'ready' ? `Version ${status.availableVersion} is ready` : statusText(status)}</p>
       <UpdateActions updater={updater} />
-      {updater.error ? <p role="alert">{updater.error}</p> : null}
+      {updater.error ? <p role="alert">{errorNotice(updater.error.failure, updater.error.action)}</p> : null}
     </div>
   </div>;
 }
