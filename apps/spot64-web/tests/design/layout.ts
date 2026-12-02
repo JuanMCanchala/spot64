@@ -1,0 +1,205 @@
+/* The UI standard's automatic checks, on every screen at desktop, wide and phone sizes, against a real
+   seeded server. Run it from apps/spot64-web (CI runs it on pull requests that touch the web client or the API):
+     pnpm exec playwright test -c tests/design/playwright.config.ts --project layout
+
+   - Text case: headings, table headers, terms, legends, summaries, labels and buttons start with a capital.
+   - Empty blocks: in a grid of two or more columns, no item ends far above the tallest item in its row.
+   - Wide windows: board pages use the wide canvas; text keeps a readable line length.
+
+   A known failure is listed in KNOWN with the issue that fixes it, for the sizes where it happens. A listed
+   failure that no longer happens at one of its sizes fails too, so a fix removes the entry or that size.
+   Each size with an unexpected failure attaches a picture of the screen at that size. */
+import { expect, test as base, type Browser, type Page } from '@playwright/test';
+import { PROPER_NAMES } from '../../src/labels';
+import { settle } from './photo';
+import { seed, signIn, type Player, type Seed } from './seed';
+
+const test = base.extend<object, { data: Seed }>({
+  data: [async ({ playwright }, use, info) => {
+    const request = await playwright.request.newContext({ baseURL: info.project.use.baseURL });
+    await use(await seed(request));
+    await request.dispose();
+  }, { scope: 'worker', timeout: 600_000 }],
+});
+
+const SIZES = [
+  { name: 'small', width: 1000, height: 800 },
+  { name: 'desktop', width: 1440, height: 900 },
+  { name: 'wide', width: 1920, height: 1080 },
+  { name: 'very wide', width: 2560, height: 1300 },
+  { name: 'phone', width: 390, height: 844, touch: true },
+] as const;
+type Size = (typeof SIZES)[number]['name'];
+
+/** An item ending more than this above the tallest item in its grid row is an empty block. */
+const EMPTY_BLOCK = 160;
+/** From this window width, board pages use the wide canvas. */
+const WIDE_WINDOW = 1920;
+/** The wide canvas: board pages use at least this much of a wide window. */
+const WIDE_CANVAS = 1600;
+/** The longest readable line of text, in characters. */
+const MEASURE = 80;
+
+interface Screen {
+  name: string;
+  path: (data: Seed) => string;
+  board?: boolean;
+  as?: (data: Seed) => Player;
+  /** Opens what the screen hides behind a button, so its labels are checked too. */
+  open?: (page: Page) => Promise<void>;
+}
+
+const healthRows = (page: Page) => expect(page.getByTestId('position-health').getByRole('rowheader').first()).toBeVisible({ timeout: 30_000 });
+const showFactors = async (page: Page) => {
+  await page.getByRole('button', { name: 'Show factors' }).click({ timeout: 30_000 });
+  await healthRows(page);
+};
+
+const SCREENS: Screen[] = [
+  { name: 'today', path: () => '/' },
+  { name: 'play', path: () => '/play', board: true },
+  { name: 'games', path: () => '/games' },
+  { name: 'review', path: data => `/games/${data.games[0]}/analysis?ply=20`, board: true, open: healthRows },
+  { name: 'analysis', path: () => '/analysis', board: true, open: showFactors },
+  { name: 'import', path: () => '/import' },
+  { name: 'training', path: () => '/training', board: true },
+  { name: 'puzzles', path: () => '/puzzles', board: true },
+  { name: 'profile', path: () => '/profile' },
+  { name: 'library', path: () => '/library' },
+  { name: 'explorer', path: () => '/explorer', board: true },
+  { name: 'famous', path: () => '/famous', board: true },
+  { name: 'settings', path: () => '/settings' },
+  { name: 'repertoires', path: () => '/repertoires' },
+  { name: 'coach', path: () => '/coach', as: data => data.coach },
+];
+
+type Check = 'text case' | 'empty block' | 'wide window';
+interface Known { screen: string; check: Check; sizes: Size[]; detail: RegExp; issue: string }
+
+/** Failures with an open issue each. Remove an entry with the fix; a stale entry fails the check. */
+const KNOWN: Known[] = [
+  { screen: 'puzzles', check: 'empty block', sizes: ['small'], detail: /Solve streak/, issue: '#78' },
+  { screen: 'explorer', check: 'empty block', sizes: ['desktop', 'wide', 'very wide'], detail: /Families/, issue: '#79' },
+  // The panel's heading is the lesson's instruction, so its class names it.
+  { screen: 'training', check: 'empty block', sizes: ['desktop', 'wide', 'very wide'], detail: /board-workspace__side/, issue: '#79' },
+  { screen: 'review', check: 'empty block', sizes: ['small'], detail: /analysis-desk/, issue: '#85' },
+  { screen: 'settings', check: 'empty block', sizes: ['small', 'desktop', 'wide', 'very wide'], detail: /Piece set/, issue: '#85' },
+  ...['play', 'training', 'puzzles', 'explorer', 'famous'].map(screen =>
+    ({ screen, check: 'wide window' as const, sizes: ['wide', 'very wide'] as Size[], detail: /canvas/, issue: '#80' })),
+];
+
+interface Problem { check: Check; detail: string }
+
+/** Runs in the page: every check except the canvas width, which depends on the screen. */
+function inspect({ emptyBlock, measure, properNames }: { emptyBlock: number; measure: number; properNames: string[] }) {
+  const problems: { check: 'text case' | 'empty block' | 'wide window'; detail: string }[] = [];
+  const visible = (element: Element) => {
+    const box = element.getBoundingClientRect();
+    return box.width > 1 && box.height > 1 && element.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+  };
+  const words = (element: Element) => (element as HTMLElement).innerText.trim().replace(/\s+/g, ' ');
+  const where = (element: Element) => (element.querySelector('h1, h2, h3, h4, legend')?.textContent ?? element.getAttribute('aria-label')
+    ?? element.closest('[aria-label]')?.getAttribute('aria-label') ?? '').toString().trim().slice(0, 40);
+  // The class names a grid item steadily where its heading is content, such as a lesson's instruction.
+  const kind = (element: Element) => `${element.tagName.toLowerCase()}${[...element.classList].map(name => `.${name}`).join('')}`;
+
+  // Text case. A chess move or square (e4, Nf3, exd5, O-O) and listed proper names keep their own case.
+  const move = /^(?:O-O(?:-O)?|[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8](?:=[QRBN])?[+#]?)(?:\W|$)/;
+  const labels = 'h1, h2, h3, h4, h5, h6, th, dt, legend, summary, caption, label, button, [role="tab"]';
+  for (const element of document.querySelectorAll(labels)) {
+    if (!visible(element) || element.closest('.cg-wrap, svg')) continue;
+    const text = words(element);
+    if (!/^\p{Ll}/u.test(text) || move.test(text) || properNames.some(name => text.startsWith(name))) continue;
+    problems.push({ check: 'text case', detail: `"${text.slice(0, 50)}" (${element.tagName.toLowerCase()})` });
+  }
+
+  // Empty blocks. An item's visible extent is its own box when it paints a background or border,
+  // otherwise its children's: a bare column of cards ends where its last card ends.
+  const paints = (element: Element) => {
+    const style = getComputedStyle(element);
+    return style.backgroundImage !== 'none' || !/rgba\(0, 0, 0, 0\)|transparent/.test(style.backgroundColor)
+      || parseFloat(style.borderTopWidth) > 0 || parseFloat(style.borderBottomWidth) > 0 || style.boxShadow !== 'none';
+  };
+  const bottom = (element: Element, depth = 0): number => {
+    if (paints(element) || depth > 3 || !element.children.length) return element.getBoundingClientRect().bottom;
+    const children = [...element.children].filter(visible);
+    return children.length ? Math.max(...children.map(child => bottom(child, depth + 1))) : element.getBoundingClientRect().bottom;
+  };
+  for (const grid of document.querySelectorAll('main *')) {
+    const style = getComputedStyle(grid);
+    if (!style.display.includes('grid') || !visible(grid) || style.gridTemplateColumns.split(' ').length < 2) continue;
+    const items = [...grid.children].filter(item => visible(item) && getComputedStyle(item).position !== 'sticky')
+      .map(item => ({ item, top: Math.round(item.getBoundingClientRect().top), bottom: bottom(item) }));
+    const rows = Map.groupBy(items, item => Math.round(item.top / 8));
+    for (const row of rows.values()) {
+      if (row.length < 2) continue;
+      const lowest = Math.max(...row.map(item => item.bottom));
+      for (const { item, bottom: end } of row) {
+        if (lowest - end > emptyBlock) {
+          problems.push({ check: 'empty block', detail: `${Math.round(lowest - end)}px under "${where(item)}" (${kind(item)} in ${kind(grid)})` });
+        }
+      }
+    }
+  }
+
+  // Readable lines: no paragraph wider than the measure, in its own font's characters.
+  for (const paragraph of document.querySelectorAll('main p')) {
+    if (!visible(paragraph) || words(paragraph).length < measure) continue;
+    const probe = document.createElement('span');
+    probe.style.cssText = 'position:absolute;visibility:hidden;width:1ch';
+    paragraph.append(probe);
+    const characters = paragraph.getBoundingClientRect().width / probe.getBoundingClientRect().width;
+    probe.remove();
+    if (characters > measure + 0.5) {
+      problems.push({ check: 'wide window', detail: `${Math.round(characters)}ch line in "${where(paragraph)}"` });
+    }
+  }
+  return problems;
+}
+
+/** A fresh page at one size: phones get a touch screen, as in the access checks. */
+async function open(browser: Browser, size: (typeof SIZES)[number], player: Player): Promise<Page> {
+  const context = await browser.newContext({
+    baseURL: test.info().project.use.baseURL, colorScheme: 'light', serviceWorkers: 'block', reducedMotion: 'reduce',
+    viewport: { width: size.width, height: size.height }, hasTouch: 'touch' in size,
+  });
+  const page = await context.newPage();
+  await signIn(page, player);
+  return page;
+}
+
+for (const screen of SCREENS) {
+  test(screen.name, async ({ browser, data }) => {
+    test.slow();
+    const known = KNOWN.filter(entry => entry.screen === screen.name);
+    const listed = (problem: Problem, size: Size) => known.find(entry =>
+      entry.check === problem.check && entry.sizes.includes(size) && entry.detail.test(problem.detail));
+    const failures: string[] = [];
+    for (const size of SIZES) {
+      const page = await open(browser, size, (screen.as ?? (() => data.player))(data));
+      try {
+        await page.goto(screen.path(data));
+        await settle(page);
+        await screen.open?.(page);
+        const problems = await page.evaluate(inspect, { emptyBlock: EMPTY_BLOCK, measure: MEASURE, properNames: [...PROPER_NAMES] });
+        if (screen.board && size.width >= WIDE_WINDOW) {
+          const canvas = await page.locator('.app-canvas').first().evaluate(element => element.getBoundingClientRect().width);
+          if (canvas < WIDE_CANVAS) problems.push({ check: 'wide window', detail: `board page canvas ${Math.round(canvas)}px of ${size.width}px` });
+        }
+        const unexpected = [...new Set(problems.filter(problem => !listed(problem, size.name)).map(problem => `${size.name}, ${problem.check}: ${problem.detail}`))];
+        const stale = known.filter(entry => entry.sizes.includes(size.name) && !problems.some(problem => listed(problem, size.name) === entry))
+          .map(entry => `${size.name}, ${entry.check} ${entry.detail} is listed for ${entry.issue} but no longer happens; remove this size or the entry from KNOWN`);
+        if (unexpected.length) {
+          // A file in the test's output folder, so CI's artifact holds it whatever the reporter.
+          const picture = test.info().outputPath(`${size.name.replace(' ', '-')}.png`);
+          await page.screenshot({ path: picture, fullPage: true });
+          await test.info().attach(size.name, { path: picture, contentType: 'image/png' });
+        }
+        failures.push(...unexpected, ...stale);
+      } finally {
+        await page.context().close();
+      }
+    }
+    expect(failures).toEqual([]);
+  });
+}
