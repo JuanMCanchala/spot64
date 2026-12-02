@@ -208,14 +208,40 @@ def create_game(
     except UnsupportedVariantError as error:
         raise HTTPException(status_code=422, detail=str(error)) from None
 
+    moves = [move.uci() for move in chess_game.mainline_moves()]
+    white = chess_game.headers.get("White", "Unknown")
+    black = chess_game.headers.get("Black", "Unknown")
+    headers = dict(chess_game.headers)
+    # The same game pasted again for the same side would repeat its lessons: point to the
+    # saved copy instead. Any differing tag (event, round, time) is a different game.
+    # The owner write fence makes the check and the insert one step for simultaneous pastes.
+    lock_puzzle_player(game_in.player_id, session)
+    for existing in session.exec(
+        select(Game).where(
+            Game.owner_player_id == game_in.player_id,
+            Game.owner_color == game_in.owner_color,
+            Game.white == white,
+            Game.black == black,
+        )
+    ):
+        if existing.moves == moves and existing.headers == headers:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "duplicate_game",
+                    "message": "This game is already in your games.",
+                    "game_id": str(existing.id),
+                },
+            )
+
     game = Game(
         pgn=game_in.pgn,
-        white=chess_game.headers.get("White", "Unknown"),
-        black=chess_game.headers.get("Black", "Unknown"),
+        white=white,
+        black=black,
         result=chess_game.headers.get("Result", "*"),
         date=chess_game.headers.get("Date"),
-        headers=dict(chess_game.headers),
-        moves=[move.uci() for move in chess_game.mainline_moves()],
+        headers=headers,
+        moves=moves,
         owner_player_id=game_in.player_id,
         owner_color=game_in.owner_color,
     )
