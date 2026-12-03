@@ -39,6 +39,15 @@ const sparse: PatternsReport = {
   status: 'insufficient_data', recurring_diagnoses: [], skill_moves: {},
 };
 
+const recurring: PatternsReport = {
+  ...sparse, eligible_game_count: 3, status: 'recurring_diagnosis',
+  recurring_diagnoses: [{
+    diagnosis: 'tactics.fork.knight', name: 'Knight fork', occurrence_count: 3,
+    game_ids: ['game-1', 'game-2', 'game-3'], evidence_references: ['evidence-1'],
+    template: 'A knight forks two pieces.', total_occurrences: 4, scored_occurrences: 3, observed_loss: 0.6,
+  }],
+};
+
 const progress: PlayerProgressReport = {
   player_id: 'profile-player',
   skills: [
@@ -225,14 +234,7 @@ describe('ProfileScreen', () => {
   });
 
   it('renders a recurring pattern by name, never by code', async () => {
-    renderProfile({
-      ...sparse, eligible_game_count: 3, status: 'recurring_diagnosis',
-      recurring_diagnoses: [{
-        diagnosis: 'tactics.fork.knight', name: 'Knight fork', occurrence_count: 3,
-        game_ids: ['game-1', 'game-2', 'game-3'], evidence_references: ['evidence-1'],
-        template: 'A knight forks two pieces.', total_occurrences: 4, scored_occurrences: 3, observed_loss: 0.6,
-      }],
-    });
+    renderProfile(recurring);
     expect(await screen.findByText(/Found in 3 games/)).toBeInTheDocument();
     expect(screen.queryByText(/board_awareness|tactics\.fork/)).not.toBeInTheDocument();
   });
@@ -240,20 +242,35 @@ describe('ProfileScreen', () => {
 
 describe('ProfileScreen before and after practice', () => {
   it('loads and retries the comparison on its own', async () => {
-    mockProfile();
+    mockProfile(recurring);
     vi.mocked(ApiClient.getPatternRecurrence).mockRejectedValueOnce(new Error('Recurrence request failed'));
     render(<ProfileScreen />);
     const retry = await screen.findByRole('button', { name: 'Try again' });
     fireEvent.click(retry);
-    expect(await screen.findByText(/Independent recurrence report/)).toBeInTheDocument();
+    const practice = await screen.findByRole('link', { name: 'Practise a recurring pattern' });
+    expect(practice).toHaveAttribute('href', '#recurring-pattern');
+    expect(screen.getByRole('region', { name: 'Recurring pattern' })).toHaveAttribute('id', 'recurring-pattern');
     expect(screen.getAllByRole('region', { name: 'Before and after practice' })).toHaveLength(1);
   });
 
   it('clears the comparison on owner change and ignores the previous owner response', async () => {
     let resolvePrevious: (value: PatternRecurrenceReport) => void = () => { throw new Error('Not requested'); };
-    const view = renderProfile();
-    expect(await screen.findByText(/Independent recurrence report/)).toBeInTheDocument();
+    mockProfile();
+    const trained: PatternRecurrenceReport = {
+      player_id: 'profile-player', minimum_games_per_period: 3, minimum_owner_moves_per_game: 20,
+      coverage: {}, caveat: 'Descriptive association only.',
+      patterns: [{
+        code: 'fork', name: 'Knight fork', first_training_at: '2026-12-01T12:00:00Z',
+        status: 'not_enough_games', reason: 'Not enough games.',
+        before: { candidate_games: 3, games: 3, owner_moves: 60, occurrences: 2, per_100_moves: null, wilson_95_per_100: null, excluded: {} },
+        after: { candidate_games: 1, games: 1, owner_moves: 20, occurrences: 1, per_100_moves: null, wilson_95_per_100: null, excluded: {} },
+      }],
+    };
+    vi.mocked(ApiClient.getPatternRecurrence).mockResolvedValue(trained);
+    const view = render(<ProfileScreen />);
+    expect(await screen.findByRole('region', { name: 'Knight fork' })).toHaveTextContent('Before: 3 of 3 games · After: 1 of 3 games');
     vi.mocked(ApiClient.getPatternRecurrence).mockReturnValueOnce(new Promise(resolve => { resolvePrevious = resolve; }));
+    fireEvent.click(screen.getByText('How this is counted'));
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     expect(await screen.findByText('Loading pattern comparison…')).toBeInTheDocument();
     vi.mocked(getActivePlayerId).mockReturnValue('next-owner');
@@ -262,13 +279,11 @@ describe('ProfileScreen before and after practice', () => {
       coverage: {}, caveat: 'Next owner recurrence', patterns: [],
     });
     view.rerender(<ProfileScreen />);
-    expect(screen.queryByText(/Independent recurrence report/)).not.toBeInTheDocument();
-    expect(await screen.findByText(/Next owner recurrence/)).toBeInTheDocument();
-    resolvePrevious({
-      player_id: 'profile-player', minimum_games_per_period: 3, minimum_owner_moves_per_game: 20,
-      coverage: {}, caveat: 'Stale owner recurrence', patterns: [],
-    });
+    expect(await screen.findByText('Once a mistake repeats in your games, practise it to see whether it shows up less.')).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'Practise a recurring pattern' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Knight fork' })).not.toBeInTheDocument();
+    resolvePrevious(trained);
     await waitFor(() => expect(ApiClient.getPatternRecurrence).toHaveBeenLastCalledWith('next-owner'));
-    expect(screen.queryByText(/Stale owner recurrence/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Knight fork' })).not.toBeInTheDocument();
   });
 });
