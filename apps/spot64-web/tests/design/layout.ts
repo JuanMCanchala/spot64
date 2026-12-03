@@ -4,7 +4,8 @@
 
    - Text case: headings, table headers, terms, legends, summaries, labels and buttons start with a capital.
    - Empty blocks: in a grid of two or more columns, no item ends far above the tallest item in its row.
-   - Wide windows: board pages use the wide canvas; text keeps a readable line length.
+   - Wide windows: board pages use the wide canvas, text pages keep the reading canvas, and text keeps a
+     readable line length.
 
    A known failure is listed in KNOWN with the issue that fixes it, for the sizes where it happens. A listed
    failure that no longer happens at one of its sizes fails too, so a fix removes the entry or that size.
@@ -37,6 +38,8 @@ const EMPTY_BLOCK = 160;
 const WIDE_WINDOW = 1920;
 /** The wide canvas: board pages use at least this much of a wide window. */
 const WIDE_CANVAS = 1600;
+/** The reading canvas (--canvas-max): a text page is never wider. */
+const TEXT_CANVAS = 1360;
 /** The longest readable line of text, in characters. */
 const MEASURE = 80;
 
@@ -54,13 +57,25 @@ const showFactors = async (page: Page) => {
   await page.getByRole('button', { name: 'Show factors' }).click({ timeout: 30_000 });
   await healthRows(page);
 };
-/** Starts a Daily puzzle, or keeps the one a smaller window already started: the round resumes on load. */
+/** Starts a Daily puzzle, or keeps the one an earlier size already started: the round resumes on load. */
 const startPuzzle = async (page: Page) => {
   const workspace = page.getByRole('region', { name: 'Puzzle workspace' });
   const start = page.getByRole('button', { name: /^Start / });
   await expect(workspace.or(start)).toBeVisible({ timeout: 30_000 });
   if (!await workspace.isVisible()) await start.click();
   await expect(page.getByRole('region', { name: 'Current puzzle' })).toBeVisible({ timeout: 30_000 });
+};
+/** Opens the first famous game, whose questions sit beside its board. */
+const openFamousGame = async (page: Page) => {
+  await page.getByRole('region', { name: 'Famous games' }).getByRole('button').first().click({ timeout: 30_000 });
+  await expect(page.getByTestId('famous-game-study').locator('.board-workspace')).toBeVisible({ timeout: 30_000 });
+};
+/** Opens a mistake retry on Puzzles and closes it again: the setup screen keeps the reading canvas. */
+const closeMistakeRetry = async (page: Page) => {
+  await page.getByRole('radio', { name: 'Your mistakes', exact: true }).check({ timeout: 30_000 });
+  await page.getByRole('button', { name: /^Start mistake at ply / }).first().click({ timeout: 30_000 });
+  await page.getByRole('button', { name: 'Close retry' }).click({ timeout: 30_000 });
+  await expect(page.getByRole('region', { name: /^Retry mistake at ply / })).toHaveCount(0);
 };
 
 const SCREENS: Screen[] = [
@@ -71,12 +86,17 @@ const SCREENS: Screen[] = [
   { name: 'analysis', path: () => '/analysis', board: true, open: showFactors },
   { name: 'import', path: () => '/import' },
   { name: 'training', path: () => '/training', board: true },
-  { name: 'puzzles', path: () => '/puzzles', board: true },
+  // The setup screen shows no board, so it keeps the reading canvas; the round is the board page.
+  { name: 'puzzles', path: () => '/puzzles' },
+  // Before the round below: an active round keeps mistakes from starting.
+  { name: 'puzzles after retry', path: () => '/puzzles', open: closeMistakeRetry },
   { name: 'puzzle round', path: () => '/puzzles', board: true, open: startPuzzle },
   { name: 'profile', path: () => '/profile' },
   { name: 'library', path: () => '/library' },
   { name: 'explorer', path: () => '/explorer', board: true },
-  { name: 'famous', path: () => '/famous', board: true },
+  // The catalogue is a list; a game's study is the board page.
+  { name: 'famous', path: () => '/famous' },
+  { name: 'famous game', path: () => '/famous', board: true, open: openFamousGame },
   { name: 'settings', path: () => '/settings' },
   { name: 'repertoires', path: () => '/repertoires' },
   { name: 'coach', path: () => '/coach', as: data => data.coach },
@@ -86,10 +106,7 @@ type Check = 'text case' | 'empty block' | 'wide window';
 interface Known { screen: string; check: Check; sizes: Size[]; detail: RegExp; issue: string }
 
 /** Failures with an open issue each. Remove an entry with the fix; a stale entry fails the check. */
-const KNOWN: Known[] = [
-  ...['play', 'training', 'puzzles', 'puzzle round', 'explorer', 'famous'].map(screen =>
-    ({ screen, check: 'wide window' as const, sizes: ['wide', 'very wide'] as Size[], detail: /canvas/, issue: '#80' })),
-];
+const KNOWN: Known[] = [];
 
 interface Problem { check: Check; detail: string }
 
@@ -185,9 +202,10 @@ for (const screen of SCREENS) {
         await settle(page);
         await screen.open?.(page);
         const problems = await page.evaluate(inspect, { emptyBlock: EMPTY_BLOCK, measure: MEASURE, properNames: [...PROPER_NAMES] });
-        if (screen.board && size.width >= WIDE_WINDOW) {
+        if (size.width >= WIDE_WINDOW) {
           const canvas = await page.locator('.app-canvas').first().evaluate(element => element.getBoundingClientRect().width);
-          if (canvas < WIDE_CANVAS) problems.push({ check: 'wide window', detail: `board page canvas ${Math.round(canvas)}px of ${size.width}px` });
+          if (screen.board && canvas < WIDE_CANVAS) problems.push({ check: 'wide window', detail: `board page canvas ${Math.round(canvas)}px of ${size.width}px` });
+          if (!screen.board && canvas > TEXT_CANVAS) problems.push({ check: 'wide window', detail: `text page canvas ${Math.round(canvas)}px of ${size.width}px` });
         }
         const unexpected = [...new Set(problems.filter(problem => !listed(problem, size.name)).map(problem => `${size.name}, ${problem.check}: ${problem.detail}`))];
         const stale = known.filter(entry => entry.sizes.includes(size.name) && !problems.some(problem => listed(problem, size.name) === entry))
