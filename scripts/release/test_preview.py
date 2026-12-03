@@ -144,13 +144,130 @@ def test_successful_plan_keeps_latest_ten_and_notes_only_merged_main_prs(
     config = tmp_path / preview.SHELL / "tauri.conf.json"
     config.parent.mkdir(parents=True)
     config.write_text('{"version":"0.7.0"}')
+    (tmp_path / "CHANGELOG.md").write_text(
+        "# Change Log\n\n## [Unreleased]\n\n### Added\n\n- Training plans.\n\n"
+        "## [0.6.0] - 2026-11-30\n\n- Old.\n"
+    )
     monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "output"))
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary"))
     preview.plan("preview", head)
     result = dict(line.split("=", 1) for line in (tmp_path / "output").read_text().splitlines())
     assert result["ready"] == "true"
     assert json.loads(result["prune"]) == [tags[1], tags[0]]
-    assert (tmp_path / "preview-notes.md").read_text() == "## Changes\n\n- Improve training (#7)\n"
+    # v0.6.0 is the previous Stable release, so its entries stay out.
+    assert (tmp_path / "release-notes.md").read_text() == (
+        "## Change log\n\n### Unreleased\n\n#### Added\n\n- Training plans.\n\n"
+        "## Changes\n\n- Improve training (#7)\n"
+    )
+
+
+CHANGELOG = """# Change Log
+
+## [Unreleased]
+
+### Fixed
+
+- On main only.
+
+## [0.7.2] - 2026-12-09
+
+- Second fix.
+
+## [0.7.1] - 2026-12-05
+
+- First fix, in a failed candidate.
+
+## [0.7.0] - 2026-12-01
+
+### Added
+
+- Prepared for 0.7.0.
+
+## [0.7.01] - 2026-11-30
+
+- Not 0.7.0.
+
+## [0.6.0] - 2026-11-30
+
+- Old.
+"""
+
+
+def versions(notes: str) -> list[str]:
+    return [line.removeprefix("### ") for line in notes.splitlines() if line.startswith("### ")]
+
+
+@pytest.mark.parametrize(
+    ("start", "previous", "expected"),
+    [
+        # A Preview build of main: everything above the previous Stable release.
+        (None, "0.7.0", ["Unreleased", "0.7.2 - 2026-12-09", "0.7.1 - 2026-12-05"]),
+        # After a patch is promoted to Stable, its fixes, moved into their own sections on
+        # main (rule 32), leave Preview notes: only main's new entries remain.
+        (None, "0.7.2", ["Unreleased"]),
+        # A newer patch (0.7.2) still a candidate, not yet Stable: its fixes stay in the notes.
+        (None, "0.7.1", ["Unreleased", "0.7.2 - 2026-12-09"]),
+        # A Stable patch candidate after a failed one: both patch versions, not main's entries.
+        ("0.7.2", "0.7.0", ["0.7.2 - 2026-12-09", "0.7.1 - 2026-12-05"]),
+        # The first Stable release: every version down to the end of the file.
+        ("0.7.0", None, ["0.7.0 - 2026-12-01", "0.7.01 - 2026-11-30", "0.6.0 - 2026-11-30"]),
+        # The previous Stable release has no section here (not yet copied to main):
+        # the first older version ends the entries.
+        (
+            None,
+            "0.6.5",
+            [
+                "Unreleased",
+                "0.7.2 - 2026-12-09",
+                "0.7.1 - 2026-12-05",
+                "0.7.0 - 2026-12-01",
+                "0.7.01 - 2026-11-30",
+            ],
+        ),
+    ],
+)
+def test_release_notes_hold_every_change_since_the_previous_stable_release(
+    start: str | None, previous: str | None, expected: list[str]
+) -> None:
+    assert versions(preview.changelog_notes(CHANGELOG, start, previous)) == expected
+
+
+def test_release_notes_keep_each_version_heading_above_its_own_entries() -> None:
+    assert preview.changelog_notes(CHANGELOG, "0.7.0", "0.6.0") == (
+        "## Change log\n\n### 0.7.0 - 2026-12-01\n\n#### Added\n\n- Prepared for 0.7.0.\n\n"
+        "### 0.7.01 - 2026-11-30\n\n- Not 0.7.0.\n\n"
+    )
+
+
+def test_release_notes_leave_out_empty_versions_and_reject_a_missing_release() -> None:
+    empty = "# Change Log\n\n## [Unreleased]\n\n## [0.7.0]\n\n- Old.\n"
+    assert preview.changelog_notes(empty, None, "0.7.0") == ""
+    with pytest.raises(ValueError, match=r"no \[0\.8\.0\] section"):
+        preview.changelog_notes(empty, "0.8.0", "0.7.0")
+    # A heading that only starts with the version is another version.
+    with pytest.raises(ValueError, match=r"no \[0\.8\.0\] section"):
+        preview.changelog_notes("## [0.8.01]\n\n- Other.\n", "0.8.0", None)
+
+
+def test_previous_stable_is_the_newest_promoted_release_older_than_the_version() -> None:
+    rows = [
+        {
+            "tag_name": tag,
+            "draft": kind == "draft",
+            "published_at": "d",
+            "prerelease": kind != "stable",
+        }
+        for tag, kind in {
+            "v0.9.0": "stable",
+            "v0.10.0": "stable",
+            "v0.10.1": "candidate",
+            "v0.10.2": "draft",
+            "v0.11.0": "stable",
+            "v0.10.0-preview.20261201.1": "candidate",
+        }.items()
+    ]
+    assert preview.previous_stable(rows, "0.10.3") == "0.10.0"
+    assert preview.previous_stable(rows, "0.9.0") is None
 
 
 @pytest.mark.parametrize(
@@ -239,6 +356,7 @@ def test_publication_waits_while_preview_players_receive_a_candidate_under_test(
     config = tmp_path / preview.SHELL / "tauri.conf.json"
     config.parent.mkdir(parents=True)
     config.write_text('{"version":"0.11.0"}')
+    (tmp_path / "CHANGELOG.md").write_text("# Change Log\n\n## [Unreleased]\n")
     monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "output"))
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary"))
     preview.plan("preview", head)
@@ -249,4 +367,24 @@ def test_publication_waits_while_preview_players_receive_a_candidate_under_test(
     else:
         result = dict(line.split("=", 1) for line in (tmp_path / "output").read_text().splitlines())
         assert result["tag"].startswith("v0.11.0-preview.")
-        assert (tmp_path / "preview-notes.md").read_text() == "## Changes\n\n- Fix clock (#7)\n"
+        assert (tmp_path / "release-notes.md").read_text() == "## Changes\n\n- Fix clock (#7)\n"
+
+
+def test_stable_notes_come_from_the_tagged_change_log_since_the_previous_stable_release(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rows = [
+        {"tag_name": tag, "draft": False, "published_at": "d", "prerelease": prerelease}
+        for tag, prerelease in {"v0.7.0": False, "v0.7.1": True, "v0.7.2": True}.items()
+    ]
+    monkeypatch.setattr(preview, "github", Mock(return_value=[rows]))
+    monkeypatch.setattr(preview, "ROOT", tmp_path)
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "CHANGELOG.md").write_text(CHANGELOG)
+    preview.stable_notes("v0.7.2")
+    assert versions((tmp_path / "release-notes.md").read_text()) == [
+        "0.7.2 - 2026-12-09",
+        "0.7.1 - 2026-12-05",
+    ]
+    with pytest.raises(ValueError, match="Invalid Stable tag"):
+        preview.stable_notes("v0.7.2-preview.20261209.1")

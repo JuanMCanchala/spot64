@@ -169,7 +169,19 @@ On `release: published`, the isolated verifier requires `v<version>` to match
 It verifies every signature and its authenticated version, then creates
 `latest.json` with three platform download URLs and inline signatures. The only
 write-permission job attaches that manifest, all installers, update bundles and
-signatures to the existing release.
+signatures to the existing release, and puts the release notes first in its
+description, above any text written when publishing it.
+
+Release notes, for Stable releases and Preview builds alike, list every change log
+entry since the previous Stable release, each version under its own heading. A
+Stable release `vX.Y.Z` takes them from its tagged commit's `CHANGELOG.md`, from
+`## [X.Y.Z]` down to the previous Stable version, so failed candidates' fixes are
+included; a Preview build takes them from the top of `main`'s change log, starting
+with `## [Unreleased]`. Before the first Stable release, the notes run to the end
+of the file. A patch release's fixes leave Preview notes only once the pull
+request into `main` that moves their lines from `[Unreleased]` into
+`## [X.Y.Z]` (rule 32) has merged and `vX.Y.Z` is promoted to Stable; until that
+pull request merges, Preview notes still list them under `Unreleased`.
 
 The same workflow runs Preview builds at 02:00 UTC, after the nightly CI and Desktop runs that start at 00:00 UTC, or with the `preview`
 manual dispatch mode on `main`. It skips publication unless `main` has changed
@@ -179,8 +191,9 @@ or Preview players have a release candidate under test (the newest `vX.Y.Z`
 release is a pre-release, its `release/X.Y` branch exists and no Preview build is
 newer). It stamps `X.Y.Z-preview.YYYYMMDD.N` (Python uses the equivalent
 development version) into the build checkout, signs and verifies the same
-three updater artifacts, and publishes a tagged GitHub pre-release with notes
-from merged pull requests. It retains the last ten Preview releases and their
+three updater artifacts, and publishes a tagged GitHub pre-release whose notes
+are the change log entries since the previous Stable release, followed by the
+pull requests merged since the previous build. It retains the last ten Preview releases and their
 tags. Each successful publication, including a Stable release candidate, also
 updates `latest.json` on the rolling `preview` pre-release.
 
