@@ -17,7 +17,8 @@ adding a private field to the plan needs no change here. Everything the full tie
 beyond the published fields is described by the plan's own ``local`` section.
 
 Before any file is written the plan is validated (identifiers, dependency targets, an
-acyclic graph) and the published text is searched for every term in the ``--deny`` files.
+acyclic graph, each earlier ID mapped once) and the published text is searched for every
+term in the ``--deny`` files.
 A failed check writes nothing and exits with status 1.
 
 Run from the repository root::
@@ -90,6 +91,7 @@ PUBLIC_DETAILS = (
     ("platform_notes", "Platform notes"),
 )
 STATUS_LABEL = {"new": "New", "planned": "Planned", "partial": "Partly built"}
+KIND_LABEL = {"hard": "required", "soft": "helpful"}
 LATER = "Later"
 DONE = "Done"
 
@@ -142,8 +144,17 @@ def validate(plan: Plan, feats: list[Feature]) -> None:
                 errors.append(f"{feature['id']}: depends on unknown {dep['id']}")
             if dep["id"] == feature["id"]:
                 errors.append(f"{feature['id']}: depends on itself")
-            if dep.get("kind") not in ("hard", "soft"):
+            if dep.get("kind") not in KIND_LABEL:
                 errors.append(f"{feature['id']}: dependency kind must be hard or soft")
+    mapped: dict[str, list[str]] = defaultdict(list)
+    for feature in feats:
+        for old in feature.get("earlier_ids") or []:
+            mapped[old].append(feature.get("id", ""))
+    for item in plan.get("set_aside") or []:
+        mapped[item["earlier_id"]].append("set aside")
+    for old, places in mapped.items():
+        if len(places) > 1:
+            errors.append(f"{old}: earlier ID mapped more than once ({', '.join(places)})")
     if errors:
         raise PlanError("\n".join(errors))
     cycle = find_cycle({f["id"]: [d["id"] for d in f.get("depends_on") or []] for f in feats})
@@ -403,13 +414,11 @@ def wave_label(wave: int | None) -> str:
     return f"Wave {wave}" if wave else LATER
 
 
-def deps_text(feature: Feature, kinds: bool) -> str:
+def deps_text(feature: Feature) -> str:
     deps = feature.get("depends_on") or []
     if not deps:
         return "none"
-    if kinds:
-        return ", ".join(f"{d['id']} ({d['kind']})" for d in deps)
-    return ", ".join(d["id"] for d in deps)
+    return ", ".join(f"{d['id']} ({KIND_LABEL[d['kind']]})" for d in deps)
 
 
 def status_text(feature: Feature) -> str:
@@ -493,7 +502,7 @@ def checklist_line(feature: Feature) -> str:
     line = (
         f"- [{'x' if feature.get('done') else ' '}] **{feature['id']}** {feature['title']}:"
         f" {feature['outcome']}"
-        f" · Depends on: {deps_text(feature, kinds=False)} · Size: {feature['size']}"
+        f" · Depends on: {deps_text(feature)} · Size: {feature['size']}"
     )
     if feature.get("blocked_on"):
         line += f" · Waiting on a decision: {feature['blocked_on']}"
@@ -586,7 +595,9 @@ def md_public(plan: Plan, feats: list[Feature], facts: dict[str, dict[str, Any]]
         )
     out += ["", "## 6. Feature checklist", ""]
     out += [
-        "One line per feature: `ID Title: outcome · Depends on · Size`. Sizes: "
+        "One line per feature: `ID Title: outcome · Depends on · Size`. A dependency marked"
+        " (required) must be finished before the feature can start; one marked (helpful) makes"
+        " the work easier but does not hold it up. Sizes: "
         + "; ".join(f"**{k}** {v['about']}" for k, v in plan["sizes"].items())
         + ". A box is ticked when the feature is merged and released.",
         "",
@@ -760,7 +771,7 @@ def md_record(
     out.append(f"- **Board status:** {status_text(feature)} · **Readiness:** {calc['ready']}")
     if feature.get("blocked_on"):
         out.append(f"- **Waiting on a decision:** {feature['blocked_on']}")
-    out.append(f"- **Depends on:** {deps_text(feature, kinds=True)}")
+    out.append(f"- **Depends on:** {deps_text(feature)}")
     out.append(f"- **Unlocks:** {', '.join(calc['unlocks']) or 'nothing'}")
     coupling = "standalone" if calc["standalone"] else "dependent"
     crit = " · on the critical path" if calc["critical"] else ""
@@ -1043,7 +1054,7 @@ def explorer_rows(
     for feature in feats:
         calc = facts[feature["id"]]
         details: list[list[Any]] = [["Outcome", feature["outcome"]]]
-        details.append(["Depends on", deps_text(feature, kinds=True)])
+        details.append(["Depends on", deps_text(feature)])
         details.append(["Unlocks", ", ".join(calc["unlocks"]) or "nothing"])
         if feature.get("blocked_on"):
             details.append(["Waiting on a decision", feature["blocked_on"]])
