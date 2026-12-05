@@ -16,10 +16,11 @@ The published tier is built from ``public_view``, which copies only the fields n
 adding a private field to the plan needs no change here. Everything the full tier shows
 beyond the published fields is described by the plan's own ``local`` section.
 
-Before any file is written the plan is validated (each size's length and description, the
-shape of dependency, earlier-ID and set-aside entries, dependency targets, an acyclic graph,
-each earlier ID mapped once) and the published text is searched for every term in the
-``--deny`` files.
+Before any file is written the plan is validated (every field the renderer reads, checked
+against ``PLAN_SHAPE`` and, when the full plan is written, ``LOCAL_SHAPE``; pillar and module
+IDs; architecture links; each size's length and description; the shape of dependency,
+earlier-ID and set-aside entries; dependency targets; an acyclic graph; each earlier ID
+mapped once) and the published text is searched for every term in the ``--deny`` files.
 A failed check writes nothing and exits with status 1.
 
 Run from the repository root::
@@ -30,12 +31,14 @@ Run from the repository root::
 from __future__ import annotations
 
 import argparse
+import datetime
 import html
 import json
 import math
 import re
 import sys
 from collections import defaultdict
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -105,6 +108,190 @@ class PlanError(Exception):
     """The plan file is inconsistent."""
 
 
+# --- the plan's shape ----------------------------------------------------------------------
+# A shape is one of: TEXT (non-blank text), WORDS (text, which may be blank), NUMBER (a
+# positive number), WHOLE (a positive whole number), VALUE (non-blank text, a number or a
+# date), a ``Many`` list, or a mapping of field names to shapes. A field name ending in "?"
+# may be left out or left empty (``null``); otherwise it must match. Fields not named here
+# are not checked. A field is WORDS only where the page shows a blank value as nothing, such
+# as a principle with only a title.
+TEXT = "text"
+WORDS = "words"
+NUMBER = "number"
+WHOLE = "whole"
+VALUE = "value"
+
+
+@dataclass(frozen=True)
+class Many:
+    """A list whose every entry has the shape ``item``; ``empty_ok`` allows no entries."""
+
+    item: Shape
+    empty_ok: bool = False
+
+
+type Shape = str | Many | dict[str, Shape]
+
+TITLED: dict[str, Shape] = {"title": TEXT, "text": WORDS}
+GROUP: dict[str, Shape] = {"id": TEXT, "title": TEXT, "summary": TEXT}
+WAVES = Many({"number": VALUE, "theme": TEXT, "outcome": TEXT}, empty_ok=True)
+# The published waves come from the schedule, so capacity is read on every run that has it.
+CAPACITY: Shape = {
+    "people": Many({"id": TEXT, "name": TEXT, "hours_per_week": NUMBER}, empty_ok=True),
+    "weeks_per_year": NUMBER,
+    "wave_months": NUMBER,
+    "hours_per_person_week": NUMBER,
+    "horizon_waves": WHOLE,
+    "type_order?": Many(TEXT, empty_ok=True),
+    "velocity_factor?": NUMBER,
+}
+PLAN_SHAPE: Shape = {
+    "meta": {"title": TEXT, "version": VALUE, "date": VALUE, "baseline": TEXT},
+    "vision": TEXT,
+    "principles": Many(TITLED),
+    "architecture": {
+        "intro": WORDS,
+        "legend": WORDS,
+        "groups": Many(
+            {
+                "id": TEXT,
+                "title": TEXT,
+                "nodes": Many({"id": TEXT, "label": TEXT, "items?": Many(TEXT, True)}),
+            }
+        ),
+        "edges": Many({"from": TEXT, "to": TEXT}, empty_ok=True),
+    },
+    "workflow": {
+        "intro": WORDS,
+        "stages": Many(
+            {
+                "id": TEXT,
+                "label": TEXT,
+                "planned?": Many({"label": TEXT, "items": Many(TEXT, True)}, True),
+            }
+        ),
+    },
+    "waves_intro": TEXT,
+    "waves?": WAVES,
+    "pickup": Many(TITLED),
+    "outside_intro": TEXT,
+    "outside_plan": Many(TEXT),
+    "earlier_intro": TEXT,
+    "changes": Many({"version": VALUE, "date": VALUE, "change": TEXT}),
+    "pillars": Many(
+        {**GROUP, "modules": Many({**GROUP, "features": Many({}, True)}, True)}, empty_ok=True
+    ),
+    "local?": {"capacity?": CAPACITY},
+}
+SECTION: Shape = {"title": TEXT, "body": WORDS}
+COLUMN: Shape = {"key": TEXT, "label": TEXT}
+LOCAL_SHAPE: Shape = {
+    "meta": {"based_on_sha": TEXT},
+    "waves": WAVES,
+    "local": {
+        "title": TEXT,
+        "markdown": TEXT,
+        "html": TEXT,
+        "banner": TEXT,
+        "count_by": TEXT,
+        "feature_fields": Many(COLUMN, empty_ok=True),
+        "sections_before?": Many(SECTION, empty_ok=True),
+        "sections_after?": Many(SECTION, empty_ok=True),
+        "tables?": Many(
+            {
+                "title": TEXT,
+                "nav": TEXT,
+                "intro?": WORDS,
+                "outro?": WORDS,
+                "columns": Many(COLUMN, empty_ok=True),
+                "rows": Many({}, empty_ok=True),
+            },
+            empty_ok=True,
+        ),
+        "capacity": CAPACITY,
+    },
+}
+
+
+def described(value: Any) -> str:
+    """A short description of a value for an error line."""
+    if isinstance(value, list):
+        return "a list"
+    if isinstance(value, dict):
+        return "an entry with named fields"
+    return "nothing" if value is None else repr(value)
+
+
+def is_number(value: Any) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool)
+
+
+def check_shape(value: Any, shape: Shape, where: str, errors: list[str]) -> None:
+    """Add a line to ``errors`` for each place where ``value`` does not have ``shape``."""
+    place = where or "the plan"
+    if isinstance(shape, Many):
+        if not isinstance(value, list):
+            errors.append(f"{place}: must be a list, found {described(value)}")
+        elif not value and not shape.empty_ok:
+            errors.append(f"{place}: must list at least one entry")
+        else:
+            for number, entry in enumerate(value, 1):
+                check_shape(entry, shape.item, f"{where} {number}", errors)
+    elif isinstance(shape, dict):
+        if not isinstance(value, dict):
+            errors.append(f"{place}: must be an entry with named fields, found {described(value)}")
+            return
+        for key, inner in shape.items():
+            name = key.removesuffix("?")
+            here = f"{where}, {name}" if where else name
+            optional = key.endswith("?")
+            if name not in value:
+                if not optional:
+                    errors.append(f"{here}: missing")
+            elif value[name] is not None or not optional:
+                check_shape(value[name], inner, here, errors)
+    elif shape == TEXT:
+        if not isinstance(value, str) or not value.strip():
+            errors.append(f"{place}: must be text, found {described(value)}")
+    elif shape == WORDS:
+        if not isinstance(value, str):
+            errors.append(f"{place}: must be text, found {described(value)}")
+    elif shape == NUMBER:
+        if not is_number(value) or not 0 < value < math.inf:
+            errors.append(f"{place}: must be a positive number, found {described(value)}")
+    elif shape == WHOLE:
+        if not isinstance(value, int) or isinstance(value, bool) or value < 1:
+            errors.append(f"{place}: must be a whole number above zero, found {described(value)}")
+    elif shape == VALUE and not (
+        isinstance(value, str)
+        and value.strip()
+        or is_number(value)
+        or isinstance(value, datetime.date)
+    ):
+        errors.append(f"{place}: must be text, a number or a date, found {described(value)}")
+
+
+def check_bars(tables: list[dict[str, Any]], errors: list[str]) -> None:
+    """A column drawn as a bar needs a number in every row and one above zero."""
+    for number, table in enumerate(tables, 1):
+        for col in table["columns"]:
+            if not col.get("bar"):
+                continue
+            key = col["key"]
+            values = [row.get(key) for row in table["rows"]]
+            for row_number, value in enumerate(values, 1):
+                if not is_number(value) or not math.isfinite(value):
+                    errors.append(
+                        f"local, tables {number}, rows {row_number}, {key}: must be a number,"
+                        f" as column {key} is drawn as a bar, found {described(value)}"
+                    )
+            if values and all(is_number(v) and v <= 0 for v in values):
+                errors.append(
+                    f"local, tables {number}, {key}: a row needs a number above zero"
+                    " to draw the bar"
+                )
+
+
 # --- loading and validation --------------------------------------------------------------
 def features_of(plan: Plan) -> list[Feature]:
     """Every feature in document order, tagged with its pillar, module and place."""
@@ -145,8 +332,35 @@ def listed(value: Any, keys: tuple[str, ...] = ()) -> list[Any] | None:
     return value
 
 
-def validate(plan: Plan, feats: list[Feature]) -> None:
+def validate(plan: Any, *, local: bool) -> list[Feature]:
+    """Check the plan and return its features; ``local`` also checks the full plan's part."""
     errors: list[str] = []
+    check_shape(plan, PLAN_SHAPE, "", errors)
+    if local and isinstance(plan, dict):
+        check_shape(plan, LOCAL_SHAPE, "", errors)
+    if errors:
+        raise PlanError("\n".join(dict.fromkeys(errors)))
+    if local:
+        check_bars(plan["local"].get("tables") or [], errors)
+    arch = plan["architecture"]
+    nodes = {node["id"] for group in arch["groups"] for node in group["nodes"]}
+    for number, edge in enumerate(arch["edges"], 1):
+        for end in ("from", "to"):
+            if edge[end] not in nodes:
+                errors.append(
+                    f"architecture, edges {number}, {end}: no node has the id {edge[end]!r}"
+                )
+    for p_number, pillar in enumerate(plan["pillars"], 1):
+        pid = pillar["id"]
+        if not re.fullmatch(r"P[1-9]", pid):
+            errors.append(f"pillars {p_number}, id: must look like P2, found {pid!r}")
+        for m_number, module in enumerate(pillar["modules"], 1):
+            if not re.fullmatch(rf"{re.escape(pid)}\.M[1-9]", module["id"]):
+                errors.append(
+                    f"pillars {p_number}, modules {m_number}, id: must look like {pid}.M3,"
+                    f" found {module['id']!r}"
+                )
+    feats = features_of(plan)
     sizes = plan.get("sizes")
     if sizes is None:
         errors.append("sizes: missing")
@@ -196,8 +410,23 @@ def validate(plan: Plan, feats: list[Feature]) -> None:
         if not isinstance(status, str) or status not in STATUS_LABEL:
             errors.append(f"{fid}: unknown status {status!r}")
         for key in ("title", "outcome"):
-            if not feature.get(key):
+            value = feature.get(key)
+            if not value:
                 errors.append(f"{fid}: missing {key}")
+            elif not isinstance(value, str) or not value.strip():
+                errors.append(f"{fid}: {key} must be text, found {described(value)}")
+        priority = feature.get("priority")
+        if priority is not None and not is_number(priority):
+            errors.append(f"{fid}: priority must be a number, found {described(priority)}")
+        issues = feature.get("issues")
+        if issues is not None and not (
+            isinstance(issues, list)
+            and all(isinstance(n, int) and not isinstance(n, bool) and n > 0 for n in issues)
+        ):
+            errors.append(f"{fid}: issues must be a list of issue numbers, found {issues!r}")
+        blocked = feature.get("blocked_on")
+        if blocked and not isinstance(blocked, str):
+            errors.append(f"{fid}: blocked_on must be text, found {described(blocked)}")
     for feature in feats:
         fid = name_of(feature)
         deps = listed(feature.get("depends_on"), ("id",))
@@ -209,7 +438,8 @@ def validate(plan: Plan, feats: list[Feature]) -> None:
                 errors.append(f"{fid}: depends on unknown {dep['id']}")
             if dep["id"] == fid:
                 errors.append(f"{fid}: depends on itself")
-            if dep.get("kind") not in KIND_LABEL:
+            kind = dep.get("kind")
+            if not isinstance(kind, str) or kind not in KIND_LABEL:
                 errors.append(f"{fid}: dependency kind must be hard or soft")
     mapped: dict[str, list[str]] = defaultdict(list)
     for feature in feats:
@@ -233,10 +463,11 @@ def validate(plan: Plan, feats: list[Feature]) -> None:
         if len(places) > 1:
             errors.append(f"{old}: earlier ID mapped more than once ({', '.join(places)})")
     if errors:
-        raise PlanError("\n".join(errors))
+        raise PlanError("\n".join(dict.fromkeys(errors)))
     cycle = find_cycle({f["id"]: [d["id"] for d in f.get("depends_on") or []] for f in feats})
     if cycle:
         raise PlanError("dependency cycle: " + " -> ".join(cycle))
+    return feats
 
 
 def find_cycle(deps: dict[str, list[str]]) -> list[str]:
@@ -410,11 +641,11 @@ def schedule(
         * capacity["wave_months"]
         / 12
         / capacity["hours_per_person_week"]
-        * capacity.get("velocity_factor", 1.0)
+        * (capacity.get("velocity_factor") or 1.0)
         for p in capacity["people"]
     }
     horizon = capacity["horizon_waves"]
-    type_order = capacity.get("type_order", [])
+    type_order = capacity.get("type_order") or []
 
     def rank(feature: Feature) -> tuple[float, int, int, str]:
         kind = feature.get("type")
@@ -853,7 +1084,7 @@ def md_local(plan: Plan, feats: list[Feature], facts: dict[str, dict[str, Any]])
             f" | {facts[feature['id']]['weeks']:g} | {slot['start']:.2f} | {slot['finish']:.2f} |"
         )
     for table in local.get("tables") or []:
-        out += ["", f"## {table['title']}", "", table.get("intro", "").strip(), ""]
+        out += ["", f"## {table['title']}", "", (table.get("intro") or "").strip(), ""]
         out += md_table(table)
         if table.get("outro"):
             out += ["", table["outro"].strip()]
@@ -1376,7 +1607,7 @@ def html_page(
         for n, table in enumerate(local.get("tables") or []):
             body.append(
                 f'<section id="t{n}"><h2>{esc(table["title"])}</h2>'
-                f"<p>{esc(table.get('intro', '').strip())}</p>"
+                f"<p>{esc((table.get('intro') or '').strip())}</p>"
             )
             body.append(html_table(table))
             if table.get("outro"):
@@ -1506,9 +1737,8 @@ def main() -> int:
     args = parser.parse_args()
 
     plan: Plan = yaml.safe_load(args.plan.read_text(encoding="utf-8"))
-    feats = features_of(plan)
     try:
-        validate(plan, feats)
+        feats = validate(plan, local=not args.no_local)
     except PlanError as error:
         print(f"plan is inconsistent:\n{error}", file=sys.stderr)
         return 1
