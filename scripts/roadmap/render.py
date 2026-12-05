@@ -16,9 +16,10 @@ The published tier is built from ``public_view``, which copies only the fields n
 adding a private field to the plan needs no change here. Everything the full tier shows
 beyond the published fields is described by the plan's own ``local`` section.
 
-Before any file is written the plan is validated (identifiers, the shape of dependency,
-earlier-ID and set-aside entries, dependency targets, an acyclic graph, each earlier ID
-mapped once) and the published text is searched for every term in the ``--deny`` files.
+Before any file is written the plan is validated (each size's length and description, the
+shape of dependency, earlier-ID and set-aside entries, dependency targets, an acyclic graph,
+each earlier ID mapped once) and the published text is searched for every term in the
+``--deny`` files.
 A failed check writes nothing and exits with status 1.
 
 Run from the repository root::
@@ -147,6 +148,20 @@ def listed(value: Any, keys: tuple[str, ...] = ()) -> list[Any] | None:
 def validate(plan: Plan, feats: list[Feature]) -> None:
     errors: list[str] = []
     sizes = plan["sizes"]
+    for key, size in sizes.items():
+        if not isinstance(size, dict):
+            errors.append(f"size {key}: must be an entry with weeks and about, found {size!r}")
+            continue
+        weeks = size.get("weeks")
+        if (
+            isinstance(weeks, bool)
+            or not isinstance(weeks, int | float)
+            or not 0 < weeks < math.inf
+        ):
+            errors.append(f"size {key}: weeks must be a positive number, found {weeks!r}")
+        about = size.get("about")
+        if not isinstance(about, str) or not about.strip():
+            errors.append(f"size {key}: about must be a description, found {about!r}")
     seen: set[str] = set()
     for feature in feats:
         fid = feature.get("id")
@@ -322,7 +337,18 @@ def derive(plan: Plan, feats: list[Feature]) -> dict[str, dict[str, Any]]:
         if linked
         else "No feature has a required dependency, so there is no chain."
     )
-    facts["_"] = {"critical_path": path, "critical_weeks": weeks_left, "no_chain": no_chain}
+    # With no dependency of either kind there is nothing to draw; say so instead.
+    no_graph = (
+        None
+        if any(every[fid] for fid in order)
+        else "No feature depends on another, so there is no dependency graph."
+    )
+    facts["_"] = {
+        "critical_path": path,
+        "critical_weeks": weeks_left,
+        "no_chain": no_chain,
+        "no_graph": no_graph,
+    }
     return facts
 
 
@@ -783,7 +809,9 @@ def md_local(plan: Plan, feats: list[Feature], facts: dict[str, dict[str, Any]])
         "",
         " → ".join(path) or facts["_"]["no_chain"],
         "",
-        fenced(
+        f"{facts['_']['no_graph']}\n"
+        if facts["_"]["no_graph"]
+        else fenced(
             "mermaid",
             mermaid_graph(
                 feats, facts, {f["id"] for f in feats if not facts[f["id"]]["standalone"]}
@@ -1273,14 +1301,19 @@ def html_page(
         if path
         else esc(facts["_"]["no_chain"])
     )
+    if facts["_"]["no_graph"]:
+        # The empty drawing stays in the page, unframed, because the page script looks it up.
+        graph = f"<p>{esc(facts['_']['no_graph'])}</p>{svg_graph(feats, facts, pillars)}"
+    else:
+        graph = (
+            "<p>Every feature that depends on another, or that another depends on. Solid lines"
+            " are required, dashed lines are helpful but not required."
+            f" {chain} Select a feature to see what it needs and what it unblocks.</p>"
+            f'<div class="chips" id="graph-keys">{keys}</div>'
+            f'<div class="scroll graph">{svg_graph(feats, facts, pillars)}</div>'
+        )
     body.append(
-        '<section id="graph-section"><h2>Dependencies</h2><p>Every feature that depends on'
-        " another, or"
-        " that another depends on. Solid lines are required, dashed lines are helpful but not"
-        f" required. {chain}"
-        " Select a feature to see what it needs and what it unblocks.</p>"
-        f'<div class="chips" id="graph-keys">{keys}</div>'
-        f'<div class="scroll graph">{svg_graph(feats, facts, pillars)}</div>'
+        f'<section id="graph-section"><h2>Dependencies</h2>{graph}'
         "<h3>Standalone features</h3><p>No dependencies in either direction; any of these can"
         " start at"
         f' any time.</p><div class="chips">{shelf}</div></section>'
