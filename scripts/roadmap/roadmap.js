@@ -107,9 +107,12 @@
     const summary = el("summary");
     summary.append(el("span", "id", row.id), el("span", "", row.title));
     const tags = el("span", "tags");
-    for (const text of [row.facets.Size, row.status, row.facets.Readiness, row.facets.Wave]) {
-      tags.append(el("span", "tag", text));
+    // A finished feature reads "Done" as status, readiness and wave; show it once.
+    const texts = [row.facets.Size, row.status];
+    for (const text of [row.facets.Readiness, row.facets.Wave]) {
+      if (text !== row.facets.Status) texts.push(text);
     }
+    for (const text of texts) tags.append(el("span", "tag", text));
     if (row.critical) tags.append(el("span", "tag crit", "longest chain"));
     summary.append(tags);
     const list = el("dl");
