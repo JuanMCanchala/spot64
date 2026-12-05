@@ -35,11 +35,13 @@ MOVES = 5
 RERUNNABLE = {"schedule", "workflow_dispatch"}
 PREREQUISITE_ISSUE = "Nightly Preview skipped: CI or Desktop failed three times on main"
 RELEASE_ISSUE = "Nightly Preview build failed"
-# release.yml's job names. A failed gate already retried the runs it waits for, and a re-run of
-# it could wait longer than the Release follow-up job may run. A failed upload job may have
-# created the run's tag and release, which only its own re-run finishes.
+# release.yml's job and step names. A failed gate already retried the runs it waits for, and a
+# re-run of it could wait longer than the Release follow-up job may run. Only the upload job's
+# upload step writes tags, releases and the feed: once it ran, the run may have created its tag
+# and release, which only its own re-run finishes.
 GATE_JOB = "Wait for CI and Desktop to pass on main"
 UPLOAD_JOB = "Publish verified assets and update the Preview feed"
+UPLOAD_STEP = "Upload verified installers, bundles, signatures and manifest"
 
 
 def preview_parts(tag: str) -> tuple[str, str, int]:
@@ -525,37 +527,51 @@ def later_schedule(run: dict[str, Any]) -> str | None:
     )
 
 
-def failed_jobs(run: dict[str, Any]) -> set[str]:
-    """The names of the jobs that did not pass in `run`'s current attempt."""
-    pages = github(
-        f"actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs?per_page=100", paginate=True
-    )
+def failed_jobs(run: dict[str, Any], attempt: int) -> dict[str, dict[str, Any]]:
+    """The jobs that did not pass in `attempt` of `run`, by name."""
+    pages = github(f"actions/runs/{run['id']}/attempts/{attempt}/jobs?per_page=100", paginate=True)
     return {
-        job["name"]
+        job["name"]: job
         for page in pages
         for job in page["jobs"]
         if job["conclusion"] in {"failure", "cancelled", "timed_out"}
     }
 
 
+def began_publishing(failed: dict[str, dict[str, Any]]) -> bool:
+    """Whether a failed upload job reached its upload step; before it, nothing was published."""
+    upload = failed.get(UPLOAD_JOB)
+    return upload is not None and any(
+        step["name"] == UPLOAD_STEP and step["conclusion"] not in {None, "skipped"}
+        for step in upload["steps"]
+    )
+
+
 def retry(run_id: str) -> None:
     """Re-runs a failed nightly Release run's failed jobs until it passes or had ATTEMPTS.
 
     While attempts remain, it leaves the night to a later scheduled Release run, since both
-    would publish the same tag, unless this run's upload job failed: it may have created its
-    tag and release, and only its own re-run finishes them. A failed gate is reported at once
-    instead of re-run.
+    would publish the same tag, unless an attempt of this run reached its upload step: it may
+    have created the run's tag and release, and only the run's own re-run finishes them. A
+    failed gate is reported at once instead of re-run.
     """
     run = github(f"actions/runs/{run_id}")
     # Earlier attempts of the run were re-run because they failed.
     job = Tracked(
         "Release", "release.yml", failures=run["run_attempt"] - 1, awaited=run["run_attempt"]
     )
-    failed: set[str] = set()
+    publishing = False
+    checked = 0  # the attempts whose jobs were read
     while True:
         completed = run["status"] == "completed" and run["run_attempt"] >= job.awaited
         if completed and run["conclusion"] != "success":
-            failed = failed_jobs(run)
+            # A later attempt that failed before the upload step leaves what an earlier one
+            # published, so every attempt counts.
+            for attempt in range(checked + 1, run["run_attempt"]):
+                publishing = publishing or began_publishing(failed_jobs(run, attempt))
+            failed = failed_jobs(run, run["run_attempt"])
+            publishing = publishing or began_publishing(failed)
+            checked = run["run_attempt"]
             if GATE_JOB in failed:
                 summary(f"Release run {run['html_url']} is not re-run: its gate failed.")
                 report(
@@ -565,11 +581,7 @@ def retry(run_id: str) -> None:
                     f"{run['html_url']}",
                 )
                 return
-            if (
-                run["run_attempt"] < ATTEMPTS
-                and UPLOAD_JOB not in failed
-                and (later := later_schedule(run))
-            ):
+            if run["run_attempt"] < ATTEMPTS and not publishing and (later := later_schedule(run)):
                 summary(f"Release run {run['html_url']} is not re-run: {later} takes over.")
                 return
         advance(job, run)
@@ -583,7 +595,7 @@ def retry(run_id: str) -> None:
         summary(f"Release run {job.link} was cancelled; it is not retried.")
     else:
         summary(f"Release run {job.link} failed {ATTEMPTS} attempts.")
-        if UPLOAD_JOB in failed:
+        if publishing:
             outcome = (
                 "while publishing: its Preview release may exist, but the rolling `preview` "
                 "feed may not point to it"
