@@ -63,13 +63,20 @@ async def assessment(binary: str, board: chess.Board) -> Assessment:
     """One fresh SF11 process, with the same settings and depth as the fitted positions."""
     if type(board) is not chess.Board or board.chess960 or not board.is_valid():
         return Assessment("invalid or unsupported position")
-    if any(not move for move in board.move_stack):
-        return Assessment("unsupported null move in game history")
+    replay = board.root()
+    for move in board.move_stack:
+        if replay.is_game_over():
+            return Assessment("game history continues after game over")
+        if not replay.is_legal(move):
+            return Assessment("illegal move in game history")
+        replay.push(move)
+    if replay.fen(en_passant="fen") != board.fen(en_passant="fen"):
+        return Assessment("game history does not reach the supplied position")
+    board = replay
     if board.is_game_over():
         return Assessment("game over")
     if board.is_check():
         return Assessment("Stockfish has no factor table while the king is in check")
-    board = board.copy()
     try:
         name, table, cp, pv = await search(binary, board)
     except AssessmentUnavailable as error:

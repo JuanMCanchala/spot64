@@ -16,6 +16,26 @@ class AssessmentUnavailable(Exception):
     """The engine could not supply the reviewed assessment."""
 
 
+def _fit_options(handshake: list[str]) -> list[str]:
+    options = {
+        match[1]: match[2]
+        for line in handshake
+        if (match := re.fullmatch(r"option name (.+?) type (.+)", line))
+    }
+    commands = []
+    for name, value in (("Threads", 1), ("Hash", 16), ("Contempt", 0)):
+        bounds = re.fullmatch(r"spin default -?\d+ min (-?\d+) max (-?\d+)", options.get(name, ""))
+        if not bounds or not int(bounds[1]) <= value <= int(bounds[2]):
+            raise AssessmentUnavailable(f"engine cannot set {name} to {value}")
+        commands.append(f"setoption name {name} value {value}")
+    if options.get("UCI_AnalyseMode") not in ("check default false", "check default true"):
+        raise AssessmentUnavailable("engine cannot enable UCI_AnalyseMode")
+    if not options.get("MultiPV", "").startswith("spin default 1 "):
+        raise AssessmentUnavailable("engine does not default to MultiPV 1")
+    commands.append("setoption name UCI_AnalyseMode value true")
+    return commands
+
+
 def engine_path(environment: Mapping[str, str] | None) -> str | None:
     env = os.environ if environment is None else environment
     configured = env.get("SPOT64_COACH_STOCKFISH_PATH")
@@ -64,12 +84,11 @@ async def search(binary: str, board: chess.Board) -> tuple[str, str, int | None,
             name = next((line[8:] for line in handshake if line.startswith("id name ")), "")
             if name.split()[:2] != ["Stockfish", "11"]:
                 raise AssessmentUnavailable("engine is not Stockfish 11")
-            await command(
-                "setoption name Threads value 1\nsetoption name Hash value 16\n"
-                "setoption name Contempt value 0\nsetoption name UCI_AnalyseMode value true\n"
-                "ucinewgame\nisready",
-                "readyok",
-            )
+            setup = [*_fit_options(handshake), "ucinewgame", "isready"]
+            reply = await command("\n".join(setup), "readyok")
+            # SF11 accepts these commands silently and reports rejected options on stdout.
+            if [line for line in reply if line] != ["readyok"]:
+                raise AssessmentUnavailable("engine rejected the required Stockfish 11 settings")
             position = f"position fen {board.root().fen(en_passant='fen')}"
             if board.move_stack:
                 position += " moves " + " ".join(move.uci() for move in board.move_stack)

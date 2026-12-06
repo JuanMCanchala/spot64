@@ -205,3 +205,46 @@ def test_automatic_draw_depends_on_game_history(tmp_path):
     result = asyncio.run(assessment(str(tmp_path / "absent-engine"), board))
     assert result.reason == "game over"
     assert result.group is None
+
+    board.push_uci("g2g4")
+    assert not board.is_game_over()
+    result = asyncio.run(assessment(str(tmp_path / "absent-engine"), board))
+    assert result.reason == "game history continues after game over"
+    assert result.group is None
+    assert result.score_cp_white is None
+
+
+@pytest.mark.parametrize(
+    ("original", "changed", "reason"),
+    [
+        ("option name Contempt type", "option name Other type", "engine cannot set Contempt to 0"),
+        ("spin default 24 min -100", "spin default 24 min 1", "engine cannot set Contempt to 0"),
+        ("UCI_AnalyseMode type check", "Other type check", "engine cannot enable UCI_AnalyseMode"),
+        (
+            "MultiPV type spin default 1 ",
+            "MultiPV type spin default 2 ",
+            "engine does not default to MultiPV 1",
+        ),
+        (
+            "> ucinewgame",
+            "No such option: Contempt\n> ucinewgame",
+            "engine rejected the required Stockfish 11 settings",
+        ),
+    ],
+)
+def test_cannot_apply_fit_settings(replay, tmp_path, original, changed, reason):
+    transcript = (RECORDINGS / "position-12.txt").read_text()
+    assert original in transcript
+    path = tmp_path / "incompatible.txt"
+    path.write_text(transcript.replace(original, changed))
+    board = chess.Board(BLACK_ROOT)
+    for move in HISTORY.split():
+        board.push_uci(move)
+    result = asyncio.run(assessment(str(path), board))
+    assert result.reason == reason
+    assert (result.score_cp_white, result.factors, result.group, result.line) == (
+        None,
+        None,
+        None,
+        (),
+    )
