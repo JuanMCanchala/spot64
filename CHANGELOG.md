@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- For contributors, CI's new **UI access checks and pictures** job runs the access checks (contrast, keyboard access and reduced motion, in light and dark, on a desktop and a phone) and the design picture suite for web and Python changes, and keeps the picture of every screen as the `ui-pictures` artifact for 14 days. Locally, `scripts/check.sh ui-access` runs the same.
+
 ### Changed
 
 - **About Spot64** now opens by saying what Spot64 does, without comparing it with other chess tools.
