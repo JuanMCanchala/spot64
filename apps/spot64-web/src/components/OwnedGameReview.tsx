@@ -5,6 +5,7 @@ import { AnalysisDesk } from './AnalysisDesk';
 import { analysisMoveLabel, analysisPath, analysisReplay, commitAnalysisMoves, createAnalysisTree, type AnalysisTree } from './analysisTree';
 import { EnginePane } from './EnginePane';
 import { NotationFrame, NotationPane } from './NotationPane';
+import { LessonExplanationText } from './LessonExplanationText';
 import { evaluationLabel, lineProbability } from './evaluation';
 import { useEngine } from './useEngine';
 import { useLineKeys } from './useLineKeys';
@@ -365,7 +366,7 @@ export function OwnedGameReview({ gameId, initialPly = 0, onPlayFromHere, onGame
           <p className="review-moment__move" aria-hidden="true">{momentMove(moment.ply)}</p>
           <button type="button" aria-current={selectedPly === moment.ply ? 'step' : undefined} onClick={() => select(moment.ply)}>Key moment at ply {moment.ply}</button>
           {moment.lesson.diagnosis && <h4>{skillLabel(moment.lesson.diagnosis.primary, review.skill_names)}</h4>}
-          {moment.lesson.explanation && <p>{moment.lesson.explanation.text}</p>}
+          <LessonExplanationText lesson={moment.lesson} />
           <p>{moment.attempts_used} lifetime {moment.attempts_used === 1 ? 'attempt' : 'attempts'} used; {moment.attempts_remaining} remaining.</p>
           {moment.attempts_remaining === 0 ? <>
             <p>Attempts exhausted. This moment is available for study, not another retry.</p>

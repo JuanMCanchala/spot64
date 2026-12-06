@@ -163,7 +163,8 @@ def test_template_explains_three_grounded_lines_for_any_position(
         line = next(line for line in data["lines"] if line["line_id"] == claim["line_id"])
         uci = [move["uci"] for move in line["moves"]]
         assert claim["moves"] and uci[: len(claim["moves"])] == claim["moves"]
-    assert sum(claim["evidence_ref"] == COMPARISON_EVIDENCE_ID for claim in data["claims"]) == 2
+    assert len(data["claims"]) == len(data["lines"])
+    assert all("at depth" not in claim["text"] for claim in data["claims"])
     analyze.assert_awaited_once_with(chess.Board(POSITIONS[name]["fen"]), nodes=None, depth=None)
 
 
@@ -189,7 +190,8 @@ def test_black_to_move_scores_are_white_view_and_facts_are_side_to_move_view(
     data = client.post(ENDPOINT, headers=headers, json=body("italian_black")).json()
     assert data["lines"][0]["score_cp"] == -53
     assert data["facts"]["lines"][0]["evaluation"]["centipawns"] == 53
-    assert data["claims"][0]["text"].startswith("Black to move.")
+    first_move = data["lines"][0]["moves"][0]["san"]
+    assert f"8...{first_move}" in data["claims"][0]["text"]
 
 
 def test_grounded_provider_wording_is_returned_with_its_line_links(

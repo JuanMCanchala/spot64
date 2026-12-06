@@ -314,7 +314,7 @@ On success the validator returns `Explanation(text=" ".join(claim.text …), cla
 
 ## 9. Template fallback
 
-`TemplateExplanationProvider.explain` (`templates/provider.py:236-257`) renders one template per code from the first evidence item in `diagnosis.evidence_refs` (`_matched_payload`). It returns `Explanation(text, visualizations=[])` with `claims` empty. Allowed mate prints the full mating line in SAN (`_allowed_mate_text`). The other trusted codes print `played_move` and one move or square.
+`TemplateExplanationProvider.explain` renders a template using the evidence referenced by the diagnosis. Allowed mate names the first reply and stores the legally verified continuation from the lesson position as a claim. The player can expand it in the lesson.
 
 Paths that return the template instead of LLM output:
 
@@ -400,7 +400,7 @@ On this machine every ply up to 8 is scored well inside the deadline. On a slowe
 
 **Grounding.** `board_lines_grounding` builds one `Evidence` per line (`board_multipv` with that line and its score, `best_differences_cp` with its difference to line 1) whose only verified line is the full line, and, with two or more lines, `comparison` holding every line, every score and every difference. The context FEN is the board position, so "you" in the claim grammar is the side to move. Provider output is validated against `board_slot_grounding(facts)`: the same evidence and verified lines plus `board_slot_catalogue(facts)` (section 13), so it is checked on the slot path. The template keeps the grammar path. After `validate_generated_explanation`, `claim_line_id` links each claim to a line: its `evidence_ref` when that is a line, else the line its cited UCI prefix starts; a claim linked to no line (a `comparison` claim with an empty `line`) is rejected with `missing_line`.
 
-**Template.** `template_board_claims` writes, from the facts only: the side to move and line 1's first move; per line, the line in numbered SAN, its score and depth, the first move's attacks on undefended pieces (up to two), whether it wins or loses material and the material balance at its end, the side to move's checks, and checkmate or stalemate at its end; per line after the first, its difference to line 1, or both scores when a mate is involved. `template_board_explanation` runs these claims through the same validator: the template is grounded by construction, and a rejection is a bug that raises instead of being shown. `tests/unit/test_board_lines.py` validates it for the 12 recorded positions at MultiPV 1 to 4.
+**Template.** `template_board_claims` names each candidate and describes one board observation. Immediate facts cite the first move. Later outcomes cite the supporting continuation. `template_board_explanation` runs these claims through the same validator: the template is grounded by construction, and a rejection is a bug that raises instead of being shown. `tests/unit/test_board_lines.py` validates it for the 12 recorded positions at MultiPV 1 to 4.
 
 **Provider.** The Board checks the best line for a reviewed weak square and prepares the template for every claim. If the line qualifies, the model first chooses a frame for the lead (section 13). This gives a small model a chance to word the idea even when its full-line response fails. The detail request uses `BOARD_NARRATOR_SYSTEM_PROMPT` and the board slot list. Lines 2 and later carry factor changes against line 1 through `{factor:KEY:line-K}` slots (section 16).
 
@@ -457,7 +457,7 @@ To exercise the Settings grant, two voices and revocation with a real local mode
 | `{mistake}` | mistake class name (`Missed capture`) | always (lessons) |
 | `{eval_before}`, `{eval_after}` | signed pawn units, learner's view (`+8.50 pawns`), or `mate in 2 for the learner` / `for the opponent` | the evaluation is not `unknown` |
 | `{eval_diff}` | `8.90 pawns` | `evaluation_difference_cp` is set and positive |
-| `{line:L}` | the line in numbered SAN (`3.Bxg5 Nf6 4.Bxf6`) | line `L` is in the evidence item's `line_ids` |
+| `{line:L}` | a reference to the candidate (`the continuation after 3.Bxg5`) with the full line retained as evidence | line `L` is in the evidence item's `line_ids` |
 | `{move:L:N}` | SAN of ply N of line L | as above |
 | `{capture:K}` | `Bxg5 captures the black queen on g5` | the move captures |
 | `{check:K}` / `{mate:K}` | `Bb5+ gives check` / `Qh4# is checkmate` | the move checks / mates |

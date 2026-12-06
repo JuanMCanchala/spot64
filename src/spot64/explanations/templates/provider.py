@@ -4,7 +4,7 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 import chess
-from chess_lesson_spec import Diagnosis, Explanation
+from chess_lesson_spec import Diagnosis, Explanation, ExplanationClaim
 
 from spot64.learning.diagnosis.trust import TRUSTED_CODES
 from spot64.learning.evidence.composer import allowed_mate_line, hanging_piece_proof
@@ -58,9 +58,8 @@ def _hanging_piece_text(payload: Mapping[str, Any], code: str) -> str:
     ):
         raise ExplanationTemplateError("The engine line does not win the named hanging piece")
     return (
-        f"After {played_move}, your {piece} on {square} is left hanging: the "
-        "opponent's principal line wins it net of exchanges. Before moving, "
-        "check the opponent's captures and the full exchange sequence."
+        f"After {played_move}, your opponent can take your {piece} on {square} "
+        "and come out ahead after the captures. Before moving, check what can be taken."
     )
 
 
@@ -68,8 +67,8 @@ def _missed_check_text(payload: Mapping[str, Any], code: str) -> str:
     played_move = _field(payload, "played_move", code)
     best_move = _field(payload, "best_move", code)
     return (
-        f"You played {played_move}, but the engine's principal line begins "
-        f"with the check {best_move}, which you missed."
+        f"You played {played_move}. Look for {best_move} instead: it gives check "
+        "and your opponent has to answer it."
     )
 
 
@@ -79,8 +78,7 @@ def _missed_capture_text(payload: Mapping[str, Any], code: str) -> str:
     captured_square = _field(payload, "captured_square", code)
     captured_piece = _piece_name(_field(payload, "captured_piece", code))
     return (
-        f"You played {played_move}, but the engine's principal line begins "
-        f"with {best_move}, capturing the {captured_piece} on {captured_square}."
+        f"Instead of {played_move}, {best_move} captures the {captured_piece} on {captured_square}."
     )
 
 
@@ -90,8 +88,8 @@ def _missed_direct_threat_text(payload: Mapping[str, Any], code: str) -> str:
     threatened_square = _field(payload, "threatened_square", code)
     threatened_piece = _piece_name(_field(payload, "threatened_piece", code))
     return (
-        f"After {played_move}, the opponent's principal line immediately plays "
-        f"{threat_move}, capturing your {threatened_piece} on {threatened_square}."
+        f"After {played_move}, your opponent can play {threat_move} "
+        f"to capture your {threatened_piece} on {threatened_square}."
     )
 
 
@@ -103,8 +101,7 @@ def _allowed_mate_text(payload: Mapping[str, Any], code: str) -> str:
         raise ExplanationTemplateError("The engine line does not prove the claimed checkmate")
     return (
         f"After {played_move}, you allow the opponent a forced mate in {mate_in}. "
-        f"The engine's mating line is: {' '.join(line)}. "
-        "Before moving, check the opponent's mating threats and find a move that prevents mate."
+        f"The threat starts with {line[0]}. Look for a move that keeps your king safe."
     )
 
 
@@ -221,12 +218,12 @@ _TEMPLATES: dict[str, Callable[[Mapping[str, Any], str], str]] = {
 }
 
 
-def _matched_payload(diagnosis: Diagnosis, evidence: Sequence[Evidence]) -> Mapping[str, Any]:
+def _matched_evidence(diagnosis: Diagnosis, evidence: Sequence[Evidence]) -> Evidence:
     by_id = {item.evidence_id: item for item in evidence}
     for evidence_id in diagnosis.evidence_refs:
         matched = by_id.get(evidence_id)
         if matched is not None:
-            return matched.payload
+            return matched
     raise ExplanationTemplateError(
         f"No evidence for taxonomy code {diagnosis.primary!r} matches its "
         f"evidence_refs {tuple(diagnosis.evidence_refs)!r}"
@@ -252,6 +249,17 @@ class TemplateExplanationProvider:
             raise ExplanationTemplateError(
                 f"No grounded template is registered for taxonomy code {diagnosis.primary!r}"
             )
-        payload = _matched_payload(diagnosis, evidence)
+        matched = _matched_evidence(diagnosis, evidence)
+        payload = matched.payload
         text = render(payload, diagnosis.primary)
+        if diagnosis.primary == "threat_processing.allowed_mate":
+            before = chess.Board(payload["before_fen"])
+            played = before.parse_san(payload["played_move"])
+            claim = ExplanationClaim(
+                text=text,
+                evidence_ref=matched.evidence_id,
+                line=(played.uci(), *payload["mating_line"]),
+                disclosure_level=3,
+            )
+            return Explanation(text=text, claims=[claim])
         return Explanation(text=text, visualizations=[])

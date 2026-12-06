@@ -348,8 +348,10 @@ def test_template_is_grounded_for_every_recorded_position(name: str, count: int)
     }
     for claim in explanation.claims:
         assert claim_line_id(claim, facts) in {line.line_id for line in facts.lines}
-    comparisons = [c for c in explanation.claims if c.evidence_ref == COMPARISON_EVIDENCE_ID]
-    assert len(comparisons) == count - 1
+    assert len(explanation.claims) == count
+    for line in facts.lines:
+        if len(line.uci) > 1:
+            assert numbered_san(chess.Board(facts.position.fen), line.uci) not in explanation.text
     assert BoardLinesFacts.model_validate_json(facts.to_prompt_json(), strict=True) == facts
 
 
@@ -375,16 +377,14 @@ def test_outcome_states_what_the_line_wins_and_threatens() -> None:
     second = facts.lines[1]
     assert second.difference_from_best_cp is None  # mate against centipawns
     text = template_board_explanation(facts).text
-    assert "Line 1: 4.Qxf7#." in text
-    assert "mate in 1 for the side to move" in text
-    assert "Line 1 ends in checkmate." in text
+    assert "4.Qxf7# gives checkmate." in text
 
 
-def test_comparison_states_the_score_difference() -> None:
+def test_scores_stay_in_the_engine_data() -> None:
     facts = _facts("start", 3)
     assert [line.difference_from_best_cp for line in facts.lines] == [None, 6, 11]
     text = template_board_explanation(facts).text
-    assert "Line 2 (1.Nf3) scores 0.06 pawns less than line 1 for the side to move." in text
+    assert "0.06 pawns" not in text
 
 
 def test_numbered_san_follows_the_side_to_move() -> None:

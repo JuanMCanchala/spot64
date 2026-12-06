@@ -228,6 +228,14 @@ def render_slot_text(text: str, catalogue: SlotCatalogue, evidence_id: str) -> s
                 "slot_not_in_evidence", f"uses a slot of another evidence item: {match[0]!r}"
             )
         raise _reject("unknown_slot", f"uses an unknown slot: {match[0]!r}")
+    # A sequence of bare ply slots would put the variation back into the feedback.
+    if re.search(
+        r"\{\s*move:([\w-]+):\d+\s*\}[\s,→–-]+(?:(?:then|followed by)\s+)?"
+        r"\{\s*move:\1:\d+\s*\}",
+        text,
+        re.IGNORECASE,
+    ):
+        raise _reject("unsupported_claim", "lists moves without explaining them")
     prose = prose_outside_slots(text.replace("’", "'").replace("‘", "'"))
     if "{" in prose or "}" in prose:
         raise _reject("unknown_slot", f"contains a malformed slot: {text!r}")

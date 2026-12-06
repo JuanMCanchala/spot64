@@ -341,8 +341,8 @@ export function PuzzlesScreen() {
             {hint ? <><h3>Hint {hint.step}</h3>
             {hint.step !== 3 ? <p className="study-hint">{hint.text}</p> : <ol>{hint.candidates.map(candidate => <li key={candidate.move}>
               <strong>Solution: {candidate.san}</strong>
-              <p>Line: {sanLine(hint.fen, candidate.line)}</p>
               {candidate.reasons.length ? <ul>{candidate.reasons.map((reason, index) => <li key={index}><strong>{reason.tier === 'principle' ? 'Principle' : 'Tactic'}:</strong> {reason.description}</li>)}</ul> : <p>This is the move from the original game.</p>}
+              {candidate.line.length > 1 && <details><summary>Show solution line</summary><p>{sanLine(hint.fen, candidate.line)}</p></details>}
             </li>)}</ol>}</> : null}
           </div>)}
         </section> : null}

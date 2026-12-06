@@ -401,16 +401,19 @@ test('explains the engine lines and highlights the moves a claim cites', async (
   await expect(engine.getByLabel('Line 2 evaluation +0.35')).toBeVisible();
   await expect(engine.locator('[data-cited="true"]')).toHaveCount(0);
 
-  const lineTwo = explanation.claims.find(claim => claim.text.startsWith('Line 2: '))!;
+  const lineTwo = explanation.claims.find(claim => claim.line_id === 'line-2')!;
   const claim = claims.getByRole('button', { name: `Line 2: ${lineTwo.text}` });
   await claim.hover();
   const cited = engine.getByLabel('Engine line 2').locator('[data-cited="true"]');
   await expect(cited).toHaveCount(lineTwo.moves.length);
   await expect(engine.getByLabel('Engine line 1').locator('[data-cited="true"]')).toHaveCount(0);
 
-  const opening = claims.getByRole('button', { name: /^Line 1: White to move/ });
+  const first = explanation.claims[0];
+  const opening = claims.getByRole('button', { name: `Line 1: ${first.text}` });
   await opening.click();
   await expect(opening).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('heading', { name: 'Analysis Board' }).hover();
-  await expect(engine.locator('[data-cited="true"]')).toHaveText(['e4']);
+  await expect(engine.locator('[data-cited="true"]')).toHaveText(
+    explanation.lines[0].moves.slice(0, first.moves.length).map(move => move.san),
+  );
 });

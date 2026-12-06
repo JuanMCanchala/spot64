@@ -5,6 +5,7 @@ import { Chess } from 'chess.js';
 import { ApiClient, LessonAttemptLimitError } from '../api/client';
 import type { LessonContext, LessonSpec, SafeOrBlunderChoice, TrainingMode, Visualization } from '../api/types';
 import { CoachBoard } from './CoachBoard';
+import { LessonExplanationText } from './LessonExplanationText';
 import { BoardWithPanel } from './Layout';
 import { Button, EmptyState, Panel } from './Primitives';
 import './Study.css';
@@ -299,7 +300,7 @@ export const DailyTrainingScreen: React.FC = () => {
       onClick={() => setHintIndex(value => Math.min(value + 1, lesson.hints.length - 1))}>
       {hintIndex < 0 ? 'Show hint' : 'Next hint'}
     </Button>}
-    {finished && <section data-testid="lesson-explanation"><h3>Explanation</h3><p>{lesson.explanation?.text}</p>
+    {finished && <section data-testid="lesson-explanation"><h3>Explanation</h3><LessonExplanationText lesson={lesson} />
       {ending ? <Button onClick={() => setShowIdea(value => !value)}>
         {showIdea ? 'Show your move' : 'Show the engine’s idea'}</Button> : null}
     </section>}

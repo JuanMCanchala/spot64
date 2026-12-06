@@ -454,7 +454,8 @@ describe('DailyTrainingScreen', () => {
     async mode => {
       const lesson: LessonSpec = {
         ...mockLesson,
-        explanation: { text: 'The central pawn move is sound.', visualizations: [] },
+        explanation: { text: 'The central pawn move is sound.', visualizations: [],
+          claims: [{ text: 'The central pawn move is sound.', line: ['e2e4', 'e7e5', 'g1f3'] }] },
       };
       const session: TrainingSessionRead = {
         session_id: 'last-attempt-session',
@@ -482,6 +483,10 @@ describe('DailyTrainingScreen', () => {
       fireEvent.click(submit);
 
       expect(await screen.findByTestId('lesson-explanation')).toHaveTextContent('The central pawn move is sound.');
+      const disclosure = screen.getByText('Show continuation');
+      expect(disclosure.closest('details')!.open).toBe(false);
+      fireEvent.click(disclosure);
+      expect(screen.getByText('e4 e5 Nf3')).toBeVisible();
       expect(screen.getByTestId('lesson-feedback')).toHaveTextContent(
         mode === 'review' ? 'is not one of the good moves here.' : 'd4 is the move from your game.',
       );

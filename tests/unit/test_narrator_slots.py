@@ -75,6 +75,11 @@ def _reason(text: str, context: GroundedExplanationContext | None = None) -> str
     return raised.value.reason
 
 
+@pytest.mark.parametrize("separator", [" ", ", then ", " followed by ", " → "])
+def test_bare_ply_slots_cannot_recreate_a_variation_in_coaching_prose(separator: str) -> None:
+    assert _reason(separator.join(("{move:L1:1}", "{move:L1:2}"))) == "unsupported_claim"
+
+
 def test_the_catalogue_renders_values_from_the_facts() -> None:
     context, evidence_id = _context()
     assert context.slots is not None
@@ -87,8 +92,8 @@ def test_the_catalogue_renders_values_from_the_facts() -> None:
     assert values["eval_after"] == "-0.40 pawns"
     assert values["eval_diff"] == "8.90 pawns"
     line_values = [value for name, value in values.items() if name.startswith("line:")]
-    assert "3.Bxg5 Nf6 4.Bxf6" in line_values
-    assert "3.Nf3 Qxg2 4.Rg1" in line_values
+    assert "the continuation after 3.Bxg5" in line_values
+    assert "the continuation after 3.Nf3" in line_values
 
 
 @pytest.mark.parametrize(

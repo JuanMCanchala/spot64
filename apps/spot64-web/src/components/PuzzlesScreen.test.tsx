@@ -269,7 +269,9 @@ describe('PuzzlesScreen server-authoritative practice', () => {
     const annotations = screen.getByRole('list', { name: 'Board annotations' });
     expect(annotations).toHaveTextContent('Source continuation: e5.');
     expect(annotations).not.toHaveTextContent(/best|engine.quality/i);
-    expect(screen.getByText('Line: e5 Nf3')).toBeInTheDocument();
+    expect(screen.getByText('e5 Nf3')).not.toBeVisible();
+    fireEvent.click(screen.getByText('Show solution line'));
+    expect(screen.getByText('e5 Nf3')).toBeVisible();
     expect(screen.getByText('This is the move from the original game.')).toBeInTheDocument();
     fireEvent.click(screen.getByText('Rating and practice rules'));
     expect(screen.getByText(/another move can be good without being the solution/)).toBeVisible();

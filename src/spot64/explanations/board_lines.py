@@ -92,6 +92,7 @@ from spot64.explanations.validator import (
 from spot64.explanations.voice import DEFAULT_NARRATOR_VOICE, NarratorVoice, with_voice
 from spot64.learning.evidence.composer import line_material_gain
 from spot64.learning.evidence.models import Evidence
+from spot64.learning.insights import extract_reasons
 from spot64.providers.llm import ExplanationRequest, LLMMessage, LLMProviderError
 from spot64.providers.llm.adapters import LLMExplanationProvider
 from spot64.providers.llm.contracts import GeneratedExplanation
@@ -103,7 +104,6 @@ BOARD_SCHEMA_PATH = (
 COMPARISON_EVIDENCE_ID = "comparison"
 # The explanation is requested explicitly and shown at once, as in assembly.py.
 _FULL_DISCLOSURE_HINT_LEVEL = 3
-_MAX_TEMPLATE_THREATS = 2
 
 
 class BoardLinesError(ValueError):
@@ -684,115 +684,61 @@ def claim_line_id(claim: ExplanationClaim, facts: BoardLinesFacts) -> str:
 # --- Template ------------------------------------------------------------------------
 
 
-def _score_phrase(evaluation: Evaluation) -> str:
-    if isinstance(evaluation, MateEvaluation):
-        side = "for" if evaluation.mate_in > 0 else "against"
-        return f"mate in {abs(evaluation.mate_in)} {side} the side to move"
-    if isinstance(evaluation, CentipawnEvaluation):
-        return f"{evaluation.centipawns / 100:+.2f} for the side to move"
-    raise BoardLinesError("An engine line has no score")
-
-
 def _claim(text: str, evidence_ref: str, line: Sequence[str]) -> ExplanationClaim:
     return ExplanationClaim(
         text=text, evidence_ref=evidence_ref, line=tuple(line), disclosure_level=1
     )
 
 
-def _line_claims(board: chess.Board, side: str, line: BoardLineFacts) -> list[ExplanationClaim]:
-    k = line.rank
-    claims = [_claim(f"Line {k}: {numbered_san(board, line.uci)}.", line.line_id, line.uci)]
-    depth = f" at depth {line.depth}" if line.depth is not None else ""
-    claims.append(
-        _claim(
-            f"The engine scores line {k} {_score_phrase(line.evaluation)}{depth}.",
-            line.line_id,
-            line.uci,
-        )
-    )
+def _line_claim(board: chess.Board, line: BoardLineFacts) -> ExplanationClaim:
+    """Describe a consequence of the candidate. The clickable citation carries the moves."""
     first = numbered_san(board, line.uci[:1])
-    for threat in line.outcome.first_move_threats[:_MAX_TEMPLATE_THREATS]:
-        claims.append(
-            _claim(
-                f"After {first} the side to move attacks the undefended {threat.piece} on "
-                f"{threat.square}.",
-                line.line_id,
-                line.uci[:1],
-            )
-        )
+    move = line.moves[0]
     outcome = line.outcome
-    if outcome.material_change > 0:
-        change = "Over line {k} the side to move wins material."
-    elif outcome.material_change < 0:
-        change = "Over line {k} the side to move loses material."
-    else:
-        change = "Over line {k} the material balance does not change."
-    advantage = outcome.material_at_end.learner_advantage
-    if advantage == 0:
-        balance = "At its end material is equal."
-    else:
-        direction = "up" if advantage > 0 else "down"
-        points = abs(advantage)
-        balance = (
-            f"At its end {side} is {direction} {points} "
-            f"point{'s' if points != 1 else ''} of material."
-        )
-    claims.append(_claim(f"{change.format(k=k)} {balance}", line.line_id, line.uci))
-    checks = outcome.checks_by_side_to_move
-    if checks:
-        claims.append(
-            _claim(
-                f"In line {k} the side to move gives check "
-                f"{'once' if checks == 1 else f'{checks} times'}.",
-                line.line_id,
-                line.uci,
-            )
-        )
-    if outcome.ends_in_checkmate:
-        claims.append(_claim(f"Line {k} ends in checkmate.", line.line_id, line.uci))
+    witness = line.uci[:1]
+    if move.checkmate:
+        text = f"{first} gives checkmate."
+    elif outcome.first_move_threats:
+        target = outcome.first_move_threats[0]
+        text = f"{first} attacks the undefended {target.piece} on {target.square}."
+    elif outcome.ends_in_checkmate:
+        winner = "the side to move" if line.moves[-1].side == move.side else "the opponent"
+        text = f"After {first}, {winner} gives checkmate in the continuation shown."
+        witness = line.uci
     elif outcome.ends_in_stalemate:
-        claims.append(_claim(f"Line {k} ends in stalemate.", line.line_id, line.uci))
-    return claims
-
-
-def _comparison_claim(
-    board: chess.Board, best: BoardLineFacts, line: BoardLineFacts
-) -> ExplanationClaim:
-    k = line.rank
-    first = numbered_san(board, line.uci[:1])
-    difference = line.difference_from_best_cp
-    if difference is None:
-        text = (
-            f"Line {k} ({first}) is scored {_score_phrase(line.evaluation)}, against "
-            f"{_score_phrase(best.evaluation)} for line 1."
-        )
-    elif difference == 0:
-        text = f"Line {k} ({first}) scores the same as line 1 for the side to move."
+        text = f"The continuation after {first} ends in stalemate."
+        witness = line.uci
+    elif move.captures:
+        text = f"{first} captures the {move.captures.piece} on {move.captures.square}."
+    elif outcome.material_change:
+        change = "gains" if outcome.material_change > 0 else "loses"
+        text = f"After {first}, the side to move {change} material in the continuation shown."
+        witness = line.uci
+    elif move.check:
+        text = f"{first} puts the opposing king in check."
+    elif move.castling:
+        text = f"{first} castles {move.castling}."
     else:
-        relation = "less" if difference > 0 else "more"
+        for reason in extract_reasons(board, [move.uci]):
+            if reason.kind == "defence":
+                return _claim(f"{first} {reason.description.lower()}", line.line_id, witness)
+            if reason.kind == "rescue":
+                return _claim(
+                    f"{first} moves the attacked {move.piece} to {move.uci[2:4]}.",
+                    line.line_id,
+                    witness,
+                )
         text = (
-            f"Line {k} ({first}) scores {abs(difference) / 100:.2f} pawns {relation} than "
-            "line 1 for the side to move."
+            f"{first} moves the {move.piece} to {move.uci[2:4]}. "
+            "The material balance is unchanged at the end of this continuation."
         )
-    return _claim(text, COMPARISON_EVIDENCE_ID, line.uci)
+        witness = line.uci
+    return _claim(text, line.line_id, witness)
 
 
 def template_board_claims(facts: BoardLinesFacts) -> GeneratedExplanation:
-    """Deterministic claims for every line and the comparison; no LLM involved."""
     board = chess.Board(facts.position.fen)
-    side = "White" if board.turn == chess.WHITE else "Black"
-    best = facts.lines[0]
-    claims = [
-        _claim(
-            f"{side} to move. The engine's first choice is {numbered_san(board, best.uci[:1])}.",
-            best.line_id,
-            best.uci[:1],
-        )
-    ]
-    for line in facts.lines:
-        claims.extend(_line_claims(board, side, line))
-    claims.extend(_comparison_claim(board, best, line) for line in facts.lines[1:])
-    return GeneratedExplanation(claims=tuple(claims))
+    return GeneratedExplanation(claims=tuple(_line_claim(board, line) for line in facts.lines))
 
 
 def template_board_explanation(facts: BoardLinesFacts) -> Explanation:
@@ -810,7 +756,7 @@ BOARD_NARRATOR_SYSTEM_PROMPT = (
     "words around them. Line 1 is the engine's first choice.\n"
     "- "
     + slot_rules(
-        "{first:line-1} or {line:line-1}",
+        "{first:line-1} or {outcome:line-1}",
         "The slot list ends with an example claim text.",
     )
     + "\n"

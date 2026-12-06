@@ -193,7 +193,9 @@ def slot_rules(names: str, example: str) -> str:
     return (
         "Write every chess fact as a slot from the slot list: the slot name in braces, for "
         f"example {names}. Code puts the slot's value in its place. Copy slot names exactly. "
-        "A slot value is a whole fact: add no chess fact around it.\n"
+        "A slot value is a whole fact: add no chess fact around it. "
+        "Explain the idea in words. Cite a move when it illustrates the idea; "
+        "the player can open the continuation separately.\n"
         "- Outside slots write plain words: no moves, squares, piece names, colours, numbers "
         "or evaluations. Use a chess word only if the slot list allows it as a plain word, "
         "never in braces.\n"

@@ -31,15 +31,17 @@ export function ReviewMoveExplanation({ gameId, move, preview, onPreview }: Prop
   const branch = (title: string, line: ReviewBranchRead) => <div role="group" aria-label={title}>
     <h4>{title} · {number}{black ? '…' : '.'} {line.moves[0].san}</h4>
     <p>{line.explanation}</p>
-    <div className="review-explanation__moves">
-      {line.moves.map((item, index) => {
-        const half = index + Number(black);
-        const label = `${number + Math.floor(half / 2)}${half % 2 ? '…' : '.'} ${item.san}`;
-        const prefix = line.moves.slice(0, index + 1).map(step => step.uci);
-        return <Button key={index} aria-label={`Show ${label}`} aria-pressed={preview?.length === prefix.length && prefix.every((uci, i) => uci === preview[i])}
-          onClick={() => onPreview(prefix)}>{label}</Button>;
-      })}
-    </div>
+    <details><summary>Show moves on the board</summary>
+      <div className="review-explanation__moves">
+        {line.moves.map((item, index) => {
+          const half = index + Number(black);
+          const label = `${number + Math.floor(half / 2)}${half % 2 ? '…' : '.'} ${item.san}`;
+          const prefix = line.moves.slice(0, index + 1).map(step => step.uci);
+          return <Button key={index} aria-label={`Show ${label}`} aria-pressed={preview?.length === prefix.length && prefix.every((uci, i) => uci === preview[i])}
+            onClick={() => onPreview(prefix)}>{label}</Button>;
+        })}
+      </div>
+    </details>
   </div>;
 
   return <section className="review-explanation" aria-label="Move explanation">
@@ -48,7 +50,6 @@ export function ReviewMoveExplanation({ gameId, move, preview, onPreview }: Prop
     {error}
     {result === null && <p>No saved line is available to explain this move.</p>}
     {result && <>
-      {result.played.moves.length > 1 && <p>After your move, the line shows how the engine would continue.</p>}
       {branch(result.preferred ? 'You played' : 'You played the engine’s choice', result.played)}
       {result.preferred && branch('The engine preferred', result.preferred)}
       <div className="review-explanation__moves">

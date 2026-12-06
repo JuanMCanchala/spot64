@@ -165,7 +165,7 @@ class Slot:
     ``group`` (a line ID), ``listed`` and ``preview`` shape the prompt only:
     the prompt lists a line's slots once under the line, leaves out unlisted
     slots (every ``{move:L:N}``, clauses of later plies) and shows ``preview``
-    in place of a long value. ``cite`` is the line prefix a claim using this
+    as supporting context alongside the value. ``cite`` is the line prefix a claim using this
     slot is linked to when ``moves`` is empty.
     """
 
@@ -291,7 +291,8 @@ class SlotCatalogue:
 
 def _prompt_line(slot: Slot) -> str:
     meaning = f" ({slot.meaning})" if slot.meaning else ""
-    return f"{{{slot.name}}} = {slot.preview or slot.value}{meaning}"
+    context = f" [moves for reference: {slot.preview}]" if slot.preview else ""
+    return f"{{{slot.name}}} = {slot.value}{meaning}{context}"
 
 
 def render(text: str, slots: Mapping[str, Slot]) -> str:
@@ -431,11 +432,11 @@ def line_slots(
     clause slots of the first ``PROMPT_CLAUSE_PLIES`` plies; every slot is valid.
     """
     full = tuple(uci)
-    value = numbered_san(board, full)
-    preview = None
+    value = f"the continuation after {numbered_san(board, full[:1])}"
+    preview = numbered_san(board, full[:PROMPT_LINE_PLIES])
     if len(full) > PROMPT_LINE_PLIES:
-        preview = f"{numbered_san(board, full[:PROMPT_LINE_PLIES])} ... ({len(full)} moves)"
-    slots = [Slot(f"line:{line_id}", value, "", full, group=line_id, preview=preview)]
+        preview += f" ... ({len(full)} moves)"
+    slots = [Slot(f"line:{line_id}", value, "", full, phrase=True, group=line_id, preview=preview)]
     for move in moves:
         prefix = full[: move.ply]
         slots.append(

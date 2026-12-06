@@ -646,7 +646,7 @@ After each accepted move the server plays the next opponent move automatically. 
 
 **Show hint** reveals the next of three levels without spending a wrong attempt. Asking for a hint while a wrong move is shown returns the board to the puzzle position, where the hint marks are.
 Previously requested hints remain visible for that turn, including after reload.
-The third hint may disclose the source move and remaining line. Hints reset on the
+The third hint shows the candidate move and any reasons. Select **Show solution line** to see the remaining moves. Hints reset on the
 next solving turn. These hints come from the imported puzzle, not the live game's
 engine-hint endpoint.
 
@@ -807,7 +807,7 @@ Each meter maps its value, in pawns from that side's view, to a health between 0
 
 #### Explain the engine lines
 
-Below the engine lines, select **Explain lines** to have the current position's top three engine lines explained. When the best line shows a coaching idea, the first claim names the pieces and squares involved and explains what the move achieves. In Morphy–Barnes, Black plays `28...e2`. The rook on e8 protects the pawn from behind as it advances. The engine line carries it through to `30...e1=Q`, where it becomes a queen. Select that claim to highlight the moves, then select the last highlighted move to play through the idea. The explanation lists, for each line, its full principal variation, the engine's score for the side to move and the depth it reached, what the line wins or loses in material, its checks, whether it ends in checkmate or stalemate, and what its first move attacks; it then compares each line with line 1 (for example "Line 2 (1.Nf3) scores 0.06 pawns less than line 1 for the side to move"). The engine and the board library decide every one of these facts. The lines shown are replaced by exactly the lines explained.
+Below the engine lines, select **Explain lines** to have the current position's top three engine lines explained. When the best line shows a coaching idea, the first claim names the pieces and squares involved and explains what the move achieves. In Morphy–Barnes, Black plays `28...e2`. The rook on e8 protects the pawn from behind as it advances. The engine line carries it through to `30...e1=Q`, where it becomes a queen. Select that claim to highlight the moves, then select the last highlighted move to play through the idea. Each other candidate has a board-checked observation, such as a capture, a threat or the outcome of its continuation. The engine panel keeps the complete lines available for replay.
 
 Each claim names its line. Hover over or focus a claim to highlight the moves of that line it cites; select the claim to keep the highlight, and select it again to clear it. Moving or selecting another position discards the explanation.
 
@@ -823,7 +823,7 @@ Engine lines need an engine that plays the variant, such as Fairy-Stockfish (see
 
 ### Move-by-move game review
 
-Select one of your scored moves and choose **Explain my move**. Both lines start just before your move. **You played** shows your move and how the engine would continue. **The engine preferred** shows its first choice when that differs. Each branch can show its own coaching idea. In Morphy–Barnes, the shorter saved line shows Black’s pawn reaching e2 with the rook behind it. Review points out that e1 is empty and the pawn is one move from promotion. You can see how far that line goes by replaying it. Select a move in either line to see it on the board, or choose **Before your move** to compare the starting position.
+Select one of your scored moves and choose **Explain my move**. Both lines start just before your move. **You played** shows your move and how the engine would continue. **The engine preferred** shows its first choice when that differs. Each branch can show its own coaching idea. In Morphy–Barnes, the shorter saved line shows Black’s pawn reaching e2 with the rook behind it. Review points out that e1 is empty and the pawn is one move from promotion. You can see how far that line goes by replaying it. Open **Show moves on the board** under either explanation and select a move to see it on the board, or choose **Before your move** to compare the starting position.
 
 On both **Explain my move** and **Analysis Board → Explain lines**, the voice you choose in **Settings → Explanations** can change how a verified idea is worded. In Blackburne–Wilson, Black plays `19...Bxd1`. White can then check on e6. Here is how the same line reads in three voices.
 
@@ -860,7 +860,7 @@ after that move; the existing mistake lessons and retries remain unchanged.
 Highlights are display-only: no engine search, skill award, assistance claim or
 credit-cap change is made.
 
-A confirmed move allowing mate is never relabelled as a hanging piece, missed direct material threat or missed capture. If **Allowed checkmate** has not cleared its measured trust gate, that move remains scored but the trusted diagnosis pipeline abstains. If it is trusted and selected, its explanation shows the legally replayed engine mating line and its lesson starts before the mistake. Ignoring an avoidable existing mate threat qualifies; playing on when mate was already forced does not.
+A confirmed move allowing mate is never relabelled as a hanging piece, missed direct material threat or missed capture. If **Allowed checkmate** has not cleared its measured trust gate, that move remains scored but the trusted diagnosis pipeline abstains. If it is trusted and selected, the lesson starts before the mistake. Its explanation identifies the threat. **Show continuation** reveals the legally replayed mating line. Ignoring an avoidable existing mate threat qualifies; playing on when mate was already forced does not.
 
 ### Delete games
 

@@ -64,6 +64,13 @@ describe('owned move-by-move review', () => {
     fireEvent.click(await screen.findByTestId('review-move-1'));
     expect(explain).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Explain my move' }));
+    const played = await screen.findByRole('group', { name: 'You played' });
+    const preferred = screen.getByRole('group', { name: 'The engine preferred' });
+    expect(within(played).getByText('White takes back.')).toBeVisible();
+    expect(played.querySelector('details')!.open).toBe(false);
+    expect(preferred.querySelector('details')!.open).toBe(false);
+    fireEvent.click(within(played).getByText('Show moves on the board'));
+    fireEvent.click(within(preferred).getByText('Show moves on the board'));
     for (const [name, expectedFen, side, label] of [
       ['Before your move', fen, 'black', 'Before your move'],
       ['Show 11. Kxf2', recapture.after, 'black', 'Preview after 11. Kxf2'],
