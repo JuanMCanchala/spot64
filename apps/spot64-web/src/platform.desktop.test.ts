@@ -126,8 +126,10 @@ describe('desktop platform', () => {
       json: async () => ({ id: 'board-smoke-player', access_token: 'player-secret' }),
     });
     vi.stubGlobal('fetch', fetch);
+    const board = document.createElement('cg-board');
+    vi.spyOn(board, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 456, 456));
     try {
-      await platform.initializeDesktop();
+      await platform.initializeDesktop(() => document.body.append(board));
       expect(fetch).toHaveBeenCalledTimes(2);
       expect(replaceState).toHaveBeenCalledWith({}, '', '/analysis');
       expect(localStorage.getItem('spot64_player_id')).not.toBeNull();
@@ -137,6 +139,7 @@ describe('desktop platform', () => {
       });
     } finally {
       replaceState.mockRestore();
+      board.remove();
       localStorage.clear();
     }
   });

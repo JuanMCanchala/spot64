@@ -54,10 +54,7 @@ if (isDesktop()) {
     rootElement.removeAttribute('role')
     root.render(<StrictMode><DesktopHost initialError={initialError} /></StrictMode>)
   }
-  void initializeDesktop().then(
-    () => { renderDesktop(null) },
-    error => { renderDesktop(startupFailure(error)) },
-  )
+  void initializeDesktop(() => renderDesktop(null)).catch(error => renderDesktop(startupFailure(error)))
 } else {
   root.render(<StrictMode><App /></StrictMode>)
 }
