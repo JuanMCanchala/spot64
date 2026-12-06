@@ -2,7 +2,12 @@ import json
 
 import pytest
 
-from benchmarks.factor_calibration.replay_reviewed_fit import MODEL, component_number
+from benchmarks.factor_calibration.replay_reviewed_fit import MODEL, component_number, verify_boards
+
+
+def test_substituted_board_cannot_pass_the_historical_replay():
+    with pytest.raises(ValueError, match="differ from the original review"):
+        verify_boards({"148": {"fen": "replacement"}})
 
 
 @pytest.mark.parametrize(
