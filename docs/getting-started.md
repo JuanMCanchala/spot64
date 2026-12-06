@@ -2,7 +2,7 @@
 
 ## Install the desktop app
 
-The unified desktop app opens Spot64 in one window, without a browser tab. It bundles Python and three engines: a fresh install analyses with Caissa and plays the bot levels with Arasan; an install from before keeps Stockfish ([which engines an install uses](engines.md#which-engines-an-install-uses)). No developer tools or separate engine are needed.
+The unified desktop app opens Spot64 in one window, without a browser tab. It bundles Python and four engines, including Stockfish 11 for coaching: a fresh install analyses with Caissa and plays the bot levels with Arasan; an install from before keeps Stockfish ([which engines an install uses](engines.md#which-engines-an-install-uses)). No developer tools or separate engine are needed.
 
 **Download the installer for your platform from the [latest published Spot64 release](https://github.com/spot64-chess/spot64/releases/latest).** [Desktop CI](https://github.com/spot64-chess/spot64/actions/workflows/desktop.yml) artifacts are test builds, not release installers.
 
@@ -69,7 +69,7 @@ SPOT64_UPDATER_DRY_RUN=1 pnpm --dir apps/spot64-desktop tauri build --config src
 open apps/spot64-desktop/src-tauri/target/release/bundle/macos/Spot64.app
 ```
 
-The build bundles Python, Stockfish 18, Caissa 2.0 and Arasan 26.1, their networks and their licences/source; runtime needs no developer tools or system Stockfish. It is **unsigned and not notarized** (ad-hoc signing only). If macOS blocks a trusted build, use **System Settings → Privacy & Security → Open Anyway**; never disable Gatekeeper globally.
+The build bundles Python, Stockfish 18, Stockfish 11, Caissa 2.0 and Arasan 26.1, their networks and their licences/source; runtime needs no developer tools or system Stockfish. It is **unsigned and not notarized** (ad-hoc signing only). If macOS blocks a trusted build, use **System Settings → Privacy & Security → Open Anyway**; never disable Gatekeeper globally.
 
 This is an explicit development dry run: it skips the production public-key guard and cannot consume production updates. The published installers use the production updater key; never use the test-only updater overlay for a release.
 
@@ -86,7 +86,7 @@ docker build -t spot64 .
 docker run --name spot64 -p 127.0.0.1:8001:8001 -v spot64-data:/data spot64
 ```
 
-Open `http://127.0.0.1:8001`. The image supports Linux amd64 and arm64, bundles Stockfish 18, Caissa 2.0 and Arasan 26.1, runs as a non-root user and keeps its database in the `spot64-data` volume. Fresh installations analyse with Caissa and play the bot ladder with Arasan. Stop with Ctrl-C and resume with `docker start -a spot64`; your games survive as long as you reuse the volume.
+Open `http://127.0.0.1:8001`. The image supports Linux amd64 and arm64, bundles Stockfish 18, Stockfish 11, Caissa 2.0 and Arasan 26.1, runs as a non-root user and keeps its database in the `spot64-data` volume. Fresh installations analyse with Caissa and play the bot ladder with Arasan. Stop with Ctrl-C and resume with `docker start -a spot64`; your games survive as long as you reuse the volume.
 
 ## From source
 

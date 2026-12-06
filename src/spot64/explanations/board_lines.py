@@ -72,6 +72,7 @@ from spot64.explanations.facts import (
     line_evaluation_change,
     material,
 )
+from spot64.explanations.reviewed_theme import theme_for_line, with_theme
 from spot64.explanations.slots import (
     Slot,
     SlotCatalogue,
@@ -887,7 +888,7 @@ async def resolve_board_lines_explanation(
         record_narrator_accepted("board")
         return BoardLinesExplanation(explanation, "narrator", None)
 
-    return await run_with_explanation_provider(
+    result = await run_with_explanation_provider(
         template,
         attempt,
         local_provider=local_provider,
@@ -895,6 +896,18 @@ async def resolve_board_lines_explanation(
         client=client,
         voice=voice,
     )
+    best = facts.lines[0]
+    if not isinstance(best.evaluation, CentipawnEvaluation):
+        return result
+    lead = await theme_for_line(
+        facts.position.fen,
+        best.uci,
+        best.evaluation.centipawns,
+        best.line_id,
+        environment,
+        local_provider=local_provider,
+    )
+    return replace(result, explanation=with_theme(result.explanation, lead))
 
 
 __all__ = [

@@ -41,9 +41,12 @@ def test_bundle_content_check_requires_font_and_rust_notices(tmp_path: Path) -> 
     paths = [
         f"spot64-server/spot64-server{executable}",
         f"stockfish/stockfish{executable}",
+        f"stockfish/stockfish11{executable}",
         f"caissa/caissa{executable}",
         f"arasan/arasan{executable}",
         "stockfish/stockfish-sf_18.tar.gz",
+        "stockfish/stockfish-sf_11.tar.gz",
+        "stockfish/stockfish11-Copying.txt",
         "stockfish/Copying.txt",
         "stockfish/nn-c288c895ea92.nnue",
         "stockfish/nn-37f18f62d772.nnue",
@@ -79,7 +82,11 @@ def test_bundle_content_check_requires_font_and_rust_notices(tmp_path: Path) -> 
 
 def test_bundle_content_check_requires_both_permissive_engines(tmp_path: Path) -> None:
     executable = ".exe" if packaging.os.name == "nt" else ""
-    for name in (f"spot64-server/spot64-server{executable}", f"stockfish/stockfish{executable}"):
+    for name in (
+        f"spot64-server/spot64-server{executable}",
+        f"stockfish/stockfish{executable}",
+        f"stockfish/stockfish11{executable}",
+    ):
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_text("fixture")
     with pytest.raises(AssertionError, match=f"Missing bundled file: caissa/caissa{executable}"):
@@ -94,12 +101,14 @@ def test_bundled_engine_files_must_match_the_dockerfile_digest(
     names = [f"spot64-server/spot64-server{executable}", "notices/LICENSE"]
     names += [f"{folder}/{stem}{executable}" for folder, stem, _ in packaging.ENGINES]
     names += ["stockfish/Copying.txt", "caissa/LICENSE", "caissa/Fathom-LICENSE"]
+    names += ["stockfish/stockfish11-Copying.txt"]
     names += ["arasan/LICENSE", "arasan/Fathom-LICENSE", "notices/THIRD_PARTY_NOTICES.md"]
     names += ["notices/WEB_THIRD_PARTY_LICENSES.md", "notices/rust-licenses.html"]
     names += ["notices/rust-licenses.json", "notices/fonts/host-grotesk-OFL.txt"]
     names += ["notices/fonts/jetbrains-mono-OFL.txt", "engines/caissa.toml", "engines/arasan.toml"]
     pinned = [
         "stockfish/stockfish-sf_18.tar.gz",
+        "stockfish/stockfish-sf_11.tar.gz",
         "stockfish/nn-c288c895ea92.nnue",
         "stockfish/nn-37f18f62d772.nnue",
         "caissa/caissa-2.0.tar.gz",
@@ -120,6 +129,11 @@ def test_bundled_engine_files_must_match_the_dockerfile_digest(
     monkeypatch.setattr(packaging, "ROOT", checkout)
     monkeypatch.setattr(packaging, "check_windowless", lambda binary: None)
     assert len(packaging.check_contents(resources)) == len(names) + len(pinned)
+    sidecar_source = resources / "stockfish/stockfish-sf_11.tar.gz"
+    sidecar_source.write_bytes(b"other source")
+    with pytest.raises(AssertionError, match="stockfish-sf_11.tar.gz"):
+        packaging.check_contents(resources)
+    sidecar_source.write_bytes(b"fixture")
     (resources / "caissa/eval-ml-8-152B-spsa.pnn").write_bytes(b"other network")
     with pytest.raises(AssertionError, match="eval-ml-8-152B-spsa.pnn"):
         packaging.check_contents(resources)
@@ -168,6 +182,27 @@ def test_engine_handshake_requires_identity_uciok_and_readyok(tmp_path: Path) ->
     failed = uci_script(tmp_path, "Caissa 2.0 ARM NEON", ready=True, exit_code=7)
     with pytest.raises(AssertionError, match="exited 7"):
         packaging.check_engine_handshake(failed, "Caissa 2.0", tmp_path)
+
+
+@pytest.mark.skipif(packaging.os.name == "nt", reason="The fixture engines are POSIX scripts")
+def test_smoke_identifies_both_stockfish_binaries_in_the_same_folder(tmp_path: Path) -> None:
+    resources = tmp_path / "resources"
+    engines = {
+        "stockfish/stockfish": "Stockfish 18",
+        "stockfish/stockfish11": "Stockfish 11",
+        "caissa/caissa": "Caissa 2.0",
+        "arasan/arasan": "Arasan 26.1",
+    }
+    for relative, identity in engines.items():
+        binary = resources / relative
+        binary.parent.mkdir(parents=True, exist_ok=True)
+        uci_script(tmp_path, identity, ready=True).replace(binary)
+    assert packaging.check_engines(resources, tmp_path) == {
+        Path(path).name: identity for path, identity in engines.items()
+    }
+    uci_script(tmp_path, "Stockfish 18", ready=True).replace(resources / "stockfish/stockfish11")
+    with pytest.raises(AssertionError, match="not Stockfish 11"):
+        packaging.check_engines(resources, tmp_path)
 
 
 @pytest.mark.parametrize("subsystem", [2, 3])

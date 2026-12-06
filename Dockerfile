@@ -40,6 +40,26 @@ RUN mkdir /out && \
     cp src/stockfish /out/stockfish && \
     cp Copying.txt src/*.nnue /out/
 
+FROM debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc AS stockfish11
+ARG TARGETARCH
+RUN apt-get update && apt-get install --yes --no-install-recommends \
+    ca-certificates curl g++ make && rm -rf /var/lib/apt/lists/*
+WORKDIR /stockfish11
+RUN mkdir /out && \
+    curl --fail --location --retry 3 \
+      https://codeload.github.com/official-stockfish/Stockfish/tar.gz/refs/tags/sf_11 \
+      --output /out/stockfish-sf_11.tar.gz && \
+    echo '802261cc601b67bed00c0ef7d21e2125959630f0852a06db9fc9bd74f440b199  /out/stockfish-sf_11.tar.gz' | sha256sum --check && \
+    tar --extract --gzip --file /out/stockfish-sf_11.tar.gz --strip-components=1 && \
+    case "$TARGETARCH" in \
+      amd64) set -- ARCH=x86-64 ;; \
+      arm64) set -- ARCH=general-64 'CXXFLAGS=-std=c++11 -O3 -DNDEBUG -DIS_64BIT -DNO_PREFETCH -fno-exceptions' LDFLAGS=-pthread ;; \
+      *) echo "Unsupported Stockfish 11 architecture: $TARGETARCH" >&2; exit 1 ;; \
+    esac && \
+    make -C src -j2 build COMP=gcc "$@" && \
+    strip --output-file=/out/stockfish11 src/stockfish && \
+    cp Copying.txt /out/
+
 FROM debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc AS caissa
 ARG TARGETARCH
 RUN apt-get update && apt-get install --yes --no-install-recommends \
@@ -128,6 +148,8 @@ COPY --from=web /app/apps/spot64-web/dist /app/web
 COPY --from=stockfish /out/stockfish /usr/local/bin/stockfish
 # Corresponding engine source, license and networks accompany the binary.
 COPY --from=stockfish /out/stockfish-sf_18.tar.gz /out/Copying.txt /out/*.nnue /usr/share/doc/stockfish/
+COPY --from=stockfish11 /out/stockfish11 /usr/local/bin/stockfish11
+COPY --from=stockfish11 /out/stockfish-sf_11.tar.gz /out/Copying.txt /usr/share/doc/stockfish11/
 COPY --from=caissa /out/caissa /usr/local/bin/caissa
 COPY --from=caissa /out/caissa-2.0.tar.gz /out/eval-ml-8-152B-spsa.pnn /out/LICENSE \
     /out/Fathom-LICENSE /out/Caissa-Nets-LICENSE /usr/share/doc/caissa/

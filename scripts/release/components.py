@@ -58,6 +58,12 @@ ENGINES = {
         "GPL-3.0-or-later",
         "https://github.com/official-stockfish/Stockfish",
     ),
+    "stockfish11": (
+        "Stockfish 11",
+        "sf_",
+        "GPL-3.0-or-later",
+        "https://github.com/official-stockfish/Stockfish",
+    ),
     "caissa": ("Caissa", "", "MIT", "https://github.com/Witek902/Caissa"),
     "arasan": ("Arasan", "v", "MIT", "https://github.com/jdart1/arasan-chess"),
 }
@@ -482,7 +488,7 @@ def engines(
     """Each bundled engine with its executable, networks and SHA-256-pinned sources."""
     components = []
     for key, (name, prefix, expression, repository) in ENGINES.items():
-        directory = resources / key
+        directory = resources / ("stockfish" if key == "stockfish11" else key)
         executable = directory / f"{key}{suffix}"
         if not executable.is_file():
             raise ValueError(f"Missing bundled engine: {executable}")
@@ -506,7 +512,7 @@ def engines(
             {
                 "type": "application",
                 "name": name,
-                "version": source_version(key, prefix, pins[key]),
+                "version": source_version(directory.name, prefix, pins[key]),
                 "licenses": licenses(expression),
                 "hashes": hashes(executable),
                 "externalReferences": references,

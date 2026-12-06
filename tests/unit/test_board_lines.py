@@ -6,6 +6,7 @@ import asyncio
 import json
 from pathlib import Path
 from typing import Any
+from unittest.mock import AsyncMock
 
 import chess
 import httpx
@@ -13,6 +14,7 @@ import pytest
 from chess_lesson_spec import ExplanationClaim
 
 from spot64.chess.analysis.models import EngineAnalysis
+from spot64.explanations import reviewed_groups, reviewed_theme
 from spot64.explanations.board_lines import (
     BOARD_SCHEMA_PATH,
     COMPARISON_EVIDENCE_ID,
@@ -50,6 +52,118 @@ def _facts(name: str, count: int = 3) -> BoardLinesFacts:
     board = chess.Board(entry["fen"])
     analysis = EngineAnalysis(config=entry["config"], raw_result=entry["raw_result"])
     return build_board_lines_facts(board, scored_legal_lines(board, analysis)[:count])
+
+
+# Blackburne–Wilson, position 31208. The reviewed SF11 line and the displayed
+# SF18 line diverge after 21...Bc5. Only the displayed continuation may be cited.
+_BLACKBURNE = "r2q2kr/p3b1pp/1p3p2/1B2Q3/3p2b1/2N1B3/PPP3PP/3R1RK1 b - - 0 19"
+_DISPLAYED = ["g4d1", "e5e6", "g8f8", "f1d1", "e7c5", "e6e4"]
+
+
+def _blackburne_facts(pv: list[str], score_cp: int = -427) -> BoardLinesFacts:
+    board = chess.Board(_BLACKBURNE)
+    engine = EngineAnalysis(raw_result=[{"pv": pv, "score_cp": score_cp}])
+    return build_board_lines_facts(board, scored_legal_lines(board, engine))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("narrated", [False, True])
+async def test_weak_square_leads_the_text_and_first_clickable_claim(
+    monkeypatch: pytest.MonkeyPatch, narrated: bool
+) -> None:
+    facts = _blackburne_facts(_DISPLAYED)
+    assess = AsyncMock(
+        return_value=reviewed_groups.Assessment("assigned", 346, group=25, line=("d8c8",))
+    )
+    monkeypatch.setattr(reviewed_theme, "assessment", assess)
+
+    class Narrator:
+        async def generate(self, request: ExplanationRequest) -> GeneratedExplanation:
+            # Choose one of the narrator's offered wordings for the verified idea.
+            if request.claim_text_choices:
+                claim = _claim(request.claim_text_choices[0], "idea", ())
+            else:
+                claim = _claim("The first move is {first:line-1}.", "line-1", ("g4d1",))
+            return GeneratedExplanation(claims=(claim,))
+
+    resolved = await resolve_board_lines_explanation(
+        facts,
+        environment={"SPOT64_COACH_STOCKFISH_PATH": "/recorded/sf11"},
+        local_provider=Narrator() if narrated else None,
+    )
+    assess.assert_awaited_once_with("/recorded/sf11", chess.Board(_BLACKBURNE))
+    assert resolved.source == ("narrator" if narrated else "template")
+    lead, *detail = resolved.explanation.claims
+    assert resolved.explanation.text.startswith(lead.text + "\n\n")
+    assert claim_line_id(lead, facts) == lead.evidence_ref == "line-1"
+    assert lead.line == tuple(_DISPLAYED[:2])
+    assert all(word in lead.text for word in ["queen", "e6", "light", "Qe6+", "check"])
+    if narrated:
+        assert lead.text.startswith("Follow ")
+        assert detail[0].text == "The first move is 19...Bxd1."
+    else:
+        assert detail == template_board_explanation(facts).claims
+    replay = chess.Board(_BLACKBURNE)
+    for move in lead.line:
+        replay.push_uci(move)
+    assert replay.piece_at(chess.E6) == chess.Piece(chess.QUEEN, chess.WHITE)
+    assert chess.E6 in replay.checkers()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("pv", "group", "cp_white", "searches"),
+    [
+        (_DISPLAYED, 24, 346, 1),  # similar advantage, different group
+        (_DISPLAYED, 25, -346, 1),  # engines favour opposite sides
+        (_DISPLAYED, None, None, 1),  # SF11 unavailable
+        (["g4d1"], 25, 346, 0),  # supported root, but no entry in the displayed line
+    ],
+)
+async def test_unsupported_theme_keeps_the_whole_factual_explanation(
+    monkeypatch: pytest.MonkeyPatch,
+    pv: list[str],
+    group: int | None,
+    cp_white: int | None,
+    searches: int,
+) -> None:
+    assess = AsyncMock(return_value=reviewed_groups.Assessment("recorded", cp_white, group=group))
+    monkeypatch.setattr(reviewed_theme, "assessment", assess)
+    facts = _blackburne_facts(pv)
+    result = await resolve_board_lines_explanation(
+        facts, environment={"SPOT64_COACH_STOCKFISH_PATH": "/recorded/sf11"}
+    )
+    assert result.explanation == template_board_explanation(facts)
+    assert assess.await_count == searches
+
+
+@pytest.mark.asyncio
+async def test_concurrent_theme_check_falls_back_and_cancellation_frees_capacity(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    entered = asyncio.Event()
+
+    async def pending(binary: str, board: chess.Board) -> reviewed_groups.Assessment:
+        entered.set()
+        await asyncio.Event().wait()
+        raise AssertionError("expected cancellation")
+
+    env = {"SPOT64_COACH_STOCKFISH_PATH": "/recorded/sf11"}
+    monkeypatch.setattr(reviewed_theme, "assessment", pending)
+    facts = _blackburne_facts(_DISPLAYED)
+    first = asyncio.create_task(resolve_board_lines_explanation(facts, environment=env))
+    try:
+        async with asyncio.timeout(5):
+            await entered.wait()
+            busy = await resolve_board_lines_explanation(facts, environment=env)
+        assert busy.explanation == template_board_explanation(facts)
+    finally:
+        first.cancel()
+        await asyncio.gather(first, return_exceptions=True)
+    assess = AsyncMock(return_value=reviewed_groups.Assessment("assigned", 346, group=25))
+    monkeypatch.setattr(reviewed_theme, "assessment", assess)
+    available = await resolve_board_lines_explanation(facts, environment=env)
+    assert available.explanation.claims[0].line == tuple(_DISPLAYED[:2])
 
 
 def test_the_recording_names_the_engine_that_produced_every_line() -> None:

@@ -136,6 +136,7 @@ engine requirements and a measured engine comparison are in [Analysis engines](e
 | Interactive pool size | `SPOT64_ENGINE_POOL_INTERACTIVE_CONCURRENCY` | 2 | hints, and opponents unless a ladder profile is set |
 | Ladder pool | `SPOT64_LADDER_ENGINE_CONFIG` | none: opponents use the interactive pool | opponent moves; sized like the interactive pool |
 | Batch pool size | `SPOT64_ENGINE_POOL_BATCH_CONCURRENCY` | `max(2, CPUs − interactive − ladder engine threads − 1)`; the ladder term applies when a separate ladder profile is active | analysis jobs and backfill |
+| Reviewed coaching group | bundled Stockfish 11, or `SPOT64_COACH_STOCKFISH_PATH` in a source run | one concurrent assessment | Explain lines checks group 25 at the displayed FEN when line 1 contains a weak-square entry. Agreement on the favoured side is required. A busy or unavailable sidecar leaves the usual explanation in place. |
 | Evaluation trace | profile `[trace]` | none: the engine supplies no trace | the trace cross-check; one short-lived process per position, outside the pools |
 
 Each stored line records the full PV, the cp or mate score and, when reported,

@@ -58,6 +58,7 @@ EXCEPTIONS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
             "*.exe",
             "spot64-server/spot64-server",
             "stockfish/stockfish",
+            "stockfish/stockfish11",
             "caissa/caissa",
             "arasan/arasan",
         ),

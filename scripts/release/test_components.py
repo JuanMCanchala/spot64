@@ -21,6 +21,7 @@ PINS = {
         ("stockfish-sf_18.tar.gz", "https://example.test/sf_18", "a" * 64),
         ("nn-one.nnue", "https://example.test/nn-one", "b" * 64),
     ],
+    "stockfish11": [("stockfish-sf_11.tar.gz", "https://example.test/sf_11", "1" * 64)],
     "caissa": [
         ("caissa-2.0.tar.gz", "https://example.test/caissa", "c" * 64),
         ("eval.pnn", "https://example.test/eval", "d" * 64),
@@ -160,7 +161,8 @@ def checkout(root: Path, suffix: str = "") -> None:
     write(internal / "libstdc++.so.6", ELF)
     write(internal / "libpython3.12.so.1.0", ELF)
     for engine in components.ENGINES:
-        write(resources / engine / f"{engine}{suffix}", f"{engine} binary".encode())
+        folder = "stockfish" if engine == "stockfish11" else engine
+        write(resources / folder / f"{engine}{suffix}", f"{engine} binary".encode())
     write(resources / "stockfish" / "nn-one.nnue", b"net one")
     write(resources / "caissa" / "eval.pnn", b"caissa net")
     write(resources / "arasan" / "arasanv8-20261005.nnue", b"arasan net")
@@ -272,6 +274,18 @@ def test_lists_every_shipped_part_with_its_licence_version_and_digest(root: Path
         "url": "https://example.test/sf_18",
         "hashes": [{"alg": "SHA-256", "content": "a" * 64}],
     } in stockfish["externalReferences"]
+    sidecar = named(document, "Stockfish 11")
+    assert sidecar["version"] == "11"
+    assert sidecar["licenses"] == [{"expression": "GPL-3.0-or-later"}]
+    assert sidecar["components"] == []
+    assert sidecar["hashes"] == [
+        {"alg": "SHA-256", "content": hashlib.sha256(b"stockfish11 binary").hexdigest()}
+    ]
+    assert {
+        "type": "distribution",
+        "url": "https://example.test/sf_11",
+        "hashes": [{"alg": "SHA-256", "content": "1" * 64}],
+    } in sidecar["externalReferences"]
     # Arasan's network comes from inside its source archive, Fathom from its own pin.
     assert [part["name"] for part in named(document, "Arasan")["components"]] == [
         "arasanv8-20261005.nnue"

@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- On the Analysis Board, **Explain lines** points out a weak square when the best line shows how a piece can use it. Select the explanation to highlight the moves.
 - Contributors can replay 40 group 25 positions from verified inputs and compare each engine line with the book’s note to see when a piece uses a square that pawns cannot guard.
 - Contributors can assess a fresh position with Stockfish 11 and see its 13 factors, signed score for White, full best line and reviewed group or reason for exclusion.
 - Contributors can replay the 56 reviewed coaching groups against the original Stockfish 11 assessments and see any positions whose group changed.

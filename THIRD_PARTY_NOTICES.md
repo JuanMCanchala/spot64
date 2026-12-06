@@ -42,6 +42,24 @@ SOFTWARE.
 - **Source**: https://github.com/official-stockfish/Stockfish/tree/sf_18. The Dockerfile verifies the source archive's SHA-256 (`22a195567e3493e7c9ca8bf8fa2339f4ffc876384849ac8a417ff4b919607e7b`) and the full SHA-256 of each embedded Stockfish NNUE network before building.
 - **Redistribution**: The image includes the corresponding source archive, `Copying.txt` and both original networks in `/usr/share/doc/stockfish/`, alongside the executable at `/usr/local/bin/stockfish`. The source archive contains the upstream build scripts; reproduce the binary with `make -C src build ARCH=x86-64 COMP=gcc` or `ARCH=armv8` after placing the included networks in `src/`. These are Stockfish networks, not Maia weights.
 
+## Stockfish 11 coaching sidecar
+
+Spot64 distributes the classical Stockfish 11 engine under GPL-3.0-or-later. The
+Linux image and desktop builds verify the official `sf_11` source archive against
+SHA-256 `802261cc601b67bed00c0ef7d21e2125959630f0852a06db9fc9bd74f440b199`
+and compile the unmodified source. [Upstream archive](https://codeload.github.com/official-stockfish/Stockfish/tar.gz/refs/tags/sf_11)
+
+The image installs `/usr/local/bin/stockfish11` and ships `stockfish-sf_11.tar.gz`
+and `Copying.txt` in `/usr/share/doc/stockfish11/`. Desktop releases place
+`stockfish11` (`stockfish11.exe` on Windows), the same archive and its licence
+(`stockfish11-Copying.txt`) in the `stockfish/` resource directory.
+
+On x86-64, build with `make -C src build ARCH=x86-64 COMP=gcc`. The Windows
+build uses `COMP=mingw COMPCXX=g++ EXTRALDFLAGS=-Wl,--subsystem,windows`.
+For Linux arm64 and Apple silicon, use `ARCH=general-64` with
+`CXXFLAGS="-std=c++11 -O3 -DNDEBUG -DIS_64BIT -DNO_PREFETCH -fno-exceptions"`
+and `LDFLAGS=-pthread`. Use `COMP=clang` on macOS.
+
 ## Caissa
 - **Version**: Caissa 2.0, the official `2.0` tag (commit `bb725799e9b19ebdaa0d584f5433fc1c3019e349`), unmodified.
 - **License**: MIT, code and network. Copyright (c) 2021 Michał Witanowski.
