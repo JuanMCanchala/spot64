@@ -8,7 +8,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
-- On the Analysis Board, **Explain lines** points out a weak square when the best line shows how a piece can use it. Select the explanation to highlight the moves.
 - Contributors can replay 40 group 25 positions from verified inputs and compare each engine line with the book’s note to see when a piece uses a square that pawns cannot guard.
 - Contributors can assess a fresh position with Stockfish 11 and see its 13 factors, signed score for White, full best line and reviewed group or reason for exclusion.
 - Contributors can replay the 56 reviewed coaching groups against the original Stockfish 11 assessments and see any positions whose group changed.
@@ -20,6 +19,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
+- On the Analysis Board, **Explain lines** points out a weak square when the best line shows how a piece can use it. Select the explanation to highlight the moves. When only part of the explanation uses your narrator's wording, the board labels the mix.
 - The narrator can now word a checked weak-square idea in Coach, Terse or Playful voice. Its helper keeps the caller’s evidence ID and replay moves and returns the original explanation if generation is unavailable or fails validation.
 - **About Spot64** now opens by saying what Spot64 does, without comparing it with other chess tools.
 - For contributors, the roadmap is now version 2 at `docs/ROADMAP.md`: 89 features in 7 pillars and 28 modules, each with its size and its dependencies marked required or helpful, and a table that maps every earlier item ID to its new one. `docs/roadmap.html` is a visual version with a dependency graph and a filterable feature explorer that also fits a phone screen; open it from a checkout, since GitHub shows it as source.

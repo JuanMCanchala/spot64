@@ -17,6 +17,12 @@ interface Props {
 
 const engineLineId = (index: number) => `line-${index + 1}`;
 
+const explanationSources = {
+  template: 'Template explanation from the engine lines.',
+  narrator: 'Worded by your configured model; every claim was checked against the engine lines.',
+  mixed: 'Some claims use template wording and some use your configured model. All were checked against the engine lines.',
+};
+
 /** "12." before a White move, and "12…" when a line opens with Black. */
 function moveNumber(fen: string, index: number): string | null {
   const fields = fen.split(' ');
@@ -140,9 +146,7 @@ export function EnginePane({ engine, fen, onPlay, onPreview }: Props) {
             })}
           </ol>
           <p className="analysis-line-explanation__source">
-            {result.source === 'narrator'
-              ? 'Worded by your configured model; every claim was checked against the engine lines.'
-              : 'Template explanation from the engine lines.'}
+            {explanationSources[result.source]}
             {' '}Hover or select a claim to highlight the moves it cites.
           </p>
         </>}

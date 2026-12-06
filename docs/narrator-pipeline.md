@@ -360,14 +360,12 @@ flowchart TD
     HINT --> SL["scored_legal_lines: one score kind, PV legal to its end<br/>first multipv lines (default 3)"]
     SL --> LS["analyze_hint_positions: plies 2 to 8<br/>10 000 nodes each, same admission and deadline"]
     LS --> BF["build_board_lines_facts<br/>board-lines-facts/1"]
-    BF --> TPL["template_board_explanation<br/>validated; a rejection raises"]
-    BF --> RUN["ExplanationCalls.run(run_with_explanation_provider)<br/>409 if a newer request claimed<br/>operator config, else owner grant"]
-    RUN --> GEN["provider.generate(board_lines_request)"]
-    GEN --> VAL["validate_generated_explanation (slot path) + claim_line_id"]
-    VAL -->|"accepted"| NAR["source narrator"]
-    VAL -->|"rejected / LLMProviderError"| TPL
-    TPL --> RESP["lines (White view), claims with line_id and cited UCI prefix, facts, source, fallback_reason"]
-    NAR --> RESP
+    BF --> TPL["Validated line templates and optional SF11-checked lead"]
+    TPL --> RUN["Resolve operator config or owner grant once"]
+    RUN -->|"provider"| GEN["Word the checked lead first, then the line details<br/>one provider, voice and deadline"]
+    GEN --> VAL["Validate each part and use its template on failure"]
+    RUN -->|"no provider"| RESP["lines (White view), claims with line_id and cited UCI prefix, facts, source, fallback_reason"]
+    VAL --> RESP
 ```
 
 **Search.** The endpoint reuses the free-analysis search: the interactive pool, the hint admission (no queue, 250 ms acquisition, 3 s wall deadline, at least two interactive engines) and the hint cache. With no `nodes` or `depth` the call is `analyze_hint(board)` with the default budget, so the explanation covers the lines `POST /v1/analysis/position` returned for that position, from the same cached search. `nodes` may only lower the hint node budget (`[limits.hint]` or 200 000); `depth` adds a depth limit (1 to 245) while the node and time limits still apply; both are part of the cache key. `multipv` (1 up to the hint MultiPV, default 3) selects how many of the ranked lines are explained; it does not change the search. Out-of-range values return 422 before any search; an ended position returns 409; no usable line evicts the cached search and returns 503.
@@ -404,7 +402,20 @@ On this machine every ply up to 8 is scored well inside the deadline. On a slowe
 
 **Template.** `template_board_claims` writes, from the facts only: the side to move and line 1's first move; per line, the line in numbered SAN, its score and depth, the first move's attacks on undefended pieces (up to two), whether it wins or loses material and the material balance at its end, the side to move's checks, and checkmate or stalemate at its end; per line after the first, its difference to line 1, or both scores when a mate is involved. `template_board_explanation` runs these claims through the same validator: the template is grounded by construction, and a rejection is a bug that raises instead of being shown. `tests/unit/test_board_lines.py` validates it for the 12 recorded positions at MultiPV 1 to 4.
 
-**Provider.** `BOARD_NARRATOR_SYSTEM_PROMPT` (with the shared `slot_rules` and the voice line), then the board slot list;  the `BoardLinesFacts` JSON is not sent (it stays in the response as `facts`). Lines 2 and later carry `factors`: factor changes against line 1 (section 16), stated by `{factor:KEY:line-K}` slots. The response carries `source` (`template` or `narrator`) and `fallback_reason` (a `TemplateFallbackReason`, or null when no provider ran or the provider's wording was accepted); fallbacks are counted by `record_template_fallback` like lesson fallbacks. No time limit beyond the provider's own applies (local Ollama: `SPOT64_LOCAL_LLM_TIMEOUT_SECONDS`; operator: `llm.timeout_seconds`; both default 180 s).
+**Provider.** The Board checks the best line for a reviewed weak square and prepares the template for every claim. If the line qualifies, the model first chooses a frame for the lead (section 13). This gives a small model a chance to word the idea even when its full-line response fails. The detail request uses `BOARD_NARRATOR_SYSTEM_PROMPT` and the board slot list. Lines 2 and later carry factor changes against line 1 through `{factor:KEY:line-K}` slots (section 16).
+
+Both requests use the same resolved provider, supplied operator HTTP client and chosen voice. The model budget starts after the engine checks. The lead and detail share one monotonic deadline set by `SPOT64_LOCAL_LLM_TIMEOUT_SECONDS` for a local grant or `llm.timeout_seconds` for an operator provider (both default to 180 s). Expiry cancels the active generation and prevents another dispatch. Each local chat still checks the player's grant before sending evidence.
+
+**Response source.** Each part keeps its verified template until its own generation passes validation. The first claim always retains the checked replay prefix. The API and Board report the source of the wording actually shown.
+
+| Reviewed lead | Line detail | `source` |
+| --- | --- | --- |
+| Model | Model | `narrator` |
+| Model | Template | `mixed` |
+| Template | Model | `mixed` |
+| Template | Template | `template` |
+
+Without a reviewed lead, the detail determines the source. Diagnostics count one Board attempt per explanation that uses a provider. A partial or full fallback records one reason, also returned as `fallback_reason`. If both parts fail, the detail reason takes precedence. Fully accepted wording and template-only requests without a provider return a null reason.
 
 **Admission and cancellation.** The latest explanation request from a player wins. `ExplanationCalls` (in-process state on `app.state`) keeps each player's latest request and running model-call task. On arrival, after the request checks, `claim` makes the request the player's latest and cancels the model call the player has running; cancelling it closes the provider's HTTP stream. `run` starts the model call as a task only if the request is still the latest; an older request that is still in its engine search returns 409 `A newer explanation request from this player replaced this one` without calling the model, and so does a request whose running call was cancelled. So each player has at most one model call running; other players are not affected. The engine search and the per-move scoring are not cancelled: the one 3 s request deadline bounds them. The endpoint does not rely on client disconnects: behind `IdempotencyMiddleware`, a Starlette `BaseHTTPMiddleware`, `Request.is_disconnected()` never reports one, so an abandoned call keeps running until the same player's next explanation request cancels it, or until it ends. After the provider grant is read (`read_local_explanation_provider` re-checks the grant on its own connection), the endpoint closes the request session, so no DB connection or transaction is held during the search or the generation.
 
@@ -415,7 +426,7 @@ On this machine every ply up to 8 is scored well inside the deadline. On a slowe
 
 The narrator writes prose with named slots; code writes every chess token. For example the claim text `You played {played}, but {capture:best}.` renders as `You played Nf3, but Bxg5 captures the black queen on g5.` Module: `src/spot64/explanations/slots.py`.
 
-**Reviewed weak-square helper.** Call `await voice_reviewed_idea(idea, evidence_ref, local_provider=local_provider, environment=environment)` from `spot64.explanations.reviewed_voice` with a checked weak-square result and the evidence ID for its line. The optional `local_provider` comes from the existing player grant. The result is an `ExplanationClaim` with that evidence ID and the full checked replay prefix, including moves before the entry square.
+**Reviewed weak-square helper.** For one standalone line, `theme_for_line` checks the line and calls `voice_reviewed_idea`. Both accept the owner's `local_provider`, operator `environment`, optional operator HTTPX `client` and `voice` override. The result cites the caller's evidence ID and the full checked replay prefix, including moves before the entry square. For a response with multiple generations, check the lines with `reviewed_idea_for_line` first. Run one `run_with_explanation_provider` callback for the response and pass its provider and voice directly to `generate_reviewed_claim`. This keeps all wording within the response's budget.
 
 The model chooses between two slot templates for the configured voice. The server accepts a single observed claim with an allowed template, the prompt's evidence reference, an empty line and disclosure level 1. It fills the slots with the checked side, piece and origin, entry square and colour, numbered move, consequence and pawn coverage. When generation is disabled, unavailable or invalid, the helper returns the detector's original explanation.
 
@@ -426,6 +437,8 @@ For Blackburne–Wilson (position 31208), the installed SmolLM2-360M-Instruct Q8
 | White’s queen on e5 reaches the light square e6 with 20. Qe6+ and checks the king on g8. | Where can White’s queen on e5 get in? Try the light square e6. With 20. Qe6+, it checks the king on g8. | With 20. Qe6+, White’s queen moves from e5 to the light square e6 and checks the king on g8. |
 
 All three continue with “After that move, no black pawn guards e6, and none can reach a square that guards it just by moving straight ahead.” Each claim cites `line-1` and the moves `g4d1 e5e6` (`19...Bxd1 20. Qe6+`).
+
+In the integrated Board check, SmolLM2 produced both voices but ended its full-line JSON inside a string. The Board kept the accepted lead, supplied template details and returned `mixed` with `provider_error`. The standalone Game Review caller also produced both voices with the same two replay moves.
 
 To exercise the Settings grant, two voices and revocation with a real local model, set `SPOT64_TEST_REVIEWED_VOICE_MODEL` to its installed Ollama name (including the tag) and run `uv run pytest tests/integration/test_explanation_settings.py -k installed_model_words_reviewed_idea`. The test uses a disposable player and database.
 

@@ -4,11 +4,13 @@ from collections.abc import Mapping, Sequence
 from threading import Lock
 
 import chess
+import httpx
 from chess_lesson_spec import Explanation, ExplanationClaim
 
 from spot64.explanations.reviewed_groups import assessment
 from spot64.explanations.reviewed_voice import voice_reviewed_idea
-from spot64.explanations.weak_squares import find_weak_square
+from spot64.explanations.voice import NarratorVoice
+from spot64.explanations.weak_squares import WeakSquare, find_weak_square
 from spot64.providers.engine.sf11 import engine_path
 from spot64.providers.llm import LLMExplanationProvider
 
@@ -17,15 +19,12 @@ from spot64.providers.llm import LLMExplanationProvider
 _assessment_slot = Lock()
 
 
-async def theme_for_line(
+async def reviewed_idea_for_line(
     fen: str,
     line: Sequence[str],
     score_cp_from_turn: int,
-    evidence_ref: str,
     environment: Mapping[str, str] | None = None,
-    *,
-    local_provider: LLMExplanationProvider | None = None,
-) -> ExplanationClaim | None:
+) -> WeakSquare | None:
     binary = engine_path(environment)
     if not binary:
         return None
@@ -42,8 +41,31 @@ async def theme_for_line(
         _assessment_slot.release()
     if result.group != 25 or result.score_cp_white is None or result.score_cp_white * cp_white <= 0:
         return None
+    return example
+
+
+async def theme_for_line(
+    fen: str,
+    line: Sequence[str],
+    score_cp_from_turn: int,
+    evidence_ref: str,
+    environment: Mapping[str, str] | None = None,
+    *,
+    local_provider: LLMExplanationProvider | None = None,
+    client: httpx.AsyncClient | None = None,
+    voice: NarratorVoice | None = None,
+) -> ExplanationClaim | None:
+    """Check and word a standalone line for Game Review."""
+    idea = await reviewed_idea_for_line(fen, line, score_cp_from_turn, environment)
+    if idea is None:
+        return None
     return await voice_reviewed_idea(
-        example, evidence_ref, local_provider=local_provider, environment=environment
+        idea,
+        evidence_ref,
+        local_provider=local_provider,
+        environment=environment,
+        client=client,
+        voice=voice,
     )
 
 

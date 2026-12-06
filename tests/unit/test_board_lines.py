@@ -14,7 +14,7 @@ import pytest
 from chess_lesson_spec import ExplanationClaim
 
 from spot64.chess.analysis.models import EngineAnalysis
-from spot64.explanations import reviewed_groups, reviewed_theme
+from spot64.explanations import assembly, reviewed_groups, reviewed_theme
 from spot64.explanations.board_lines import (
     BOARD_SCHEMA_PATH,
     COMPARISON_EVIDENCE_ID,
@@ -36,6 +36,7 @@ from spot64.explanations.validator import (
     GroundedExplanationValidationError,
     validate_generated_explanation,
 )
+from spot64.explanations.voice import voice_rules
 from spot64.providers.llm import ExplanationRequest, LLMProviderError, local_ollama
 from spot64.providers.llm.config import MAX_CONCURRENT_CALLS_ENV
 from spot64.providers.llm.contracts import GeneratedExplanation
@@ -108,6 +109,157 @@ async def test_weak_square_leads_the_text_and_first_clickable_claim(
         replay.push_uci(move)
     assert replay.piece_at(chess.E6) == chess.Piece(chess.QUEEN, chess.WHITE)
     assert chess.E6 in replay.checkers()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("lead_ok", "detail_outcome", "source", "reason"),
+    [
+        (True, "valid", "narrator", None),
+        (True, "unavailable", "mixed", "provider_error"),
+        (True, "truncated", "mixed", "provider_error"),
+        (True, "unsupported", "mixed", "chess_token_outside_slot"),
+        (False, "valid", "mixed", "unsupported_claim"),
+        (False, "unavailable", "template", "provider_error"),
+    ],
+)
+async def test_board_uses_one_client_and_voice_and_labels_the_wording_shown(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    lead_ok: bool,
+    detail_outcome: str,
+    source: str,
+    reason: str | None,
+) -> None:
+    monkeypatch.setattr(
+        reviewed_theme,
+        "assessment",
+        AsyncMock(return_value=reviewed_groups.Assessment("assigned", 346, group=25)),
+    )
+
+    def unexpected_client(*_args: object) -> None:
+        pytest.fail("The operator client was already supplied")
+
+    monkeypatch.setattr(assembly, "DeadlineClient", unexpected_client)
+    config = tmp_path / "operator.toml"
+    config.write_text(
+        '[llm]\nprovider="ollama"\nmodel="test"\nbase_url="http://127.0.0.1"\nvoice="terse"\n'
+    )
+    env = {"SPOT64_LLM_CONFIG": str(config), "SPOT64_COACH_STOCKFISH_PATH": "/recorded/sf11"}
+    calls: list[str] = []
+
+    def reply(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        assert payload["messages"][0]["content"].endswith(voice_rules("playful"))
+        frames = payload["format"]["$defs"]["ExplanationClaim"]["properties"]["text"].get("enum")
+        if frames:
+            calls.append("lead")
+            claim = _claim(frames[0] if lead_ok else "Unsupported claim", "idea", ())
+        else:
+            calls.append("detail")
+            if detail_outcome == "unavailable":
+                return httpx.Response(503)
+            if detail_outcome == "truncated":
+                # SmolLM2 ended its full-line JSON in the middle of a string.
+                return httpx.Response(200, json={"message": {"content": '{"claims":[{"text":"'}})
+            text = (
+                "The first move is {first:line-1}." if detail_outcome == "valid" else "A rook wins."
+            )
+            claim = _claim(text, "line-1", ())
+        body = GeneratedExplanation(claims=(claim,)).model_dump_json()
+        return httpx.Response(200, json={"message": {"content": body}})
+
+    facts = _blackburne_facts(_DISPLAYED)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(reply)) as client:
+        result = await resolve_board_lines_explanation(
+            facts, environment=env, client=client, voice="playful"
+        )
+    assert calls == ["lead", "detail"]
+    assert (result.source, result.fallback_reason) == (source, reason)
+    lead, *details = result.explanation.claims
+    assert lead.line == tuple(_DISPLAYED[:2])
+    assert lead.text.startswith("Where can" if lead_ok else "With 20. Qe6+")
+    if detail_outcome == "valid":
+        assert [c.text for c in details] == ["The first move is 19...Bxd1."]
+    else:
+        assert details == template_board_explanation(facts).claims
+
+
+@pytest.mark.asyncio
+async def test_detail_only_gets_the_time_left_by_the_accepted_lead(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(
+        reviewed_theme,
+        "assessment",
+        AsyncMock(return_value=reviewed_groups.Assessment("assigned", 346, group=25)),
+    )
+    config = tmp_path / "operator.toml"
+    config.write_text(
+        '[llm]\nprovider="ollama"\nmodel="test"\nbase_url="http://127.0.0.1"\ntimeout_seconds=0.5\n'
+    )
+    calls = []
+
+    async def reply(request: httpx.Request) -> httpx.Response:
+        frames = json.loads(request.content)["format"]["$defs"]["ExplanationClaim"]["properties"][
+            "text"
+        ].get("enum")
+        # Each response would succeed with a fresh 0.5 s. Only the first fits.
+        calls.append("lead" if frames else "detail")
+        await asyncio.sleep(0.30)
+        claim = _claim(frames[0], "idea", ()) if frames else _claim("{first:line-1}.", "line-1", ())
+        return httpx.Response(
+            200,
+            json={"message": {"content": GeneratedExplanation(claims=(claim,)).model_dump_json()}},
+        )
+
+    env = {"SPOT64_LLM_CONFIG": str(config), "SPOT64_COACH_STOCKFISH_PATH": "/recorded/sf11"}
+    facts = _blackburne_facts(_DISPLAYED)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(reply)) as client:
+        result = await resolve_board_lines_explanation(facts, environment=env, client=client)
+    assert calls == ["lead", "detail"]
+    assert (result.source, result.fallback_reason) == ("mixed", "provider_error")
+    lead, *details = result.explanation.claims
+    assert lead.text.startswith("Follow ") and lead.line == tuple(_DISPLAYED[:2])
+    assert details == template_board_explanation(facts).claims
+
+
+@pytest.mark.asyncio
+async def test_stalled_local_chat_returns_the_verified_template_without_a_second_dispatch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        reviewed_theme,
+        "assessment",
+        AsyncMock(return_value=reviewed_groups.Assessment("assigned", 346, group=25)),
+    )
+    paths: list[str] = []
+
+    async def stall(request: httpx.Request) -> httpx.Response:
+        paths.append(request.url.path)
+        if request.url.path == "/api/tags":
+            return httpx.Response(200, json={"models": [{"name": "local"}]})
+        await asyncio.Event().wait()
+        raise AssertionError("expected cancellation")
+
+    monkeypatch.setattr(
+        local_ollama.httpx, "AsyncHTTPTransport", lambda **_: httpx.MockTransport(stall)
+    )
+    limits = local_ollama.LocalOllamaLimits(operation_seconds=0.1)
+    provider = local_ollama.LocalOllamaExplanationProvider(
+        "local", AsyncMock(return_value=True), limits
+    )
+    facts = _blackburne_facts(_DISPLAYED)
+    env = {"SPOT64_COACH_STOCKFISH_PATH": "/recorded/sf11"}
+    template = await resolve_board_lines_explanation(facts, environment=env)
+    async with asyncio.timeout(2):
+        result = await resolve_board_lines_explanation(
+            facts, environment=env, local_provider=provider
+        )
+    assert paths == ["/api/tags", "/api/chat"]
+    assert result.source == "template" and result.fallback_reason == "provider_error"
+    assert result.explanation == template.explanation
+    assert result.explanation.claims[0].line == tuple(_DISPLAYED[:2])
 
 
 @pytest.mark.asyncio

@@ -15,6 +15,7 @@ via ``narrator_counts`` and ``GET /v1/diagnostics/narrator``.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import threading
@@ -48,6 +49,8 @@ from spot64.providers.llm import ExplanationRequest, LLMMessage, LLMProviderErro
 from spot64.providers.llm.adapters import LLMExplanationProvider
 from spot64.providers.llm.client import DeadlineClient
 from spot64.providers.llm.config import LLMProviderConfig, create_llm_provider
+from spot64.providers.llm.contracts import GeneratedExplanation
+from spot64.providers.llm.local_ollama import LocalOllamaExplanationProvider, LocalOllamaLimits
 
 logger = logging.getLogger(__name__)
 
@@ -263,6 +266,25 @@ async def _attempt_grounded_generation(
     return explanation
 
 
+class _BudgetedProvider:
+    """All generations for this explanation must finish by the same monotonic deadline."""
+
+    def __init__(self, provider: LLMExplanationProvider, seconds: float) -> None:
+        self.provider = provider
+        self.deadline = asyncio.get_running_loop().time() + seconds
+
+    async def generate(self, request: ExplanationRequest) -> GeneratedExplanation:
+        # timeout_at cancels on the next loop tick. Avoid even starting a new
+        # local model probe or HTTP dispatch when the first call used the budget.
+        if asyncio.get_running_loop().time() >= self.deadline:
+            raise LLMProviderError("Explanation deadline expired")
+        try:
+            async with asyncio.timeout_at(self.deadline):
+                return await self.provider.generate(request)
+        except TimeoutError as error:
+            raise LLMProviderError("Explanation deadline expired") from error
+
+
 async def run_with_explanation_provider[T](
     template_result: T,
     attempt: Callable[[LLMExplanationProvider, NarratorVoice], Awaitable[T]],
@@ -285,14 +307,21 @@ async def run_with_explanation_provider[T](
     environment_values = os.environ if environment is None else environment
     raw_path = environment_values.get(OPERATOR_LLM_CONFIG)
     if raw_path is None:
-        if local_provider is not None:
-            local_voice = (
-                local_provider.voice
-                if isinstance(local_provider, LocalNarratorProvider)
-                else DEFAULT_NARRATOR_VOICE
-            )
-            return await attempt(local_provider, voice or local_voice)
-        return template_result
+        if local_provider is None:
+            return template_result
+        local_voice = DEFAULT_NARRATOR_VOICE
+        inner = local_provider
+        if isinstance(local_provider, LocalNarratorProvider):
+            local_voice = local_provider.voice
+            inner = local_provider.provider
+        limits = (
+            inner.limits
+            if isinstance(inner, LocalOllamaExplanationProvider)
+            else LocalOllamaLimits.from_environment(environment_values)
+        )
+        return await attempt(
+            _BudgetedProvider(local_provider, limits.operation_seconds), voice or local_voice
+        )
 
     config = LLMProviderConfig.from_toml(Path(raw_path))
     if config.provider == "template":
@@ -303,13 +332,13 @@ async def run_with_explanation_provider[T](
         provider = create_llm_provider(config, client=client, environment=environment_values)
         if provider is None:
             return template_result
-        return await attempt(provider, operator_voice)
+        return await attempt(_BudgetedProvider(provider, config.timeout_seconds), operator_voice)
 
     async with DeadlineClient(config.timeout_seconds) as owned_client:
         provider = create_llm_provider(config, client=owned_client, environment=environment_values)
         if provider is None:
             return template_result
-        return await attempt(provider, operator_voice)
+        return await attempt(_BudgetedProvider(provider, config.timeout_seconds), operator_voice)
 
 
 async def resolve_explanation(
