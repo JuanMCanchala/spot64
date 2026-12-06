@@ -25,6 +25,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
+- In Game Review, choose the move list layout and text size in Settings. Key moment explanations appear once, and the note below the moves wraps to fit.
 - Analysis Board and Game Review can now explain moves from all 56 coaching groups. Select a cited move to see the pieces and squares that support the idea.
 - Game Review now explains a scored move alongside the engine’s choice. Select **Explain my move** to replay each line. On both Review and Analysis Board, the explanation names the weak square and what the piece can do there when the line supports it. Your narrator voice can change how that idea is worded.
 - On the Analysis Board, **Explain lines** points out a weak square when the best line shows how a piece can use it. Select the explanation to highlight the moves. When only part of the explanation uses your narrator's wording, the board labels the mix.

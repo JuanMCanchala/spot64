@@ -516,10 +516,11 @@ describe('owned move-by-move review', () => {
     expect(screen.getByTestId('review-move-2')).toHaveAttribute('aria-current', 'step');
   });
 
-  it('comments a key moment, and shows its better move only after the attempts are spent', async () => {
+  it('keeps the explanation in Key moments and shows the better move after attempts are spent', async () => {
     const review = makeGameReview();
     const view = render(<AnalysisScreen gameId="game-1" />);
-    expect(await screen.findByTestId('review-move-list')).toHaveTextContent(reviewLesson.explanation.text);
+    expect(await screen.findByTestId('review-move-list')).not.toHaveTextContent(reviewLesson.explanation.text);
+    expect(screen.getByTestId('review-key-moment-3')).toHaveTextContent(reviewLesson.explanation.text);
     expect(screen.queryByRole('button', { name: 'Variation: 2. Nf3' })).not.toBeInTheDocument();
     view.unmount();
     review.key_moments[0].attempts_remaining = 0;

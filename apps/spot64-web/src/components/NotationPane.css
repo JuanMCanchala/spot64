@@ -52,7 +52,6 @@
 .analysis-screen .notation-tabs > button[aria-pressed='true'] { color: var(--ink); background: var(--field); border-color: var(--line); border-bottom-color: var(--field); }
 .notation-zoom { display: flex; }
 .analysis-screen .notation-zoom > button { padding-inline: 4px; }
-.analysis-screen .notation-head > .notation-start[aria-current] { color: var(--ink); text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: .25em; }
 .analysis-screen .notation-head button:focus-visible { outline-offset: -2px; }
 .material-line { flex: none; display: flex; align-items: center; gap: var(--space-2); max-width: none; min-height: 30px; margin: 0; padding: 2px 12px; color: var(--muted); border-top: 1px solid var(--line); background: var(--surface) var(--tex-grain); font-size: var(--type-label); }
 .material-line__pieces { color: var(--ink); font-size: 17px; letter-spacing: -.12em; }

@@ -115,10 +115,12 @@ test('keyboard review selection is read-only and maintains 320px reflow', async 
   await page.goto(`/games/${id}/analysis`);
   await expect(page.getByRole('heading', { name: 'Game review' })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Move (UCI or SAN)' })).toHaveCount(0);
-  const initial = page.getByRole('button', { name: 'Initial position', exact: true }).first();
-  await tabTo(page, initial);
+  const firstMove = page.getByTestId('review-move-1');
+  await tabTo(page, firstMove);
   await page.keyboard.press('Enter');
-  await expect(initial).toHaveAttribute('aria-current', 'step');
+  await expect(firstMove).toHaveAttribute('aria-current', 'step');
+  await page.keyboard.press('Home');
+  await expect(page.getByTestId('review-graph-ply-0')).toHaveAttribute('aria-pressed', 'true');
   await reflow(page);
   await testInfo.attach('review-tree', { body: await page.locator('main').ariaSnapshot(), contentType: 'text/plain' });
 });

@@ -14,7 +14,6 @@ interface MoveExtras {
   mark?: ReactNode;
   /** Read by a screen reader only, after the button. */
   note?: ReactNode;
-  comment?: ReactNode;
 }
 
 interface Props extends Omit<ComponentPropsWithoutRef<'ol'>, 'onSelect'> {
@@ -72,20 +71,19 @@ function Variation({ tree, start, selected, onSelect }: Pick<Props, 'tree' | 'se
 }
 
 /** The notation with its tabs, its zoom and the material line. */
-export function NotationFrame({ fen, head, children, foot }: { fen: string; head?: ReactNode; children: ReactNode; foot?: ReactNode }) {
+export function NotationFrame({ fen, showDisplayControls = true, children, foot }: { fen: string; showDisplayControls?: boolean; children: ReactNode; foot?: ReactNode }) {
   const [style, setStyle] = useState(readNotationStyle);
   const change = (next: Parameters<typeof saveNotationStyle>[0]) => setStyle(saveNotationStyle(next).style);
   const view = (layout: typeof style.layout, label: string) => <button type="button" aria-pressed={style.layout === layout}
     onClick={() => change({ layout })}>{label}</button>;
   return <>
-    <div className="notation-head">
+    {showDisplayControls && <div className="notation-head">
       <div className="notation-tabs" role="group" aria-label="Moves shown as">{view('notation', 'Notation')}{view('sheet', 'Score sheet')}</div>
-      {head}
       <div className="notation-zoom" role="group" aria-label="Size of the notation">
-        <button type="button" aria-label="Smaller" title="Smaller" disabled={style.size <= NOTATION_SIZES.min} onClick={() => change({ size: style.size - NOTATION_SIZES.step })}>A−</button>
-        <button type="button" aria-label="Larger" title="Larger" disabled={style.size >= NOTATION_SIZES.max} onClick={() => change({ size: style.size + NOTATION_SIZES.step })}>A+</button>
+        <button type="button" aria-label="Smaller" title="Smaller" disabled={style.size <= NOTATION_SIZES.min} onClick={() => change({ size: Math.max(NOTATION_SIZES.min, style.size - NOTATION_SIZES.step) })}>A−</button>
+        <button type="button" aria-label="Larger" title="Larger" disabled={style.size >= NOTATION_SIZES.max} onClick={() => change({ size: Math.min(NOTATION_SIZES.max, style.size + NOTATION_SIZES.step) })}>A+</button>
       </div>
-    </div>
+    </div>}
     <div className="notation-body" data-layout={style.layout}>{children}</div>
     <MaterialLine fen={fen} />
     {foot}
@@ -123,7 +121,7 @@ export function NotationPane({ tree, selected, onSelect, initial = false, extras
     const node = tree.nodes[next];
     const white = whiteMoved(tree, next);
     const extra = extras?.(next) ?? {};
-    const comment = extra.comment ?? node.comment;
+    const comment = node.comment;
     const number = printedNumber(tree, next);
     const broken = Boolean(comment) || sides.length > 0;
     items.push(<li key={next} {...extra.item} data-side={white ? 'white' : 'black'}>
