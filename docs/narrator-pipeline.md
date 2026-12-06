@@ -415,6 +415,10 @@ On this machine every ply up to 8 is scored well inside the deadline. On a slowe
 
 The narrator writes prose with named slots; code writes every chess token. For example the claim text `You played {played}, but {capture:best}.` renders as `You played Nf3, but Bxg5 captures the black queen on g5.` Module: `src/spot64/explanations/slots.py`.
 
+**Reviewed weak-square lead.** The Board and Game Review adapters pass the checked weak-square result, the evidence ID for the displayed line and the existing owner-authorized provider to `voice_reviewed_idea` in `explanations/reviewed_voice.py`. The reviewed result supplies the actor and origin, entry square and colour, numbered move, consequence and pawn-cover evidence. For this lead, the model chooses between two wordings in the configured voice. The claim schema lists both. The server independently requires one of those wordings in a single observed claim with an empty model-supplied line, the prompt's evidence reference and disclosure level 1. It fills the slots with `render_slot_text` and uses the caller's actual evidence ID and the checked UCI prefix. A failed request or validation returns the detector's full original claim. The [user guide](user-guide.md#optional-local-explanation-wording) shows the same position in two voices and with built-in wording.
+
+To exercise the Settings grant, two voices and revocation with a real local model, set `SPOT64_TEST_REVIEWED_VOICE_MODEL` to its installed Ollama name (including the tag) and run `uv run pytest tests/integration/test_explanation_settings.py -k installed_model_words_reviewed_idea`. The test uses a disposable player and database.
+
 **Why.** The slot approach allows chess tokens to be rendered from verified facts rather than generated as prose.
 
 ### Catalogue

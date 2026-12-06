@@ -560,6 +560,14 @@ Before you turn on the language model, you can choose an **Explanation voice**:
 | Terse | few words, no filler |
 | Playful | light and cheerful |
 
+On **Analysis Board → Explain lines** and in **Game Review**, a reviewed weak-square explanation uses the voice you chose. For example, in Blackburne–Wilson, Black plays `19...Bxd1` before White's queen enters on e6. These are two readings from the local narrator and the built-in reading for that same line.
+
+| Terse | Playful | Built-in |
+| --- | --- | --- |
+| White’s queen on e5 reaches the light square e6 with 20. Qe6+ and checks the king on g8. | Where can White’s queen on e5 get in? Try the light square e6. With 20. Qe6+, it checks the king on g8. | With 20. Qe6+, White’s queen moves from e5 to the light square e6 and checks the king on g8. |
+
+All three finish with “After that move, no black pawn guards e6, and none can reach a square that guards it just by moving straight ahead.” You can replay both plies in every version. If you choose built-in wording, the model is unavailable, or its text fails validation, you get the complete built-in reading.
+
 The voice changes only the tone of the words around the engine facts. Every move, evaluation and other chess fact still comes from the engine, and the same checks apply to every voice. To change the voice, choose **Look for a language model on this computer** again, choose the voice, and select **Use this language model** again. An operator sets the voice with `voice` in the `[llm]` table of the configuration file.
 
 **Use built-in wording** turns it off; that prevents new evidence requests from being dispatched; requests already dispatched cannot be recalled, and saved explanations do not change. The choice belongs to the current player on this installation. Resetting learning keeps it, exporting/restoring an account does not transfer it, and deleting the account removes it. In an operator-run installation with explicit explanation configuration, the operator's choice takes precedence.
