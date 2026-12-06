@@ -1,4 +1,19 @@
 {
+  "provenance": {
+    "commit": "8cca0b6a0209f51ab6c35edf5fa6ca00335af822",
+    "dirty": false,
+    "config_sha256": "687b1b83e6923473f2ac48f4da942a6db490027afce3a558e9478d224480421b",
+    "inputs_sha256": {
+      "factor-clusters-v1/signed-score-patterns/half-pawn/big-cluster/four-tests/explore-56/assignments.csv": "c3778db9d755a48ac521432d7bf7d47f6644532bd6d8070245d127c75369e2c1",
+      "factor-clusters-v1/signed-score-patterns/half-pawn/big-cluster/four-tests/explore-56/motif-map/review/all-groups.html": "38aa0d0f17e98b9d52ea3f0426a280f00307ff2476dd8080a26425ec8d6ecc97",
+      "coach-experiment-v1/game_split.csv": "41690f370e9bfcc5ccbad8bbc8e4b471c161403f8cfed50a42631b17824b8294",
+      "registry.sqlite": "3242e77fb699e83d71da99d83551682f99f12d43d6286e8e30138d85e6607f75"
+    },
+    "book_readings_sha256": "155a95ecec895aef9073cd34939bbde2ed5d08eeb9d6028cf2b8c8df758fbb1a",
+    "evaluator_sha256": "9cede43a56624c792a33525c8e9d253c5f83858c2f9f7ccd236bf596673a4bdf",
+    "detector_sha256": "45b2cb1153c207fbd1f1fe4fcd600612aef7c6415a456b308845f7ab1d1a7bca",
+    "network_sha256": null
+  },
   "engine": {
     "contempt": 0,
     "depth": 12,
@@ -41,7 +56,9 @@
       "note_id": 2484,
       "attached": "a5",
       "relation": "into",
-      "note": "It is curious that this plausible move leads to the inevitable loss of the game. 22. ....P—K 4 would also be bad, because of 23. Kt×P!, etc. On the other hand, 22. ....R×R; 23. Q×R, B—R 3!, or 23. R×R, P—K 4, would have yielded Black a satisfactory defence, temporarily at least."
+      "note": "It is curious that this plausible move leads to the inevitable loss of the game. 22. ....P—K 4 would also be bad, because of 23. Kt×P!, etc. On the other hand, 22. ....R×R; 23. Q×R, B—R 3!, or 23. R×R, P—K 4, would have yielded Black a satisfactory defence, temporarily at least.",
+      "book_judgment": "Different idea",
+      "book_reason": "Alekhine gives alternatives to the previous pawn move and shows how Black could defend."
     },
     {
       "id": 5571,
@@ -62,7 +79,9 @@
       "note_id": 3457,
       "attached": "Nb7",
       "relation": "from",
-      "note": "(k) Serving two purposes. Bardeleben suggests instead Kt—K 5. Is it good?"
+      "note": "(k) Serving two purposes. Bardeleben suggests instead Kt—K 5. Is it good?",
+      "book_judgment": "Too little to judge",
+      "book_reason": "The author says Nb7 serves two purposes but names neither."
     },
     {
       "id": 7349,
@@ -83,7 +102,9 @@
       "note_id": 4552,
       "attached": "f5",
       "relation": "from",
-      "note": "The commencement of a very great and admirable combination. (Steinitz.)"
+      "note": "The commencement of a very great and admirable combination. (Steinitz.)",
+      "book_judgment": "Too little to judge",
+      "book_reason": "The book calls f5 the start of a combination. It names no target square."
     },
     {
       "id": 10640,
@@ -104,7 +125,9 @@
       "note_id": 6570,
       "attached": "Rad8",
       "relation": "into",
-      "note": "To play B xKt here would leave Bishops of opposite colours and would have given Black drawing chances."
+      "note": "To play B xKt here would leave Bishops of opposite colours and would have given Black drawing chances.",
+      "book_judgment": "Different idea",
+      "book_reason": "The note says an exchange would leave opposite-coloured bishops and give Black drawing chances."
     },
     {
       "id": 11347,
@@ -125,7 +148,9 @@
       "note_id": 7154,
       "attached": "Nhxf5",
       "relation": "from",
-      "note": "Black on the previous move should have played BxKt first before offering exchanges."
+      "note": "Black on the previous move should have played BxKt first before offering exchanges.",
+      "book_judgment": "Different idea",
+      "book_reason": "The author explains the order in which Black should have exchanged pieces on the previous move."
     },
     {
       "id": 12942,
@@ -146,7 +171,9 @@
       "note_id": 8364,
       "attached": "Qd6",
       "relation": "from",
-      "note": "The best reply."
+      "note": "The best reply.",
+      "book_judgment": "Too little to judge",
+      "book_reason": "The author calls Qd6 best without giving a reason."
     },
     {
       "id": 13429,
@@ -167,7 +194,9 @@
       "note_id": 8682,
       "attached": "Nd5",
       "relation": "from",
-      "note": "Surely P. to K. 4 would be much stronger."
+      "note": "Surely P. to K. 4 would be much stronger.",
+      "book_judgment": "Too little to judge",
+      "book_reason": "The author prefers the pawn move e4, which also begins the engine line, without saying why."
     },
     {
       "id": 14455,
@@ -188,7 +217,9 @@
       "note_id": 9410,
       "attached": "Qf6",
       "relation": "into",
-      "note": "Not good, P. to K. Kt. 3 was necessary."
+      "note": "Not good, P. to K. Kt. 3 was necessary.",
+      "book_judgment": "Too little to judge",
+      "book_reason": "The author recommends a pawn move instead of Qf6 without explaining what it would guard."
     },
     {
       "id": 15838,
@@ -209,7 +240,9 @@
       "note_id": 10299,
       "attached": "Qf3",
       "relation": "into",
-      "note": "This and the next few moves of the Queen does not advance White's game. Q to R 5, followed by P to B 4 or K R to K sq according to Black's move, would have been a stronger line of play."
+      "note": "This and the next few moves of the Queen does not advance White's game. Q to R 5, followed by P to B 4 or K R to K sq according to Black's move, would have been a stronger line of play.",
+      "book_judgment": "Different idea",
+      "book_reason": "The author says White lost time with the queen and suggests a different plan for the queen and rook or pawn."
     },
     {
       "id": 18996,
@@ -230,7 +263,9 @@
       "note_id": 12349,
       "attached": "Rxf3",
       "relation": "from",
-      "note": "Bold and good."
+      "note": "Bold and good.",
+      "book_judgment": "Too little to judge",
+      "book_reason": "The book praises the rook capture without giving a reason."
     },
     {
       "id": 20386,
@@ -251,7 +286,9 @@
       "note_id": 13310,
       "attached": "fxe4",
       "relation": "from",
-      "note": "Variation—\n20. K. Kt. to K. B’s 3rd.\n21. K. R. takes K. B’s P. 21. K. Kt. takes K’s B.\n22. K. R. takes K’s R. (ch.) 22. Q. takes K’s R.\n23. K. P. takes K’s Kt. 23. R. takes P.\n24. P. to K’s 4th. 24. R. to Q’s 5th.\n25. Q. takes K’s P. 25. R. takes Q. R’s P.\n26. B. to K. B’s sq.\nWith the advantage."
+      "note": "Variation—\n20. K. Kt. to K. B’s 3rd.\n21. K. R. takes K. B’s P. 21. K. Kt. takes K’s B.\n22. K. R. takes K’s R. (ch.) 22. Q. takes K’s R.\n23. K. P. takes K’s Kt. 23. R. takes P.\n24. P. to K’s 4th. 24. R. to Q’s 5th.\n25. Q. takes K’s P. 25. R. takes Q. R’s P.\n26. B. to K. B’s sq.\nWith the advantage.",
+      "book_judgment": "Too little to judge",
+      "book_reason": "The book gives a variation and an assessment without identifying what makes a square weak."
     },
     {
       "id": 21735,
@@ -272,7 +309,9 @@
       "note_id": 14292,
       "attached": "Bd3",
       "relation": "from",
-      "note": "This Bishop ought to have been played to K. B's 3rd."
+      "note": "This Bishop ought to have been played to K. B's 3rd.",
+      "book_judgment": "Too little to judge",
+      "book_reason": "The book recommends Bf3, the first engine move, without explaining the bishop's purpose there."
     },
     {
       "id": 22327,
@@ -293,7 +332,9 @@
       "note_id": 14678,
       "attached": "Kg8",
       "relation": "from",
-      "note": "Part of a profound and beautiful combination, which never could be perfected while the K. stood at his R's sq."
+      "note": "Part of a profound and beautiful combination, which never could be perfected while the K. stood at his R's sq.",
+      "book_judgment": "Different idea",
+      "book_reason": "Staunton explains why Black moved the king. In the engine line the knight later attacks the rook, which moves to b1."
     },
     {
       "id": 22410,
@@ -314,7 +355,9 @@
       "note_id": 14734,
       "attached": "hxg6",
       "relation": "into",
-      "note": "He would have done better by taking the Kt., ex. gr.— 27. Q. takes Kt. 27. B. takes Kt. 28. R. takes B. (best.) 28. R. takes Kt. 29. B. takes R. And Black's advantage is not so evident as in the text."
+      "note": "He would have done better by taking the Kt., ex. gr.— 27. Q. takes Kt. 27. B. takes Kt. 28. R. takes B. (best.) 28. R. takes Kt. 29. B. takes R. And Black's advantage is not so evident as in the text.",
+      "book_judgment": "Different idea",
+      "book_reason": "The author compares captures and gives a series of exchanges in which Black's advantage is less clear."
     },
     {
       "id": 24052,
@@ -335,7 +378,9 @@
       "note_id": 15626,
       "attached": "Rde1",
       "relation": "into",
-      "note": "No advantage could have accrued from attacking the Q. with the K. B. P., either now or on the following move, as White might immediately have challenged an exchange of Queens at his K. Kt.’s 4th."
+      "note": "No advantage could have accrued from attacking the Q. with the K. B. P., either now or on the following move, as White might immediately have challenged an exchange of Queens at his K. Kt.’s 4th.",
+      "book_judgment": "Different idea",
+      "book_reason": "The note explains how White could offer a queen exchange in answer to a pawn attack."
     },
     {
       "id": 24307,
@@ -356,7 +401,9 @@
       "note_id": 15784,
       "attached": "Be3",
       "relation": "from",
-      "note": "If Kt. to Kt.’s 6th, White replies with Kt. to K’s 7th (ch.), and wins at least, a Piece."
+      "note": "If Kt. to Kt.’s 6th, White replies with Kt. to K’s 7th (ch.), and wins at least, a Piece.",
+      "book_judgment": "Different idea",
+      "book_reason": "The note gives a reply to a knight move. In the engine line the bishop takes the rook on f1 one move after attacking it."
     },
     {
       "id": 24439,
@@ -377,7 +424,9 @@
       "note_id": 15866,
       "attached": "f4",
       "relation": "from",
-      "note": "A great point for Black as it opens his game, and allows every Piece to have a share in the contest."
+      "note": "A great point for Black as it opens his game, and allows every Piece to have a share in the contest.",
+      "book_judgment": "Different idea",
+      "book_reason": "The author credits the pawn move with opening lines so that all the pieces can play."
     },
     {
       "id": 25260,
@@ -398,7 +447,9 @@
       "note_id": 16366,
       "attached": "Nb5",
       "relation": "from",
-      "note": "Very cleverly played, as it wins a Pawn at the least."
+      "note": "Very cleverly played, as it wins a Pawn at the least.",
+      "book_judgment": "Too little to judge",
+      "book_reason": "Staunton says Nb5 wins at least a pawn. He gives no reason for the later knight entry on c7."
     },
     {
       "id": 26952,
@@ -419,7 +470,9 @@
       "note_id": 17382,
       "attached": "Kxf7",
       "relation": "into",
-      "note": "By taking with the Rook, he would have lost it in exchange for a Bishop."
+      "note": "By taking with the Rook, he would have lost it in exchange for a Bishop.",
+      "book_judgment": "Different idea",
+      "book_reason": "The author compares recaptures on f7. Taking with the rook would cost it for a bishop."
     },
     {
       "id": 27254,
@@ -440,7 +493,9 @@
       "note_id": 17564,
       "attached": "Nf5",
       "relation": "from",
-      "note": "The opening of this game has many points of interest and novelty, and appears to have been played with great care by both parties."
+      "note": "The opening of this game has many points of interest and novelty, and appears to have been played with great care by both parties.",
+      "book_judgment": "Too little to judge",
+      "book_reason": "The note praises both players' handling of the opening without naming a square or a threat."
     },
     {
       "id": 29430,
@@ -461,7 +516,9 @@
       "note_id": 19073,
       "attached": "Ba5",
       "relation": "from",
-      "note": "An attacking move that needs attention."
+      "note": "An attacking move that needs attention.",
+      "book_judgment": "Too little to judge",
+      "book_reason": "The author calls Ba5 an attacking move without identifying its target."
     },
     {
       "id": 29578,
@@ -482,7 +539,9 @@
       "note_id": 19185,
       "attached": "Nd4",
       "relation": "from",
-      "note": "This is a useless move, although a Pawn ahead his game is difficult. P - KR 3 was as good as anything else."
+      "note": "This is a useless move, although a Pawn ahead his game is difficult. P - KR 3 was as good as anything else.",
+      "book_judgment": "Too little to judge",
+      "book_reason": "The author calls Nd4 useless and suggests a pawn move without explaining the reason."
     },
     {
       "id": 29693,
@@ -503,7 +562,9 @@
       "note_id": 19267,
       "attached": "Nh8",
       "relation": "from",
-      "note": "Hoping that his King may steal over to the Queen's side."
+      "note": "Hoping that his King may steal over to the Queen's side.",
+      "book_judgment": "Different idea",
+      "book_reason": "The author explains the knight retreat as an attempt to let the king reach the queenside."
     },
     {
       "id": 30118,
@@ -524,7 +585,9 @@
       "note_id": 19558,
       "attached": "Nf5",
       "relation": "from",
-      "note": "The beginning of a combination which proves unsound."
+      "note": "The beginning of a combination which proves unsound.",
+      "book_judgment": "Too little to judge",
+      "book_reason": "The author calls the combination unsound without giving the refutation."
     },
     {
       "id": 30660,
@@ -545,7 +608,9 @@
       "note_id": 19925,
       "attached": "g6",
       "relation": "from",
-      "note": "Weakening, but he could do no better."
+      "note": "Weakening, but he could do no better.",
+      "book_judgment": "Too little to judge",
+      "book_reason": "The book calls g6 weakening without naming a square. Stockfish starts with h6."
     },
     {
       "id": 31208,
@@ -566,7 +631,9 @@
       "note_id": 20286,
       "attached": "Qxe5",
       "relation": "into",
-      "note": "The Manchester Evening News thus described the effect of this stroke: \"The onlookers who had been watching the game entirely from Mr. Wilson's point of view, and evidently thought the blindfold player was getting the worst of it, were quite startled by this little bit of Morphy\"."
+      "note": "The Manchester Evening News thus described the effect of this stroke: \"The onlookers who had been watching the game entirely from Mr. Wilson's point of view, and evidently thought the blindfold player was getting the worst of it, were quite startled by this little bit of Morphy\".",
+      "book_judgment": "Too little to judge",
+      "book_reason": "The note records the spectators' surprise at White's previous capture. The check comes after Black's bishop takes the rook on d1."
     },
     {
       "id": 31226,
@@ -587,7 +654,9 @@
       "note_id": 20300,
       "attached": "Qxe5",
       "relation": "from",
-      "note": "Black must lose a Pawn whatever he does."
+      "note": "Black must lose a Pawn whatever he does.",
+      "book_judgment": "Too little to judge",
+      "book_reason": "The note predicts a pawn loss. The bishop takes a pawn on f7 with check, but the author gives no reason involving its pawn guard."
     },
     {
       "id": 31337,
@@ -608,7 +677,9 @@
       "note_id": 20377,
       "attached": "Ne3",
       "relation": "into",
-      "note": "Much better than winning the exchange."
+      "note": "Much better than winning the exchange.",
+      "book_judgment": "Too little to judge",
+      "book_reason": "The author prefers Ne3 to winning the exchange without identifying what the knight achieves."
     },
     {
       "id": 31764,
@@ -629,7 +700,9 @@
       "note_id": 20718,
       "attached": "b6",
       "relation": "from",
-      "note": "This, of course, is lost time, but it is difficult to suggest a good move for him. P - QR 4 followed by P - QKt 4 might have been tried."
+      "note": "This, of course, is lost time, but it is difficult to suggest a good move for him. P - QR 4 followed by P - QKt 4 might have been tried.",
+      "book_judgment": "Different idea",
+      "book_reason": "The author discusses Black's b6 and suggests a different pawn plan. The knight check occurs after Stockfish's Qc7 instead."
     },
     {
       "id": 32752,
@@ -650,7 +723,9 @@
       "note_id": 21518,
       "attached": "c4",
       "relation": "into",
-      "note": "Far better than at once capturing the Kt's P., in which case White would have played Q. to B's 2nd, and Black could not have taken the Rook without endangering his Queen."
+      "note": "Far better than at once capturing the Kt's P., in which case White would have played Q. to B's 2nd, and Black could not have taken the Rook without endangering his Queen.",
+      "book_judgment": "Different idea",
+      "book_reason": "The note compares c4 with taking a pawn. It explains how a rook capture in that variation would endanger Black's queen."
     },
     {
       "id": 33225,
@@ -671,7 +746,9 @@
       "note_id": 22037,
       "attached": "f4",
       "relation": "from",
-      "note": "Charmingly played."
+      "note": "Charmingly played.",
+      "book_judgment": "Too little to judge",
+      "book_reason": "The author praises f4 without explaining the move."
     },
     {
       "id": 34136,
@@ -692,7 +769,9 @@
       "note_id": 22863,
       "attached": "gxf6",
       "relation": "into",
-      "note": "If the Black, at his ninth move, instead of taking the doubled pawn, had advanced his king's knight's pawn one square, the White should retire immediately his queen to king's second square, certain of maintaining the given pawn. I say to king's second square, for if the White queen had checked at adversary's king's rook's third square, the Black, by moving his king to its own square, would have forced the queen to move to rook's fourth square to prevent losing her. The losing of the queen is given by Salvio, in the Twentieth Chapter of his Fourth Book in a far more brilliant manner than that given above."
+      "note": "If the Black, at his ninth move, instead of taking the doubled pawn, had advanced his king's knight's pawn one square, the White should retire immediately his queen to king's second square, certain of maintaining the given pawn. I say to king's second square, for if the White queen had checked at adversary's king's rook's third square, the Black, by moving his king to its own square, would have forced the queen to move to rook's fourth square to prevent losing her. The losing of the queen is given by Salvio, in the Twentieth Chapter of his Fourth Book in a far more brilliant manner than that given above.",
+      "book_judgment": "Different idea",
+      "book_reason": "The book examines an alternative to Black's previous pawn capture. Its hypothetical queen check on h6 is a different move from the bishop check in the engine line."
     },
     {
       "id": 34696,
@@ -713,7 +792,9 @@
       "note_id": 23274,
       "attached": "Bb2",
       "relation": "into",
-      "note": "Perhaps either P — B 3 or Kt × B, followed by P — B 3, would have held the game, but, at any rate, Black had an advantage."
+      "note": "Perhaps either P — B 3 or Kt × B, followed by P — B 3, would have held the game, but, at any rate, Black had an advantage.",
+      "book_judgment": "Too little to judge",
+      "book_reason": "The author suggests two defensive tries and assesses Black's advantage without explaining a weak square."
     },
     {
       "id": 35092,
@@ -734,7 +815,9 @@
       "note_id": 23522,
       "attached": "h6",
       "relation": "into",
-      "note": "P — Kt 3 was much better. White would then have played Q — B 3!"
+      "note": "P — Kt 3 was much better. White would then have played Q — B 3!",
+      "book_judgment": "Different idea",
+      "book_reason": "Capablanca recommends a different pawn move on the preceding turn and gives White's queen reply. He does not describe the queen entry on h7 in the position shown."
     },
     {
       "id": 37907,
@@ -755,7 +838,9 @@
       "note_id": 26608,
       "attached": "Rd8",
       "relation": "into",
-      "note": "We think that Black would have been safer, nevertheless, with his King by O—O—O than on the other wing, where he is driven to take shelter subsequently. His Rook is also an obstruction now for his QB, which subsequently has to be posted at Q sq."
+      "note": "We think that Black would have been safer, nevertheless, with his King by O—O—O than on the other wing, where he is driven to take shelter subsequently. His Rook is also an obstruction now for his QB, which subsequently has to be posted at Q sq.",
+      "book_judgment": "Different idea",
+      "book_reason": "The author weighs king safety after castling and the rook blocking its own bishop."
     },
     {
       "id": 38486,
@@ -776,7 +861,9 @@
       "note_id": 27068,
       "attached": "Ng3",
       "relation": "into",
-      "note": "An error which is severely punished. B—B3, followed by B—Q2, was the right play."
+      "note": "An error which is severely punished. B—B3, followed by B—Q2, was the right play.",
+      "book_judgment": "Too little to judge",
+      "book_reason": "The author calls Ng3 a mistake and gives a bishop manoeuvre without saying how Ng3 is punished."
     },
     {
       "id": 39493,
@@ -797,7 +884,9 @@
       "note_id": 27706,
       "attached": "c5",
       "relation": "into",
-      "note": "Black's pieces are now much blocked, but, in our opinion, the advance in the text weakened too much the QP for the ending, and we would have preferred P—KB4, followed by P—KKt4, which eventually reserved the option for White of effecting a breach in the Q centre by P—Q5, after removing K—Kt sq."
+      "note": "Black's pieces are now much blocked, but, in our opinion, the advance in the text weakened too much the QP for the ending, and we would have preferred P—KB4, followed by P—KKt4, which eventually reserved the option for White of effecting a breach in the Q centre by P—Q5, after removing K—Kt sq.",
+      "book_judgment": "Different idea",
+      "book_reason": "The author weighs the weakness of the queen's pawn in an ending against the chance of a later pawn break."
     },
     {
       "id": 41955,
@@ -818,7 +907,9 @@
       "note_id": 29282,
       "attached": "Nd4",
       "relation": "from",
-      "note": "There was hardly anything better, bad as this is."
+      "note": "There was hardly anything better, bad as this is.",
+      "book_judgment": "Too little to judge",
+      "book_reason": "The author says White had little choice without explaining what makes Nd4 bad."
     },
     {
       "id": 42742,
@@ -839,7 +930,9 @@
       "note_id": 29769,
       "attached": "Re5",
       "relation": "into",
-      "note": "An excellent move which, by attacking the KBP once more, compels White to shut his Queen out of play by the advance of the KtP."
+      "note": "An excellent move which, by attacking the KBP once more, compels White to shut his Queen out of play by the advance of the KtP.",
+      "book_judgment": "Different idea",
+      "book_reason": "The book says the renewed attack on the bishop's pawn forces a pawn advance that shuts White's queen out of play. The engine line starts with a knight move instead."
     },
     {
       "id": 43181,
@@ -860,7 +953,9 @@
       "note_id": 30047,
       "attached": "Qxf2+",
       "relation": "from",
-      "note": "White was nicely caught to lose two Pawns anyhow, and in such a position Black need not have hurried to exchange Queens, and might have well proceeded with 10...Q—K5 ch.; 11 K—Q sq. (or 11 B—K3, 11 Q x BP ch.; 12 K—B3, 12 Q—K5 ch.; 13 K—K2, 13 Kt—B3, with a fine attack), 11...B—B6; 12 K—Kt sq., 12 B x P, with a much more easily won game than he obtained in actual play."
+      "note": "White was nicely caught to lose two Pawns anyhow, and in such a position Black need not have hurried to exchange Queens, and might have well proceeded with 10...Q—K5 ch.; 11 K—Q sq. (or 11 B—K3, 11 Q x BP ch.; 12 K—B3, 12 Q—K5 ch.; 13 K—K2, 13 Kt—B3, with a fine attack), 11...B—B6; 12 K—Kt sq., 12 B x P, with a much more easily won game than he obtained in actual play.",
+      "book_judgment": "Same continuation",
+      "book_reason": "Steinitz gives the queen check on e4 as an alternative to exchanging queens and continues with Kd1 and Bc3, as Stockfish does. He describes the attack without attributing it to the pawn guard."
     }
   ]
 }

@@ -1,4 +1,5 @@
 import json
+from collections import Counter
 from pathlib import Path
 
 import chess
@@ -6,9 +7,11 @@ import pytest
 
 from benchmarks.factor_calibration.evaluate_weak_squares import (
     ASSIGNMENTS,
+    INPUT_SHA256,
     evaluate,
     select_positions,
 )
+from benchmarks.factor_calibration.record_positions import config_sha256
 from spot64.explanations.weak_squares import find_weak_square
 
 CASES = Path(__file__).resolve().parents[2] / "benchmarks/factor_calibration/weak-square-cases.json"
@@ -104,7 +107,7 @@ def test_selection_uses_lowest_id_and_every_family_touching_review():
 
 
 def test_evaluator_rejects_a_changed_group_even_if_the_board_is_identical(tmp_path, monkeypatch):
-    from benchmarks.factor_calibration.evaluate_weak_squares import INPUT_SHA256, file_sha256
+    from benchmarks.engines.compat import file_sha256
 
     path = tmp_path / ASSIGNMENTS
     path.parent.mkdir(parents=True)
@@ -114,3 +117,29 @@ def test_evaluator_rejects_a_changed_group_even_if_the_board_is_identical(tmp_pa
     path.write_text(assignment.replace(",25,", ",24,"), encoding="utf-8")
     with pytest.raises(ValueError, match="assignments.csv differs"):
         evaluate(tmp_path)
+
+
+def test_published_run_identifies_its_inputs_and_compares_every_note():
+    run = json.loads(CASES.read_text(encoding="utf-8"))
+    identity = run["provenance"].copy()
+    assert len(identity.pop("commit")) == 40
+    assert identity.pop("dirty") is False
+    digest = identity.pop("config_sha256")
+    assert digest == config_sha256({**identity, "engine": run["engine"]})
+    assert identity["inputs_sha256"] == {path.as_posix(): sha for path, sha in INPUT_SHA256.items()}
+
+    report = CASES.with_name("weak-squares.md").read_text(encoding="utf-8")
+    sections = {s.split(" · ", 1)[0]: s for s in report.split("\n### ")[1:]}
+    cases = run["cases"]
+    assert run["selection"]["matched"] == sum(c["entry_ply"] is not None for c in cases)
+    assert Counter(c["book_judgment"] for c in cases) == {
+        "Different idea": 18,
+        "Same continuation": 1,
+        "Too little to judge": 21,
+    }
+    for case in cases:
+        section = sections[str(case["id"])]
+        assert case["fen"] in section and case["pv_san"] in section
+        assert "<br>".join(case["note"].splitlines()) in section
+        assert case["book_reason"]
+        assert f"{case['book_judgment']}. {case['book_reason']}" in section
