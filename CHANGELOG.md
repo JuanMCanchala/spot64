@@ -9,7 +9,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Added
 
 - For contributors, pull requests move faster. CI runs the UI access checks and pictures as four jobs at once, one per project, keeping each project's pictures as its own `ui-pictures-<project>` artifact, and runs the UI suites only for changes to what a screen can show, not for changes to scripts, Python tests, benchmarks or engine profiles; `UI_PROJECTS=<project> scripts/check.sh ui-access` runs one project locally. Rules 35 to 39 in `CONTRIBUTING.md` ask contributors to run the UI suites locally only for the screens a change touches, to start the next ticket while CI and the review run, to ask for the review as soon as the pull request opens and answer it in one push, and let a reviewed pull request that changes no `CODEOWNERS` path merge itself when `Gate` passes.
-- In Game Review, select one of your scored moves and choose **Explain my move** to replay it beside the engine’s choice. On both Review and Analysis Board, the explanation names the weak square and what the piece can do there when the line supports it. Your narrator voice can change how that idea is worded.
 - Contributors can replay 40 group 25 positions from verified inputs and compare each engine line with the book’s note to see when a piece uses a square that pawns cannot guard.
 - Contributors can assess a fresh position with Stockfish 11 and see its 13 factors, signed score for White, full best line and reviewed group or reason for exclusion.
 - Contributors can replay the 56 reviewed coaching groups against the original Stockfish 11 assessments and see any positions whose group changed.
@@ -21,6 +20,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
+- Game Review now explains a scored move alongside the engine’s choice. Select **Explain my move** to replay each line. On both Review and Analysis Board, the explanation names the weak square and what the piece can do there when the line supports it. Your narrator voice can change how that idea is worded.
 - On the Analysis Board, **Explain lines** points out a weak square when the best line shows how a piece can use it. Select the explanation to highlight the moves. When only part of the explanation uses your narrator's wording, the board labels the mix.
 - For contributors, rule 39 in `CONTRIBUTING.md` now asks you to turn auto-merge off before pushing to a pull request that has it, and to set it again once the new head's review passed, so a pull request can't merge itself before its new "Should fix" items are answered. The same rule now covers every repository of the organisation.
 - The narrator can now word a checked weak-square idea in Coach, Terse or Playful voice. Its helper keeps the caller’s evidence ID and replay moves and returns the original explanation if generation is unavailable or fails validation.
