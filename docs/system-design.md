@@ -75,6 +75,8 @@ The analysis board renders every ply with persisted fast-pass scores, owner-move
 
 Game Review explains a move on request. `POST /v1/games/{game_id}/review/{ply}/explanation` replays the owned game to that ply and reads the analyses named by its review row. Both branches start before the move. When the source search lacks the played move, Review prefixes it to the best legal reply from the reached position and reverses the reply score to the mover’s perspective. Each displayed branch carries its analysis ID and replayable moves. A reviewed weak-square claim must cite that analysis and a prefix of that branch.
 
+Review checks both branches before starting one narrator deadline for the response. If time runs out, each branch keeps its move feedback and either its accepted narration or the built-in wording for its verified idea.
+
 The service creates a durable opportunity, review schedule, and study session before serving an owned persisted lesson. Lesson moves are checked on the server; a verified attempt updates only the matching active skill and review schedule.
 
 Daily Training derives ordering from active mastery, due review, verified attempt history, fatigue, and an exploration floor. Opening Explorer missions remain a separate, ungraded path.

@@ -13,9 +13,14 @@ from spot64.chess.analysis.models import EngineAnalysis, GameMoveReview
 from spot64.chess.boards import board_from
 from spot64.chess.games.models import Game
 from spot64.chess.positions.models import Position
+from spot64.explanations.assembly import run_with_explanation_provider
 from spot64.explanations.board_lines import ScoredLine, scored_legal_lines
-from spot64.explanations.reviewed_theme import theme_for_line
-from spot64.providers.llm import LLMExplanationProvider
+from spot64.explanations.reviewed_theme import reviewed_idea_for_line
+from spot64.explanations.reviewed_voice import generate_reviewed_claim, reviewed_claim
+from spot64.explanations.validator import GroundedExplanationValidationError
+from spot64.explanations.voice import NarratorVoice
+from spot64.explanations.weak_squares import WeakSquare
+from spot64.providers.llm import LLMConfigurationError, LLMExplanationProvider, LLMProviderError
 
 
 @dataclass(frozen=True)
@@ -147,16 +152,9 @@ def _move_description(board: chess.Board, move: chess.Move) -> str:
     return f"{side}’s {chess.piece_name(piece.piece_type)} {action}."
 
 
-async def _branch_read(
-    fen: str, branch: Branch, local_provider: LLMExplanationProvider | None
-) -> ReviewBranchRead:
+def _branch_read(fen: str, branch: Branch, claim: ExplanationClaim | None) -> ReviewBranchRead:
     board = chess.Board(fen)
     ref = str(branch.analysis_id)
-    claim: ExplanationClaim | None = None
-    if branch.score_cp is not None:
-        claim = await theme_for_line(
-            fen, branch.moves, branch.score_cp, ref, local_provider=local_provider
-        )
     if claim and (
         claim.evidence_ref != ref
         or not claim.line
@@ -189,18 +187,59 @@ async def _branch_read(
     )
 
 
+async def _review_claims(
+    comparison: ReviewComparison, local_provider: LLMExplanationProvider | None
+) -> dict[Branch, ExplanationClaim]:
+    # Finish both engine checks before starting the shared narrator deadline.
+    ideas: dict[Branch, WeakSquare] = {}
+    for branch in (comparison.played, comparison.preferred):
+        if branch is not None and branch.score_cp is not None:
+            idea = await reviewed_idea_for_line(comparison.fen, branch.moves, branch.score_cp)
+            if idea is not None:
+                ideas[branch] = idea
+    if not ideas:
+        return {}
+    templates = {
+        branch: reviewed_claim(idea, str(branch.analysis_id)) for branch, idea in ideas.items()
+    }
+
+    async def attempt(
+        provider: LLMExplanationProvider, voice: NarratorVoice
+    ) -> dict[Branch, ExplanationClaim]:
+        claims = templates.copy()
+        for branch, idea in ideas.items():
+            try:
+                claims[branch] = await generate_reviewed_claim(
+                    idea, str(branch.analysis_id), provider, voice
+                )
+            except (
+                GroundedExplanationValidationError,
+                LLMProviderError,
+                LLMConfigurationError,
+                OSError,
+            ):
+                continue
+        return claims
+
+    try:
+        return await run_with_explanation_provider(
+            templates, attempt, local_provider=local_provider, environment=None, client=None
+        )
+    except (LLMConfigurationError, OSError):
+        return templates
+
+
 async def explain_review_comparison(
     comparison: ReviewComparison, local_provider: LLMExplanationProvider | None
 ) -> ReviewComparisonRead:
-    played = await _branch_read(comparison.fen, comparison.played, local_provider)
-    preferred = (
-        await _branch_read(comparison.fen, comparison.preferred, local_provider)
-        if comparison.preferred
-        else None
-    )
+    claims = await _review_claims(comparison, local_provider)
     return ReviewComparisonRead(
         source_fen=comparison.fen,
         review_id=comparison.review_id,
-        played=played,
-        preferred=preferred,
+        played=_branch_read(comparison.fen, comparison.played, claims.get(comparison.played)),
+        preferred=(
+            _branch_read(comparison.fen, comparison.preferred, claims.get(comparison.preferred))
+            if comparison.preferred
+            else None
+        ),
     )
