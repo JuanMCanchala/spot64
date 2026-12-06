@@ -1,0 +1,73 @@
+> uci
+Stockfish 11 64 POPCNT by T. Romstad, M. Costalba, J. Kiiski, G. Linscott
+id name Stockfish 11 64 POPCNT
+id author T. Romstad, M. Costalba, J. Kiiski, G. Linscott
+
+option name Debug Log File type string default
+option name Contempt type spin default 24 min -100 max 100
+option name Analysis Contempt type combo default Both var Off var White var Black var Both
+option name Threads type spin default 1 min 1 max 512
+option name Hash type spin default 16 min 1 max 131072
+option name Clear Hash type button
+option name Ponder type check default false
+option name MultiPV type spin default 1 min 1 max 500
+option name Skill Level type spin default 20 min 0 max 20
+option name Move Overhead type spin default 30 min 0 max 5000
+option name Minimum Thinking Time type spin default 20 min 0 max 5000
+option name Slow Mover type spin default 84 min 10 max 1000
+option name nodestime type spin default 0 min 0 max 10000
+option name UCI_Chess960 type check default false
+option name UCI_AnalyseMode type check default false
+option name UCI_LimitStrength type check default false
+option name UCI_Elo type spin default 1350 min 1350 max 2850
+option name SyzygyPath type string default <empty>
+option name SyzygyProbeDepth type spin default 1 min 1 max 100
+option name Syzygy50MoveRule type check default true
+option name SyzygyProbeLimit type spin default 7 min 0 max 7
+uciok
+> setoption name Threads value 1
+> setoption name Hash value 16
+> setoption name Contempt value 0
+> setoption name UCI_AnalyseMode value true
+> ucinewgame
+> isready
+readyok
+> position fen r1bq1rk1/1p1nbpp1/p1p1pn1p/3p4/2PP3B/2N1PN2/PPQ2PPP/2R1KB1R w K - 0 10
+> eval
+> isready
+     Term    |    White    |    Black    |    Total
+             |   MG    EG  |   MG    EG  |   MG    EG
+ ------------+-------------+-------------+------------
+    Material |  ----  ---- |  ----  ---- | -0.42 -0.07
+   Imbalance |  ----  ---- |  ----  ---- |  0.00  0.00
+       Pawns |  0.79  0.01 |  0.93  0.03 | -0.14 -0.02
+     Knights | -0.05 -0.14 | -0.16 -0.19 |  0.12  0.05
+     Bishops | -0.38 -0.92 | -0.45 -1.00 |  0.07  0.08
+       Rooks | -0.21 -0.02 |  0.00  0.00 | -0.21 -0.02
+      Queens |  0.00  0.00 |  0.00  0.00 |  0.00  0.00
+    Mobility |  0.18  0.85 |  0.29  0.91 | -0.11 -0.06
+ King safety |  0.46 -0.05 |  0.38 -0.05 |  0.08  0.00
+     Threats |  0.34  0.26 |  0.42  0.38 | -0.08 -0.12
+      Passed |  0.00  0.00 |  0.00  0.00 |  0.00  0.00
+       Space |  0.79  0.00 |  0.66  0.00 |  0.13  0.00
+  Initiative |  ----  ---- |  ----  ---- |  0.00 -0.24
+ ------------+-------------+-------------+------------
+       Total |  ----  ---- |  ----  ---- | -0.56 -0.41
+
+Total evaluation: -0.43 (white side)
+
+readyok
+> go depth 12
+info depth 1 seldepth 1 multipv 1 score cp -14 nodes 74 nps 74000 tbhits 0 time 1 pv h4g3
+info depth 2 seldepth 2 multipv 1 score cp 5 nodes 128 nps 128000 tbhits 0 time 1 pv h4g3 d5c4 f1c4
+info depth 3 seldepth 3 multipv 1 score cp -18 nodes 282 nps 282000 tbhits 0 time 1 pv c4d5 c6d5 h4g3
+info depth 4 seldepth 4 multipv 1 score cp -29 nodes 449 nps 449000 tbhits 0 time 1 pv c4d5 c6d5 h4g3 b7b5
+info depth 5 seldepth 5 multipv 1 score cp -32 nodes 677 nps 677000 tbhits 0 time 1 pv c4d5 c6d5 a2a4 g7g5 h4g3
+info depth 6 seldepth 6 multipv 1 score cp -44 nodes 2817 nps 1408500 tbhits 0 time 2 pv f1e2 d5c4 e1g1 b7b5 h4g3 b5b4
+info depth 7 seldepth 10 multipv 1 score cp -14 nodes 4059 nps 1353000 tbhits 0 time 3 pv f1e2 d5c4 e1g1 b7b5 f3e5 d7e5
+info depth 8 seldepth 11 multipv 1 score cp 67 nodes 5930 nps 1482500 tbhits 0 time 4 pv c4d5 e6d5 f1d3 c6c5 e1g1
+info depth 9 seldepth 10 multipv 1 score cp 81 nodes 7464 nps 1492800 tbhits 0 time 5 pv c4d5 f6d5 h4e7 d8e7 c3d5 e6d5 f1d3
+info depth 10 seldepth 13 multipv 1 score cp 114 nodes 11937 nps 1705285 tbhits 0 time 7 pv c4d5 e6d5 f1d3 f8e8 e1g1 f6e4 d3e4 d5e4 c2e4
+info depth 11 seldepth 18 multipv 1 score cp 95 nodes 37320 nps 1866000 tbhits 0 time 20 pv c4d5 e6d5 f1d3 c6c5 e1g1 b7b5 h4g3 f8e8 c3e2 c5c4 d3f5 b5b4
+info depth 12 seldepth 19 multipv 1 score cp 72 nodes 72005 nps 1894868 tbhits 0 time 38 pv c4d5 c6d5 f1d3 b7b5 e1g1 c8b7 c3e2 a8c8 c2b3 d8a5 a2a3 c8c1 f1c1 a5a4 b3a4
+bestmove c4d5 ponder c6d5

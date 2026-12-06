@@ -588,7 +588,7 @@ async def _converse(
     return names[-1]
 
 
-async def _stop(process: asyncio.subprocess.Process) -> None:
+async def stop_trace_process(process: asyncio.subprocess.Process) -> None:
     """Kill and reap the engine, within ``CLEANUP_TIMEOUT_S``."""
     if process.returncode is None:
         with contextlib.suppress(ProcessLookupError):
@@ -665,6 +665,6 @@ async def read_eval_trace(
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
-        await _stop(process)
+        await stop_trace_process(process)
     raw = err if settings.format in STDERR_FORMATS else out
     return parse_eval_trace(settings.format, raw.text(), source=talk.result(), fen=board.fen())
