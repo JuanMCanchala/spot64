@@ -64,13 +64,14 @@ describe('owned move-by-move review', () => {
     fireEvent.click(await screen.findByTestId('review-move-1'));
     expect(explain).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Explain my move' }));
-    for (const [name, expectedFen, side] of [
-      ['Before your move', fen, 'black'],
-      ['Show 11. Kxf2', recapture.after, 'black'],
-      ['Show 10… Qe4+', new Chess(fen).move('Qe4+').after, 'white'],
-      ['Return to game', capture.after, 'white'],
+    for (const [name, expectedFen, side, label] of [
+      ['Before your move', fen, 'black', 'Before your move'],
+      ['Show 11. Kxf2', recapture.after, 'black', 'Preview after 11. Kxf2'],
+      ['Show 10… Qe4+', new Chess(fen).move('Qe4+').after, 'white', 'Preview after 10... Qe4+'],
+      ['Return to game', capture.after, 'white', 'Ply 1: Qxf2+'],
     ]) {
       fireEvent.click(await screen.findByRole('button', { name }));
+      expect(screen.getByTestId('review-selected-position')).toHaveTextContent(label);
       expect(boards.get('review-board')!.set).toHaveBeenLastCalledWith(expect.objectContaining({ fen: expectedFen }));
       fireEvent.click(screen.getByRole('button', { name: 'Copy FEN' }));
       expect(writeText).toHaveBeenLastCalledWith(expectedFen);

@@ -149,10 +149,12 @@ export function OwnedGameReview({ gameId, initialPly = 0, onPlayFromHere, onGame
     if (preview?.id === selected) {
       try {
         const line = commitAnalysisMoves(tree, preview.from ?? selected, preview.moves);
-        return analysisReplay(line.tree, line.selected);
+        const previewLabel = preview.from !== undefined && !preview.moves.length
+          ? 'Before your move' : `Preview after ${analysisMoveLabel(line.tree, line.selected)}`;
+        return { ...analysisReplay(line.tree, line.selected), previewLabel };
       } catch { /* An illegal line is not shown. */ }
     }
-    return analysisReplay(tree, selected);
+    return { ...analysisReplay(tree, selected), previewLabel: null };
   }, [tree, selected, preview]);
   const select = (id: number) => { setPreview(null); setSelectedPly(id); };
   useLineKeys(tree, selected, select, busy !== 'load');
@@ -430,9 +432,9 @@ export function OwnedGameReview({ gameId, initialPly = 0, onPlayFromHere, onGame
         </Panel>}
         </>}
         tools={<>
-          <p data-testid="review-selected-position">{selected === 0 ? 'Initial position'
+          <p data-testid="review-selected-position">{replay.previewLabel ?? (selected === 0 ? 'Initial position'
             : selectedMove ? `Ply ${selected}: ${selectedMove.san}${selected === lastPly ? ' (final position)' : ''}`
-              : `Variation: ${analysisMoveLabel(tree, selected)}`}</p>
+              : `Variation: ${analysisMoveLabel(tree, selected)}`)}</p>
           <div className="analysis-tools">
             <button className={status?.status === 'not_analysed' || status?.status === 'failed' || retryLessonId !== null ? 'btn btn--secondary' : 'btn btn--primary'} type="button" data-testid="play-from-here" disabled={busy !== null || !onPlayFromHere} onClick={playFromHere}>{busy === 'play' ? 'Starting...' : 'Play from here'}</button>
             <button type="button" onClick={() => navigator.clipboard.writeText(replay.fen)}>Copy FEN</button>
