@@ -16,6 +16,7 @@ import type { BotRead, GameAnalysisStatusRead, GameReviewRead, PlaySessionRead, 
 import { CoachBoard } from './CoachBoard';
 import { CriticalMomentReview } from './CriticalMomentReview';
 import { ReviewProbabilityGraph } from './ReviewProbabilityGraph';
+import { ReviewMoveExplanation } from './ReviewMoveExplanation';
 import { reviewTurningPoints } from './turningPoints';
 import { skillLabel } from '../labels';
 import { gamePlayers } from './gameLabel';
@@ -89,7 +90,7 @@ export function OwnedGameReview({ gameId, initialPly = 0, onPlayFromHere, onGame
   const [status, setStatus] = useState<GameAnalysisStatusRead | null>(null);
   const [selectedId, setSelectedPly] = useState(0);
   const [explored, setExplored] = useState<{ base: AnalysisTree; tree: AnalysisTree } | null>(null);
-  const [preview, setPreview] = useState<{ id: number; moves: string[] } | null>(null);
+  const [preview, setPreview] = useState<{ id: number; from?: number; moves: string[] } | null>(null);
   const [retryLessonId, setRetryLessonId] = useState<string | null>(null);
   const [openedRetries, setOpenedRetries] = useState<string[]>([]);
   const [busy, setBusy] = useState<'load' | 'refresh' | 'analysis' | 'backfill' | 'play' | 'sparring' | 'delete-title' | null>('load');
@@ -147,7 +148,7 @@ export function OwnedGameReview({ gameId, initialPly = 0, onPlayFromHere, onGame
     if (!tree) return null;
     if (preview?.id === selected) {
       try {
-        const line = commitAnalysisMoves(tree, selected, preview.moves);
+        const line = commitAnalysisMoves(tree, preview.from ?? selected, preview.moves);
         return analysisReplay(line.tree, line.selected);
       } catch { /* An illegal line is not shown. */ }
     }
@@ -331,6 +332,10 @@ export function OwnedGameReview({ gameId, initialPly = 0, onPlayFromHere, onGame
           <ReviewProbabilityGraph review={review} selectedPly={selectedPly} onSelectedPlyChange={select} />
         </>}
         panel={<>
+          {selectedMove?.is_owner_move && selectedMove.before_probability !== null &&
+            <ReviewMoveExplanation key={`${gameId}-${selected}`} gameId={gameId} move={selectedMove}
+              preview={preview?.id === selected && preview.from === selected - 1 ? preview.moves : null}
+              onPreview={moves => setPreview(moves && { id: selected, from: selected - 1, moves })} />}
           <section className="review-summary" aria-label="Owner move summary">
         <div><h3>Accuracy</h3><p data-testid="review-accuracy">{review.owner_color === null || review.accuracy === null
           ? 'Unavailable' : `${review.accuracy.toFixed(1)}%`}</p></div>

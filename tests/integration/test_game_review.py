@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import json
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import chess
 import pytest
+from chess_lesson_spec import ExplanationClaim
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
@@ -48,6 +51,110 @@ def _stage(session: Session, game: Game, evaluations: list[EngineAnalysis]) -> l
     session.add_all(rows)
     session.commit()
     return rows
+
+
+def test_explain_historical_black_move_uses_only_the_referenced_branches(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Lipschuetz–Weiss, before the played 10...Qxf2+. The engine preferred 10...Qe4+.
+    fen = "rnb1k2r/pp3ppp/8/3pP3/1b1P3q/8/P1P1KQPP/R1B2BNR b kq - 4 10"
+    auth = _register(client)
+    game = Game(
+        pgn="",
+        headers={"FEN": fen},
+        moves=["h4f2"],
+        owner_color="black",
+        owner_player_id="review-owner",
+    )
+    before = EngineAnalysis(
+        raw_result=[
+            {"score_cp": 999, "pv": ["h4f2", "0000"]},
+            {"score_cp": 188, "pv": ["h4e4", "e2d1"]},
+            {"score_cp": 100, "pv": ["b4c3"]},
+        ]
+    )
+    after = EngineAnalysis(raw_result=[{"score_cp": -124, "pv": ["e2f2", "b4c3"]}])
+    (row,) = _stage(db_session, game, [before, after])
+    db_session.add(
+        EngineAnalysis(
+            position_id=row.source_position_id, raw_result=[{"score_cp": 650, "pv": ["h4f2"]}]
+        )
+    )
+    db_session.commit()
+    endpoint = f"/v1/games/{game.id}/review/1/explanation"
+    assert client.post(endpoint, headers=_register(client, "other-owner")).status_code == 404
+    seen = []
+
+    async def theme(
+        fen_arg: str, line: tuple[str, ...], cp: int, ref: str, **_: Any
+    ) -> ExplanationClaim:
+        seen.append((fen_arg, line, cp, ref))
+        text = (
+            "The bishop attacks the rook on a1."
+            if line[0] == "h4f2"
+            else "The queen gives check from e4."
+        )
+        return ExplanationClaim(
+            text=text,
+            line=line if line[0] == "h4f2" else line[:1],
+            evidence_ref=ref,
+            disclosure_level=1,
+        )
+
+    monkeypatch.setitem(
+        sys.modules, "spot64.explanations.reviewed_theme", SimpleNamespace(theme_for_line=theme)
+    )
+    response = client.post(endpoint, headers=auth)
+    assert response.status_code == 200
+    explanation = response.json()
+    assert seen == [
+        (fen, ("h4f2", "e2f2", "b4c3"), 124, str(after.id)),
+        (fen, ("h4e4", "e2d1"), 188, str(before.id)),
+    ]
+    assert explanation["source_fen"] == fen and explanation["review_id"] == str(row.id)
+    assert explanation["played"]["analysis_id"] == str(after.id)
+    assert explanation["preferred"]["analysis_id"] == str(before.id)
+    assert "takes the queen on f2" in explanation["played"]["explanation"]
+    assert "White’s king takes back." in explanation["played"]["explanation"]
+    for branch in ("played", "preferred"):
+        board = chess.Board(fen)
+        for step in explanation[branch]["moves"]:
+            assert board.san(board.parse_uci(step["uci"])) == step["san"]
+            board.push_uci(step["uci"])
+    # A different legal move from a newer analysis is never substituted for the
+    # missing evidence, even when it is legal here.
+    row.after_analysis_id = before.id
+    db_session.add(row)
+    db_session.commit()
+    assert client.post(endpoint, headers=auth).json() is None
+
+
+@pytest.mark.parametrize("wrong_ref", [True, False])
+def test_explain_agreement_and_reject_an_unreferenced_theme(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch, wrong_ref: bool
+) -> None:
+    auth = _register(client)
+    game = Game(pgn="", moves=["e2e4"], owner_color="white", owner_player_id="review-owner")
+    before = EngineAnalysis(raw_result=[{"score_cp": 50, "pv": ["e2e4", "e7e5"]}])
+    _stage(db_session, game, [before, EngineAnalysis(raw_result=[])])
+
+    async def theme(
+        _fen: str, _line: tuple[str, ...], _cp: int, ref: str, **_: Any
+    ) -> ExplanationClaim:
+        return ExplanationClaim(
+            text="Incorrect branch.",
+            evidence_ref="unrelated" if wrong_ref else ref,
+            line=("e2e4",) if wrong_ref else ("d2d4",),
+            disclosure_level=1,
+        )
+
+    monkeypatch.setitem(
+        sys.modules, "spot64.explanations.reviewed_theme", SimpleNamespace(theme_for_line=theme)
+    )
+    result = client.post(f"/v1/games/{game.id}/review/1/explanation", headers=auth).json()
+    assert result["preferred"] is None
+    assert "Incorrect branch" not in result["played"]["explanation"]
+    assert [move["san"] for move in result["played"]["moves"]] == ["e4", "e5"]
 
 
 @pytest.mark.parametrize(

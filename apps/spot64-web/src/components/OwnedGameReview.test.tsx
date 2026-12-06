@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import type { Key } from 'chessground/types';
+import { Chess } from 'chess.js';
 import { AnalysisScreen } from './AnalysisScreen';
 import { ApiClient, ApiRequestError } from '../api/client';
 import { makeGameReview, reviewLesson } from './review.test-fixtures';
@@ -35,6 +36,33 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); localStorage.clear(); });
 
 describe('owned move-by-move review', () => {
+  it('replays either explanation branch from before the owner move and returns to the game', async () => {
+    const review = makeGameReview();
+    const explain = vi.spyOn(ApiClient, 'explainReviewMove').mockResolvedValue({
+      review_id: 'review-1', source_fen: review.initial_fen,
+      played: { analysis_id: 'after', explanation: 'White moves the king pawn.', moves: [
+        { uci: 'e2e4', san: 'e4' }, { uci: 'e7e5', san: 'e5' },
+      ] },
+      preferred: { analysis_id: 'before', explanation: 'White moves the queen pawn.', moves: [{ uci: 'd2d4', san: 'd4' }] },
+    });
+    render(<AnalysisScreen gameId="game-1" />);
+    fireEvent.click(await screen.findByTestId('review-move-1'));
+    expect(explain).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Explain my move' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Show 1… e5' }));
+    const board = boards.get('review-board')!;
+    expect(board.set).toHaveBeenLastCalledWith(expect.objectContaining({ fen: review.moves[1].fen }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show 1. d4' }));
+    expect(board.set).toHaveBeenLastCalledWith(expect.objectContaining({ fen: new Chess().move('d4').after }));
+    fireEvent.click(screen.getByRole('button', { name: 'Before your move' }));
+    expect(board.set).toHaveBeenLastCalledWith(expect.objectContaining({ fen: review.initial_fen }));
+    fireEvent.click(screen.getByRole('button', { name: 'Return to game' }));
+    expect(board.set).toHaveBeenLastCalledWith(expect.objectContaining({ fen: review.moves[0].fen }));
+    fireEvent.click(screen.getByTestId('review-move-2'));
+    expect(screen.queryByRole('region', { name: 'Move explanation' })).not.toBeInTheDocument();
+    expect(explain).toHaveBeenCalledExactlyOnceWith('game-1', 1);
+  });
+
   it('confirms the actual game title and deletes exactly once before returning to history', async () => {
     const { promise, resolve } = Promise.withResolvers<{ deleted_game_ids: string[]; deleted_session_ids: string[] }>();
     vi.spyOn(ApiClient, 'getGame').mockResolvedValue({

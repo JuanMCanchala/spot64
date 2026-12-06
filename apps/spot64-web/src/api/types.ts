@@ -391,6 +391,19 @@ export interface GameLearningSessionRead {
 
 export type ReviewBand = 'sound' | 'inaccuracy' | 'mistake' | 'blunder' | 'unscored';
 
+export interface ReviewBranchRead {
+  analysis_id: string;
+  explanation: string;
+  moves: PositionAnalysisMove[];
+}
+
+export interface ReviewComparisonRead {
+  source_fen: string;
+  review_id: string;
+  played: ReviewBranchRead;
+  preferred: ReviewBranchRead | null;
+}
+
 export interface GameMoveReviewRead {
   ply: number;
   source_fen: string;

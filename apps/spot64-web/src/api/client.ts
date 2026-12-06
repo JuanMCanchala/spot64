@@ -23,6 +23,7 @@ import type {
   OnlineGameImportResponse,
   GameLearningSessionRead,
   GameReviewRead,
+  ReviewComparisonRead,
   ProfileInsightsRead,
   LessonAttemptCreate,
   LessonAttemptRead,
@@ -604,6 +605,14 @@ export class ApiClient {
       throw await requestFailure(response, 'load the game review', `Failed to get game review: ${errorDetailText(body, response.statusText)}`, body);
     }
     return await response.json() as GameReviewRead;
+  }
+
+  static async explainReviewMove(gameId: string, ply: number): Promise<ReviewComparisonRead | null> {
+    const response = await apiFetch(`${apiBase()}/games/${encodeURIComponent(gameId)}/review/${ply}/explanation`, {
+      method: 'POST', headers: getActivePlayerAuthorizationHeader(),
+    });
+    if (!response.ok) throw await requestFailure(response, 'explain this move');
+    return await response.json() as ReviewComparisonRead | null;
   }
 
   static async backfillGameReview(gameId: string): Promise<GameReviewRead> {

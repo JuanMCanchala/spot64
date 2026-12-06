@@ -823,6 +823,8 @@ Engine lines need an engine that plays the variant, such as Fairy-Stockfish (see
 
 ### Move-by-move game review
 
+Select one of your scored moves and choose **Explain my move**. Both lines start just before your move. **You played** shows your move and how the engine would continue. **The engine preferred** shows its first choice when that differs. A supported weak-square example names the piece, the square it reaches and what it can do there. Select a move in either line to see it on the board, or choose **Before your move** to compare the starting position.
+
 The board, every-ply move list, White-perspective probability graph and key-moment markers share one selection. **Initial position**, **First**, **Previous**, **Next** and **Last** include the starting and final positions, even when they have no lesson. **Play from here** starts a new game from the selected position; **Copy FEN** and **Download PGN** export the selected position or replay. The graph always shows White's win probability, even when you played Black. Missing scores appear as gaps and hollow points, not 50% or zero loss.
 
 Spot64 scores only your stored owner-colour moves. Let `p_before` and `p_after` be the fast-pass win probabilities for the side to move before and after your move. The side to move switches, so your loss is:
