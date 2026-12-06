@@ -13,7 +13,7 @@ from spot64.chess.analysis.models import EngineAnalysis, GameMoveReview
 from spot64.chess.boards import board_from
 from spot64.chess.games.models import Game
 from spot64.chess.positions.models import Position
-from spot64.explanations.board_lines import scored_legal_lines
+from spot64.explanations.board_lines import ScoredLine, scored_legal_lines
 from spot64.explanations.reviewed_theme import theme_for_line
 from spot64.providers.llm import LLMExplanationProvider
 
@@ -46,6 +46,17 @@ class ReviewComparisonRead(BaseModel):
     preferred: ReviewBranchRead | None
 
 
+def _review_line(board: chess.Board, analysis_id: UUID, line: ScoredLine) -> Branch:
+    """Limit a validated engine line to what players can reach from this occurrence."""
+    replay = board.copy()
+    for length, move in enumerate(line.moves[:-1], 1):
+        replay.push(move)
+        if replay.is_game_over():
+            # The engine's score can rely on play past an automatic draw.
+            return Branch(analysis_id, line.uci[:length], None)
+    return Branch(analysis_id, line.uci, line.score_cp)
+
+
 def review_comparison(session: Session, game: Game, ply: int) -> ReviewComparison | None:
     if not 1 <= ply <= len(game.moves):
         return None
@@ -56,9 +67,13 @@ def review_comparison(session: Session, game: Game, ply: int) -> ReviewCompariso
         return None
     board = board_from(game.headers.get("FEN"))
     for uci in game.moves[: ply - 1]:
-        if not board.push_uci(uci):
+        if board.is_game_over() or not board.push_uci(uci):
             return None
-    if game.owner_color != chess.COLOR_NAMES[board.turn] or row.mover != game.owner_color:
+    if (
+        board.is_game_over()
+        or game.owner_color != chess.COLOR_NAMES[board.turn]
+        or row.mover != game.owner_color
+    ):
         return None
     fen = board.fen()
     move = board.parse_uci(row.move_uci)
@@ -78,15 +93,13 @@ def review_comparison(session: Session, game: Game, ply: int) -> ReviewCompariso
     if not lines:
         return None
     best = lines[0]
-    preferred = Branch(before.id, best.uci, best.score_cp)
+    preferred = _review_line(board, before.id, best)
     if best.moves[0] == move:
         return ReviewComparison(fen, row.id, preferred, None)
     # Prefer a scored alternative from the very same search, when available.
     for line in lines[1:]:
         if line.moves[0] == move:
-            return ReviewComparison(
-                fen, row.id, Branch(before.id, line.uci, line.score_cp), preferred
-            )
+            return ReviewComparison(fen, row.id, _review_line(board, before.id, line), preferred)
     board.push(move)
     reached = session.get(Position, row.reached_position_id)
     after = session.get(EngineAnalysis, row.after_analysis_id)
@@ -98,15 +111,17 @@ def review_comparison(session: Session, game: Game, ply: int) -> ReviewCompariso
         or after.position_id != reached.id
     ):
         return None
-    replies = scored_legal_lines(board, after)
-    if not replies and not board.is_game_over():
-        return None
-    reply = replies[0] if replies else None
-    played = Branch(
-        after.id,
-        (row.move_uci, *(reply.uci if reply else ())),
-        -reply.score_cp if reply and reply.score_cp is not None else None,
-    )
+    played = Branch(after.id, (row.move_uci,), None)
+    if not board.is_game_over():
+        replies = scored_legal_lines(board, after)
+        if not replies:
+            return None
+        reply = _review_line(board, after.id, replies[0])
+        played = Branch(
+            after.id,
+            (row.move_uci, *reply.moves),
+            -reply.score_cp if reply.score_cp is not None else None,
+        )
     return ReviewComparison(fen, row.id, played, preferred)
 
 

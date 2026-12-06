@@ -33,31 +33,53 @@ beforeEach(() => {
   vi.spyOn(ApiClient, 'getGameAnalysisStatus').mockResolvedValue({ status: 'completed' });
   vi.spyOn(ApiClient, 'backfillGameReview').mockResolvedValue(makeGameReview({ key_moments: [], session_id: null }));
 });
-afterEach(() => { vi.restoreAllMocks(); localStorage.clear(); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clear(); });
 
 describe('owned move-by-move review', () => {
-  it('replays either explanation branch from before the owner move and returns to the game', async () => {
-    const review = makeGameReview();
+  it('copies and starts play from the displayed board while explaining 10...Qxf2+', async () => {
+    const fen = 'rnb1k2r/pp3ppp/8/3pP3/1b1P3q/8/P1P1KQPP/R1B2BNR b kq - 4 10';
+    const chess = new Chess(fen);
+    const capture = chess.move('Qxf2+');
+    const recapture = chess.move('Kxf2');
+    const review = makeGameReview({ initial_fen: fen, owner_color: 'black', key_moments: [] });
+    review.moves = [capture, recapture].map((move, i) => ({
+      ...review.moves[i], fen: move.after, source_fen: move.before, san: move.san, move_uci: move.lan,
+      mover: move.color === 'b' ? 'black' : 'white', is_owner_move: move.color === 'b',
+    }));
+    vi.mocked(ApiClient.getGameReview).mockResolvedValue(review);
     const explain = vi.spyOn(ApiClient, 'explainReviewMove').mockResolvedValue({
-      review_id: 'review-1', source_fen: review.initial_fen,
-      played: { analysis_id: 'after', explanation: 'White moves the king pawn.', moves: [
-        { uci: 'e2e4', san: 'e4' }, { uci: 'e7e5', san: 'e5' },
+      review_id: 'review-1', source_fen: fen,
+      played: { analysis_id: 'after', explanation: 'White takes back.', moves: [
+        { uci: capture.lan, san: capture.san }, { uci: recapture.lan, san: recapture.san },
       ] },
-      preferred: { analysis_id: 'before', explanation: 'White moves the queen pawn.', moves: [{ uci: 'd2d4', san: 'd4' }] },
+      preferred: { analysis_id: 'before', explanation: 'Black gives check.', moves: [{ uci: 'h4e4', san: 'Qe4+' }] },
     });
-    render(<AnalysisScreen gameId="game-1" />);
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    const createGame = vi.spyOn(ApiClient, 'createGame').mockResolvedValue({ id: 'new-game', variant: 'chess', pgn: '', result: '*', white: 'White', black: 'Black' });
+    const session = { id: 'play-1', player_id: 'player-1', game_id: 'new-game', opponent_config: { provider: 'stockfish', bot_level: '1' }, status: 'active', coach_mode: false, assistance_modes: [] };
+    vi.spyOn(ApiClient, 'createPlaySession').mockResolvedValue(session);
+    const onPlay = vi.fn();
+    render(<AnalysisScreen gameId="game-1" onPlayFromHere={onPlay} />);
     fireEvent.click(await screen.findByTestId('review-move-1'));
     expect(explain).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Explain my move' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Show 1… e5' }));
-    const board = boards.get('review-board')!;
-    expect(board.set).toHaveBeenLastCalledWith(expect.objectContaining({ fen: review.moves[1].fen }));
-    fireEvent.click(screen.getByRole('button', { name: 'Show 1. d4' }));
-    expect(board.set).toHaveBeenLastCalledWith(expect.objectContaining({ fen: new Chess().move('d4').after }));
-    fireEvent.click(screen.getByRole('button', { name: 'Before your move' }));
-    expect(board.set).toHaveBeenLastCalledWith(expect.objectContaining({ fen: review.initial_fen }));
-    fireEvent.click(screen.getByRole('button', { name: 'Return to game' }));
-    expect(board.set).toHaveBeenLastCalledWith(expect.objectContaining({ fen: review.moves[0].fen }));
+    for (const [name, expectedFen, side] of [
+      ['Before your move', fen, 'black'],
+      ['Show 11. Kxf2', recapture.after, 'black'],
+      ['Show 10… Qe4+', new Chess(fen).move('Qe4+').after, 'white'],
+      ['Return to game', capture.after, 'white'],
+    ]) {
+      fireEvent.click(await screen.findByRole('button', { name }));
+      expect(boards.get('review-board')!.set).toHaveBeenLastCalledWith(expect.objectContaining({ fen: expectedFen }));
+      fireEvent.click(screen.getByRole('button', { name: 'Copy FEN' }));
+      expect(writeText).toHaveBeenLastCalledWith(expectedFen);
+      fireEvent.click(screen.getByRole('button', { name: 'Play from here' }));
+      await waitFor(() => expect(onPlay).toHaveBeenLastCalledWith(session, expectedFen));
+      expect(createGame).toHaveBeenLastCalledWith(expect.objectContaining({
+        owner_color: side, pgn: `[FEN "${expectedFen}"]\n[SetUp "1"]\n\n`,
+      }));
+    }
     fireEvent.click(screen.getByTestId('review-move-2'));
     expect(screen.queryByRole('region', { name: 'Move explanation' })).not.toBeInTheDocument();
     expect(explain).toHaveBeenCalledExactlyOnceWith('game-1', 1);

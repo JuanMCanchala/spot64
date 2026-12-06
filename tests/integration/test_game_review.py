@@ -13,6 +13,7 @@ from sqlmodel import Session, select
 
 import spot64.chess.analysis.jobs as jobs
 import spot64.learning.tolerance as policy
+from spot64.api.review_move import review_comparison
 from spot64.chess.analysis.models import (
     AnalysisJob,
     EngineAnalysis,
@@ -123,6 +124,76 @@ def test_explain_historical_black_move_uses_only_the_referenced_branches(
     db_session.add(row)
     db_session.commit()
     assert client.post(endpoint, headers=auth).json() is None
+
+
+@pytest.mark.parametrize("same_search", [True, False], ids=["same-search", "reached-position"])
+@pytest.mark.parametrize(
+    ("fen", "moves", "owner", "alternative", "reply", "termination"),
+    [
+        (
+            "7k/8/8/8/8/8/P5K1/R7 w - - 149 80",
+            ["g2h2"],
+            "white",
+            "a2a3",
+            "h8h7",
+            "seventyfive_moves",
+        ),
+        (
+            chess.STARTING_FEN,
+            ["g1f3", "g8f6", "f3g1", "f6g8"] * 4,
+            "black",
+            "d7d6",
+            "g1f3",
+            "fivefold_repetition",
+        ),
+    ],
+    ids=["75-move-rule", "fivefold-repetition"],
+)
+def test_review_line_stops_at_automatic_draw(
+    client: TestClient,
+    db_session: Session,
+    same_search: bool,
+    fen: str,
+    moves: list[str],
+    owner: str,
+    alternative: str,
+    reply: str,
+    termination: str,
+) -> None:
+    auth = _register(client)
+    game = Game(
+        pgn="", headers={"FEN": fen}, moves=moves, owner_color=owner, owner_player_id="review-owner"
+    )
+    played = moves[-1]
+    before = EngineAnalysis(raw_result=[{"score_cp": 50, "pv": [alternative]}])
+    if same_search:
+        before.raw_result.append({"score_cp": 0, "pv": [played, reply]})
+    after = EngineAnalysis(raw_result=[{"score_cp": 0, "pv": [reply]}])
+    history = [EngineAnalysis(raw_result=[]) for _ in moves[:-1]]
+    row = _stage(db_session, game, [*history, before, after])[-1]
+    assert row.after_terminal == termination
+    response = client.post(f"/v1/games/{game.id}/review/{len(moves)}/explanation", headers=auth)
+    assert response.status_code == 200
+    branch = response.json()["played"]
+    assert branch["analysis_id"] == str(before.id if same_search else after.id)
+    assert branch["moves"] == [{"uci": played, "san": row.san}]
+
+
+@pytest.mark.parametrize("preferred", [True, False], ids=["preferred-line", "saved-reply"])
+def test_fifth_repetition_inside_review_variation(db_session: Session, preferred: bool) -> None:
+    cycle = ["g1f3", "g8f6", "f3g1", "f6g8"]
+    history = cycle * 3 + cycle[:2]
+    # Returning both knights to their starting squares would end the game on Black's reply.
+    line = ["f3g1", "f6g8", "g1f3"]
+    game = Game(pgn="", moves=[*history, "e2e4" if preferred else line[0]], owner_color="white")
+    before = EngineAnalysis(raw_result=[{"score_cp": 50, "pv": line if preferred else ["e2e4"]}])
+    after = EngineAnalysis(raw_result=[{"score_cp": 0, "pv": ["f6g8"] if preferred else line[1:]}])
+    _stage(db_session, game, [*(EngineAnalysis(raw_result=[]) for _ in history), before, after])
+
+    comparison = review_comparison(db_session, game, len(game.moves))
+    assert comparison is not None
+    branch = comparison.preferred if preferred else comparison.played
+    assert branch is not None and branch.moves == ("f3g1", "f6g8")
 
 
 @pytest.mark.parametrize("wrong_ref", [True, False])

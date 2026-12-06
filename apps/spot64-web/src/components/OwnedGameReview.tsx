@@ -229,10 +229,10 @@ export function OwnedGameReview({ gameId, initialPly = 0, onPlayFromHere, onGame
     } finally { setBusy(null); }
   };
   const playFromHere = async () => {
-    if (!onPlayFromHere || selectedFen === undefined) return;
+    if (!onPlayFromHere || !replay) return;
     setBusy('play');
     setError(null);
-    try { onPlayFromHere(await startPlayFromPosition(selectedFen), selectedFen); }
+    try { onPlayFromHere(await startPlayFromPosition(replay.fen), replay.fen); }
     catch (caught) { setError(errorNotice(caught, 'start the game')); }
     finally { setBusy(null); }
   };
@@ -435,7 +435,7 @@ export function OwnedGameReview({ gameId, initialPly = 0, onPlayFromHere, onGame
               : `Variation: ${analysisMoveLabel(tree, selected)}`}</p>
           <div className="analysis-tools">
             <button className={status?.status === 'not_analysed' || status?.status === 'failed' || retryLessonId !== null ? 'btn btn--secondary' : 'btn btn--primary'} type="button" data-testid="play-from-here" disabled={busy !== null || !onPlayFromHere} onClick={playFromHere}>{busy === 'play' ? 'Starting...' : 'Play from here'}</button>
-            <button type="button" onClick={() => navigator.clipboard.writeText(selectedFen!)}>Copy FEN</button>
+            <button type="button" onClick={() => navigator.clipboard.writeText(replay.fen)}>Copy FEN</button>
             <button type="button" onClick={() => {
               const url = URL.createObjectURL(new Blob([pgn], { type: 'text/plain' }));
               const link = document.createElement('a');
