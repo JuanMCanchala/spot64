@@ -8,7 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
-- Contributors can replay 40 group 25 positions to see when a piece uses a square that pawns cannot guard, alongside the engine line and the book’s note.
+- Contributors can replay 40 group 25 positions from verified inputs and compare each engine line with the book’s note to see when a piece uses a square that pawns cannot guard.
 - Contributors can assess a fresh position with Stockfish 11 and see its 13 factors, signed score for White, full best line and reviewed group or reason for exclusion.
 - Contributors can replay the 56 reviewed coaching groups against the original Stockfish 11 assessments and see any positions whose group changed.
 - For contributors, rule 34 in `CONTRIBUTING.md`: a pull request that changes what a screen shows includes before-and-after screenshots at each size it changes, in its description or a comment, and the pull request template asks for them.

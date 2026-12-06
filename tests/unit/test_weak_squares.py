@@ -4,7 +4,11 @@ from pathlib import Path
 import chess
 import pytest
 
-from benchmarks.factor_calibration.evaluate_weak_squares import select_positions
+from benchmarks.factor_calibration.evaluate_weak_squares import (
+    ASSIGNMENTS,
+    evaluate,
+    select_positions,
+)
 from spot64.explanations.weak_squares import find_weak_square
 
 CASES = Path(__file__).resolve().parents[2] / "benchmarks/factor_calibration/weak-square-cases.json"
@@ -97,3 +101,16 @@ def test_selection_uses_lowest_id_and_every_family_touching_review():
     assert [(r["position_id"], family, game) for r, family, game in selected] == [(3, 30, 30)]
     assert counts["reviewed_family"] == 2
     assert counts["later_in_family"] == counts["ambiguous_or_missing_family"] == 1
+
+
+def test_evaluator_rejects_a_changed_group_even_if_the_board_is_identical(tmp_path, monkeypatch):
+    from benchmarks.factor_calibration.evaluate_weak_squares import INPUT_SHA256, file_sha256
+
+    path = tmp_path / ASSIGNMENTS
+    path.parent.mkdir(parents=True)
+    assignment = f"position_id,fen,component,partition\n43181,{ROOK_ENTRY},25,test\n"
+    path.write_text(assignment, encoding="utf-8")
+    monkeypatch.setitem(INPUT_SHA256, ASSIGNMENTS, file_sha256(path))
+    path.write_text(assignment.replace(",25,", ",24,"), encoding="utf-8")
+    with pytest.raises(ValueError, match="assignments.csv differs"):
+        evaluate(tmp_path)
