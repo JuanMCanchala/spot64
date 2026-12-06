@@ -181,6 +181,13 @@ def checkout(root: Path, suffix: str = "") -> None:
     write(injected / "libwebkit2gtkinjectedbundle.so", ELF)
     write(appdir / "gdk-pixbuf-2.0" / "loaders.cache", "not a library")
     write(appdir / "Spot64" / "spot64-server" / "_internal" / "libstdc++.so.6", ELF)
+    for relative in (
+        "stockfish/stockfish",
+        "stockfish/stockfish11",
+        "caissa/caissa",
+        "arasan/arasan",
+    ):
+        write(appdir / "Spot64" / relative, b"AppImage " + relative.encode())
 
 
 @pytest.fixture
@@ -414,6 +421,20 @@ def test_engine_versions_follow_their_pinned_sources(
 
 def test_linux_lists_the_system_libraries_each_installer_bundles(root: Path) -> None:
     document = components.component_list(root, "linux-x86_64")
+    sidecar = named(document, "Stockfish 11")
+    [appimage_binary] = sidecar["components"]
+    assert appimage_binary == {
+        "type": "file",
+        "name": "stockfish11",
+        "hashes": [
+            {
+                "alg": "SHA-256",
+                "content": hashlib.sha256(b"AppImage stockfish/stockfish11").hexdigest(),
+            }
+        ],
+        "properties": [{"name": "spot64:installer", "value": "AppImage"}],
+    }
+    assert appimage_binary["hashes"] != sidecar["hashes"]
     runtime = named(document, "libstdc++6")
     assert runtime["purl"] == (
         "pkg:deb/ubuntu/libstdc%2B%2B6@12.3.0-1ubuntu1~22.04?arch=amd64&distro=ubuntu-22.04"
