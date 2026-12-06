@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Contributors can assess a fresh position with Stockfish 11 and see its 13 factors, signed score for White, full best line and reviewed group or reason for exclusion.
 - Contributors can replay the 56 reviewed coaching groups against the original Stockfish 11 assessments and see any positions whose group changed.
 - For contributors, rule 34 in `CONTRIBUTING.md`: a pull request that changes what a screen shows includes before-and-after screenshots at each size it changes, in its description or a comment, and the pull request template asks for them.
 - **Review** plays a game back at **1×**, **2×** or **Auto**, chosen on the button beside **Autoplay** and remembered. Auto hurries through quiet moves and stops at each turning point: a mistake or blunder by either side, a key or good moment, a swing of 15 points or more in White's chance of winning, and the final position. **Analysis Board** offers 1× and 2×. A review now also bands the opponent's moves, which still don't count toward your accuracy.

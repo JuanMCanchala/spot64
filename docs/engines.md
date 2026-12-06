@@ -579,6 +579,30 @@ Each file is a recorded output of a real build. The README lists the build
 commit and command of each engine, or the release for Fairy-Stockfish 14. The
 exact `ARCH=` argument of the Stockfish 11 build was not kept.
 
+### Assess a fresh position against the reviewed groups
+
+From the repository root, give Stockfish 11 a starting FEN and, when available,
+the moves played since that position. For example, this replays registry position
+12 with its six moves of history:
+
+```sh
+uv run python -m spot64.explanations.reviewed_groups --engine /path/to/stockfish11 \
+  'r2q1rk1/1p1bbpp1/p3pn1p/8/Pn1P3B/2N2N2/1P2QPPP/1BR2RK1 b - - 8 17' \
+  --moves d7c6 f1d1 f6d5 h4g3 a8c8 f3e5
+```
+
+The JSON result gives the 13 factors in pawns, the depth-12 score in centipawns
+from White's point of view, and the full legal line in UCI notation. This example
+scores −54 and belongs to group 53. Python callers can pass a board with its move
+stack to `await assessment(binary, board)` in the same module.
+
+Each assessment starts Stockfish 11 with a fresh hash, one thread, 16 MiB of hash,
+zero contempt and analysis mode enabled. It blends each row of the static
+evaluation table by game phase and divides the blended factors by the signed
+search score in pawns for group assignment. Scores strictly between −50 and +50 cp
+are set aside. Positions outside the fitted parent group and positions without
+a usable assessment also return a null group and a reason.
+
 ## Follow-ups
 
 - Separate the opponent engine from the analysis engine (app/play wiring) so a
