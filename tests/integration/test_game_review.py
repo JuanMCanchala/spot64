@@ -1,10 +1,8 @@
 from __future__ import annotations
 
 import json
-import sys
 from datetime import UTC, datetime
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 import chess
@@ -101,9 +99,7 @@ def test_explain_historical_black_move_uses_only_the_referenced_branches(
             disclosure_level=1,
         )
 
-    monkeypatch.setitem(
-        sys.modules, "spot64.explanations.reviewed_theme", SimpleNamespace(theme_for_line=theme)
-    )
+    monkeypatch.setattr("spot64.api.review_move.theme_for_line", theme)
     response = client.post(endpoint, headers=auth)
     assert response.status_code == 200
     explanation = response.json()
@@ -148,9 +144,7 @@ def test_explain_agreement_and_reject_an_unreferenced_theme(
             disclosure_level=1,
         )
 
-    monkeypatch.setitem(
-        sys.modules, "spot64.explanations.reviewed_theme", SimpleNamespace(theme_for_line=theme)
-    )
+    monkeypatch.setattr("spot64.api.review_move.theme_for_line", theme)
     result = client.post(f"/v1/games/{game.id}/review/1/explanation", headers=auth).json()
     assert result["preferred"] is None
     assert "Incorrect branch" not in result["played"]["explanation"]

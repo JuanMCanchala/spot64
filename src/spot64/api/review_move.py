@@ -1,7 +1,6 @@
 """Explain one owned game move using only its saved review analyses."""
 
 from dataclasses import dataclass
-from importlib import import_module
 from uuid import UUID
 
 import chess
@@ -15,6 +14,7 @@ from spot64.chess.boards import board_from
 from spot64.chess.games.models import Game
 from spot64.chess.positions.models import Position
 from spot64.explanations.board_lines import scored_legal_lines
+from spot64.explanations.reviewed_theme import theme_for_line
 from spot64.providers.llm import LLMExplanationProvider
 
 
@@ -139,17 +139,9 @@ async def _branch_read(
     ref = str(branch.analysis_id)
     claim: ExplanationClaim | None = None
     if branch.score_cp is not None:
-        # The separately delivered Board adapter is optional for a stored-line review.
-        module = "spot64.explanations.reviewed_theme"
-        try:
-            theme = import_module(module)
-        except ModuleNotFoundError as error:
-            if error.name != module:
-                raise
-        else:
-            claim = await theme.theme_for_line(
-                fen, branch.moves, branch.score_cp, ref, local_provider=local_provider
-            )
+        claim = await theme_for_line(
+            fen, branch.moves, branch.score_cp, ref, local_provider=local_provider
+        )
     if claim and (
         claim.evidence_ref != ref
         or not claim.line
