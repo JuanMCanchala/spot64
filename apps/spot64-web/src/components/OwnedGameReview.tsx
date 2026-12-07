@@ -13,7 +13,7 @@ import { PositionHealthPanel } from './PositionHealthPanel';
 import { readHealthPanel } from '../healthPanel';
 import { ApiClient, ApiRequestError, ensurePlayerAuthorization, getActivePlayerId } from '../api/client';
 import { DEFAULT_BOT_LEVEL } from '../api/opponent';
-import type { BotRead, GameAnalysisStatusRead, GameReviewRead, PlaySessionRead, ReviewBand } from '../api/types';
+import type { BotRead, GameAnalysisStatusRead, GameReviewRead, PlaySessionRead, PositionExplanationClaim, ReviewBand } from '../api/types';
 import { CoachBoard } from './CoachBoard';
 import { CriticalMomentReview } from './CriticalMomentReview';
 import { ReviewProbabilityGraph } from './ReviewProbabilityGraph';
@@ -91,7 +91,7 @@ export function OwnedGameReview({ gameId, initialPly = 0, onPlayFromHere, onGame
   const [status, setStatus] = useState<GameAnalysisStatusRead | null>(null);
   const [selectedId, setSelectedPly] = useState(0);
   const [explored, setExplored] = useState<{ base: AnalysisTree; tree: AnalysisTree } | null>(null);
-  const [preview, setPreview] = useState<{ id: number; from?: number; moves: string[] } | null>(null);
+  const [preview, setPreview] = useState<{ id: number; from?: number; moves: string[]; claim?: PositionExplanationClaim } | null>(null);
   const [retryLessonId, setRetryLessonId] = useState<string | null>(null);
   const [openedRetries, setOpenedRetries] = useState<string[]>([]);
   const [busy, setBusy] = useState<'load' | 'refresh' | 'analysis' | 'backfill' | 'play' | 'sparring' | 'delete-title' | null>('load');
@@ -299,7 +299,8 @@ export function OwnedGameReview({ gameId, initialPly = 0, onPlayFromHere, onGame
             orientation={review.owner_color ?? 'white'} disabled testId="review-board" showMoves={false} />
         </div>}
         panes={<>
-          <EnginePane engine={engine} fen={selectedFen!} onPreview={line => setPreview(line && { id: selected, moves: line })}
+          <EnginePane engine={engine} fen={selectedFen!} selectedClaim={preview?.claim}
+            onPreview={(moves, claim) => setPreview(moves && { id: selected, moves, claim })}
             onPlay={line => {
               try {
                 const next = commitAnalysisMoves(tree, selected, line);

@@ -1,5 +1,6 @@
 import { useId, useState, type KeyboardEvent } from 'react';
 import { Chess } from 'chess.js';
+import type { PositionExplanationClaim } from '../api/types';
 import type { Engine } from './useEngine';
 import { evaluationLabel } from './evaluation';
 import { Button } from './Primitives';
@@ -11,8 +12,9 @@ interface Props {
   /** The position the lines start from: it numbers their moves. */
   fen: string;
   onPlay: (moves: string[]) => void;
-  /** The moves under the pointer or the focus, or null when it leaves the lines. */
-  onPreview: (moves: string[] | null) => void;
+  /** The claim retained by the board while a move is temporarily previewed. */
+  selectedClaim?: PositionExplanationClaim;
+  onPreview: (moves: string[] | null, claim?: PositionExplanationClaim) => void;
 }
 
 const engineLineId = (index: number) => `line-${index + 1}`;
@@ -55,10 +57,9 @@ function moveAlong(event: KeyboardEvent<HTMLElement>) {
 }
 
 /** One row per line: the score, then the moves. A row opens to show a long line. */
-export function EnginePane({ engine, fen, onPlay, onPreview }: Props) {
+export function EnginePane({ engine, fen, onPlay, onPreview, selectedClaim }: Props) {
   const { evaluation, explanation } = engine;
-  const [pinned, setPinned] = useState<{ of: unknown; claim: number } | null>(null);
-  const [hovered, setHovered] = useState<{ of: unknown; claim: number } | null>(null);
+  const [hovered, setHovered] = useState<PositionExplanationClaim | null>(null);
   const [opened, setOpened] = useState<{ of: unknown; lines: number[] } | null>(null);
   // The move of each line that takes the Tab stop: the one last focused, or the first.
   const [stops, setStops] = useState<{ of: unknown; moves: Record<number, number> } | null>(null);
@@ -68,11 +69,10 @@ export function EnginePane({ engine, fen, onPlay, onPreview }: Props) {
   const keysHint = useId();
   const claims = explanation.state === 'ready' ? explanation.result.claims : [];
   // A highlight belongs to the explanation it was made in.
-  const own = (mark: typeof pinned) => mark && explanation.state === 'ready' && mark.of === explanation.result ? mark.claim : null;
-  const selected = claims[own(pinned) ?? -1];
+  const selected = claims.find(claim => claim === selectedClaim);
   // Opening a long row can put another claim under a stationary pointer.
-  const highlight = selected ?? claims[own(hovered) ?? -1];
-  const restorePreview = () => onPreview(selected?.moves ?? null);
+  const highlight = selected ?? claims.find(claim => claim === hovered);
+  const restorePreview = () => onPreview(selected?.moves ?? null, selected);
   const cites = (index: number, move: number) =>
     highlight !== undefined && highlight.line_id === engineLineId(index) && move < highlight.moves.length;
   const result = explanation.state === 'ready' ? explanation.result : null;
@@ -115,8 +115,8 @@ export function EnginePane({ engine, fen, onPlay, onPreview }: Props) {
                   data-cited={cites(index, moveIndex) ? 'true' : undefined}
                   aria-label={`Play line ${index + 1} through ${moveIndex + 1}: ${move.san}`}
                   tabIndex={moveIndex === (lineStops[index] ?? 0) ? 0 : -1}
-                  onMouseEnter={() => onPreview(prefix())}
-                  onFocus={() => { onPreview(prefix()); setStops({ of: lines, moves: { ...lineStops, [index]: moveIndex } }); }}
+                  onMouseEnter={() => onPreview(prefix(), selected)}
+                  onFocus={() => { onPreview(prefix(), selected); setStops({ of: lines, moves: { ...lineStops, [index]: moveIndex } }); }}
                   onBlur={restorePreview}
                   onClick={() => onPlay(prefix())}><San>{move.san}</San></Button>
               </span>;
@@ -133,25 +133,23 @@ export function EnginePane({ engine, fen, onPlay, onPreview }: Props) {
         {explanation.state === 'error' && <p role="alert">{explanation.message}</p>}
         {result && <>
           <ol className="analysis-line-claims" aria-label="Explanation claims">
-            {claims.map((claim, index) => {
+            {claims.map(claim => {
               const row = result.lines.findIndex(line => line.line_id === claim.line_id);
               if (row < 0) return null;
               const candidate = result.lines[row];
               const label = `Line ${candidate.rank} · ${candidate.moves[0].san}`;
-              const mark = { of: result, claim: index };
               const select = () => {
-                const next = own(pinned) === index ? null : mark;
-                setPinned(next);
-                onPreview(next ? claim.moves : null);
+                const next = selected === claim ? undefined : claim;
+                onPreview(next?.moves ?? null, next);
                 if (next && claim.moves.length > 1 && !open.includes(row)) {
                   setOpened({ of: fen, lines: [...open, row] });
                 }
               };
               return <li key={claim.line_id}>
-                <button type="button" className="analysis-line-claim" aria-pressed={own(pinned) === index}
+                <button type="button" className="analysis-line-claim" aria-pressed={selected === claim}
                   aria-label={`${label}: ${claim.text}`}
-                  onMouseEnter={() => setHovered(mark)} onMouseLeave={() => setHovered(null)}
-                  onFocus={() => setHovered(mark)} onBlur={() => setHovered(null)}
+                  onMouseEnter={() => setHovered(claim)} onMouseLeave={() => setHovered(null)}
+                  onFocus={() => setHovered(claim)} onBlur={() => setHovered(null)}
                   onClick={select}>
                   <span className="analysis-line-claim__line" aria-hidden="true">{label}</span>
                   <span>{claim.text}</span>

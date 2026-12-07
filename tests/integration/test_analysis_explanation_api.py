@@ -248,6 +248,30 @@ def test_each_displayed_candidate_has_one_verified_claim(
     analyze.assert_awaited_once()
 
 
+@pytest.mark.parametrize("name", ["start", "italian_black"])
+def test_narrated_pawn_score_matches_its_white_view_row(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    headers = register(db_session)
+    monkeypatch.setattr(app.state.engine_pool_manager, "analyze_hint", recorded(name))
+    choices = tuple(
+        ExplanationClaim(
+            text=f"{{fact:line-{i}}} The engine scores this candidate at {{eval:line-{i}}}.",
+            evidence_ref=f"line-{i}",
+            disclosure_level=1,
+        )
+        for i in range(1, 4)
+    )
+    monkeypatch.setattr(
+        endpoint_module, "read_local_explanation_provider", _grant(_Provider(choices))
+    )
+    data = client.post(ENDPOINT, headers=headers, json=body(name)).json()
+    assert data["source"] == "narrator"
+    for line, claim in zip(data["lines"], data["claims"], strict=True):
+        assert claim["line_id"] == line["line_id"]
+        assert claim["text"].endswith(f"{line['score_cp'] / 100:+.2f} pawns for White.")
+
+
 @pytest.mark.parametrize("multipv", [1, 2])
 def test_narrated_mate_replays_to_the_terminal_position(
     client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch, multipv: int

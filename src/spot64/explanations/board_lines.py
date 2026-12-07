@@ -767,6 +767,10 @@ def _candidate_options(
                 ]
             )
         elif f"eval:{ref}" in slots:
+            if isinstance(line.evaluation, CentipawnEvaluation):
+                sign = 1 if facts.position.side_to_move == "white" else -1
+                score = pawn_units(sign * line.evaluation.centipawns, signed=True)
+                slots[f"eval:{ref}"] = Slot(f"eval:{ref}", f"{score} for White", "")
             frames.append(f"{fact} The engine scores this candidate at {{eval:{ref}}}.")
         options[ref] = {
             frame: original.model_copy(update={"text": render(frame, slots)}) for frame in frames
