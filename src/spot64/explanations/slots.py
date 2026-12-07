@@ -165,8 +165,8 @@ class Slot:
     ``group`` (a line ID), ``listed`` and ``preview`` shape the prompt only:
     the prompt lists a line's slots once under the line, leaves out unlisted
     slots (every ``{move:L:N}``, clauses of later plies) and shows ``preview``
-    as supporting context alongside the value. ``cite`` is the line prefix a claim using this
-    slot is linked to when ``moves`` is empty.
+    as supporting context alongside the value. ``cite`` overrides ``moves`` when
+    the replay needs a different prefix from the moves the value states.
     """
 
     name: str
@@ -183,7 +183,7 @@ class Slot:
 
     @property
     def citation(self) -> tuple[str, ...]:
-        """The line prefix a claim using this slot cites when it names none."""
+        """The verified prefix that demonstrates this slot on the board."""
         return self.cite if self.cite is not None else self.moves
 
 
@@ -436,7 +436,18 @@ def line_slots(
     preview = numbered_san(board, full[:PROMPT_LINE_PLIES])
     if len(full) > PROMPT_LINE_PLIES:
         preview += f" ... ({len(full)} moves)"
-    slots = [Slot(f"line:{line_id}", value, "", full, phrase=True, group=line_id, preview=preview)]
+    slots = [
+        Slot(
+            f"line:{line_id}",
+            value,
+            "",
+            full[:1],
+            phrase=True,
+            group=line_id,
+            preview=preview,
+            cite=full,
+        )
+    ]
     for move in moves:
         prefix = full[: move.ply]
         slots.append(

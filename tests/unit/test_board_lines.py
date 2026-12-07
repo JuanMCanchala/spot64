@@ -579,7 +579,9 @@ def test_prompt_is_the_slot_list_but_a_claim_may_cite_the_full_line(name: str) -
     # No facts JSON reaches the model, so long lines do not grow the prompt.
     assert '"schema_version"' not in system.content + slots.content
     for line in facts.lines:
-        assert catalogue.slots_for(line.line_id)[f"line:{line.line_id}"].moves == line.uci
+        reference = catalogue.slots_for(line.line_id)[f"line:{line.line_id}"]
+        assert reference.moves == line.uci[:1]
+        assert reference.citation == line.uci
     # The facts the response, template and grounding use are not cut.
     assert [len(line.moves) for line in facts.lines] == [len(line.uci) for line in facts.lines]
 

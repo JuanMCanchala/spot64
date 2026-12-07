@@ -161,13 +161,13 @@ def validate_generated_explanation(
             bare_moves.update(
                 _unexplained_moves(claim.text, context.slots.slots_for(claim.evidence_ref))
             )
-            required = slot_citation(
+            line = slot_citation(
                 claim.text,
                 context.slots,
                 claim.evidence_ref,
                 context.verified_lines.get(claim.evidence_ref, ()),
+                claim.line,
             )
-            line = claim.line if _is_prefix(required, claim.line) else required
             claims.append(claim.model_copy(update={"text": text, "line": line}))
 
     # One illustrative bare move per variation. A different candidate is
@@ -184,11 +184,8 @@ def _unexplained_moves(text: str, slots: Mapping[str, Slot]) -> set[tuple[str, .
     for name in slot_names(text):
         kind = name.partition(":")[0]
         moves = slots[name].moves
-        if kind in {"move", "first", "played", "best"}:
+        if kind in {"move", "first", "played", "best", "line"}:
             named.add(moves)
-        elif kind == "line":
-            # The line reference names only its first move in prose.
-            named.add(moves[:1])
         elif kind in {"capture", "check", "mate", "threat", "promotion", "castle"}:
             explained.add(moves)
     return named - explained
@@ -210,20 +207,29 @@ def slot_citation(
     catalogue: SlotCatalogue,
     evidence_id: str,
     verified: Iterable[tuple[str, ...]],
+    supplied: tuple[str, ...] = (),
 ) -> tuple[str, ...]:
-    """The verified line prefix needed to replay the claim's slots.
-
-    The longest ``Slot.citation`` among the claim's slots that is a prefix of
-    a verified line of its evidence item; ``()`` when no slot belongs to a line.
-    """
+    """Replay the deepest cited fact on the supplied branch when the claim supports it."""
     slots = catalogue.slots_for(evidence_id)
     lines = tuple(verified)
-    best: tuple[str, ...] = ()
-    for match in SLOT_TOKEN.finditer(text):
-        cited = slots[match.group("name")].citation
-        if len(cited) > len(best) and any(line[: len(cited)] == cited for line in lines):
-            best = cited
-    return best
+    cited = [
+        slots[name]
+        for name in slot_names(text)
+        if slots[name].citation and any(_is_prefix(slots[name].citation, line) for line in lines)
+    ]
+    if not cited:
+        return supplied
+    # A shared opening move cannot by itself justify switching away from a
+    # later cited event. Keep the deepest witness on each distinct variation.
+    ancestors = {slot.citation[:ply] for slot in cited for ply in range(1, len(slot.citation))}
+    witnesses = (slot for slot in cited if slot.citation not in ancestors)
+
+    def priority(slot: Slot) -> tuple[bool, int, bool]:
+        same_branch = _is_prefix(supplied, slot.citation) or _is_prefix(slot.citation, supplied)
+        return same_branch, len(slot.citation), bool(slot.moves)
+
+    required = max(witnesses, key=priority).citation
+    return supplied if _is_prefix(required, supplied) else required
 
 
 # A slot whose value already ends in pawns ("4.05 pawns", "fell by 0.65 pawns

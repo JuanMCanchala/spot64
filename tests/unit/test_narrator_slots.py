@@ -200,6 +200,24 @@ def test_citation_reaches_the_explained_reply(
 @pytest.mark.parametrize(
     "text",
     [
+        "{eval:line-1}. {first:line-2} scores {diff:line-2}.",
+        "{first:line-2} scores {diff:line-2}. {eval:line-1}.",
+        "{line:line-1}. Consider {first:line-2}.",
+    ],
+)
+def test_comparison_keeps_the_supplied_candidate_when_both_are_cited(text: str) -> None:
+    facts = _board_facts("start", 3)
+    supplied = facts.lines[1].uci[:1]
+    claim = _claim(text, COMPARISON_EVIDENCE_ID, supplied)
+    result = validate_generated_explanation(
+        GeneratedExplanation(claims=(claim,)), board_slot_grounding(facts)
+    )
+    assert result.claims[0].line == supplied
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
         "{nonsense} was the best move.",
         "{best_move} was the best move.",
         "{line:L9} is the line.",
