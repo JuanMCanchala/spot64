@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Contributors can replay board-checked explanations for 14 reviewed groups covering exchanges, defence and extra material (#219).
 - Contributors can replay board-checked explanations for 12 reviewed groups covering king attacks, forcing moves, and central pawn breaks (#220).
 - Contributors can replay board-checked explanations of development, piece placement and coordination for eleven more coaching groups (#221).
 - Other boards and tools can now show Spot64 lessons from a published specification: `packages/chess-lesson-spec/SPEC.md` defines LessonSpec 1.0 (the lesson fields, which moves count as correct, what each of the thirteen board drawings means, how verified chess facts differ from prose, and which earlier lessons a reader must still accept), with valid and invalid example lessons and scripted conformance cases. `spot64-conformance run --profile core|board|full` now checks what a renderer shows and how it judges moves, not just that it accepts each drawing, and `spot64-conformance check` validates lesson files. `chess-lesson-spec` is now version 1.0.0; Spot64 keeps writing 0.2.0 lessons for now (#211).
