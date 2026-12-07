@@ -10,6 +10,13 @@ Each registered detector is evaluated in isolation through the production detect
 
 Run the recorded-only gate with `uv run python -m spot64.learning.evaluation.real_games --check`. It launches no engine. The three established material/check codes retain their original40 gate; allowed mate uses fresh80, missed capture uses the trust holdout, and tactics and motif codes use their respective holdouts. Saved-input capability markers are not evidence of product trust. Persisted awards and trust-at-award snapshots are immutable; new lessons, observations, credits, patterns and practice targets observe current product trust.
 
+Each row counts correct predictions (TP), incorrect predictions (FP) and missed cases (FN).
+For precision, the sample size is the number of predictions for that mistake type.
+The report gives a two-sided 95% Wilson score interval for TP successes in TP + FP
+binomial trials. It treats predictions as independent, including predictions from the same
+game. With zero predictions, both precision and the interval are unavailable. The trust
+gate uses the observed precision and support. The interval describes sampling uncertainty.
+
 ## Original40 development results
 
 Preregistration commit: `334f70a`. The first 40 qualifying games are stored in `tests/fixtures/real_games/recorded.json` (SHA256 `c7dc5fd62964b3401bccba6087703154ae9872182b3c0c9f49af0e90f68b255d`) and `real_games.pgn` (SHA256 `746f4daa743872e697b8780b3ff8681f51f4b06b730c8498cc3d6b33dd88ef05`).
@@ -182,13 +189,13 @@ Preregistration commit: `d1cb51c59dd8f273c319fe356cb2a26ec5f83b4f` (revision `mo
 | Protocol SHA256 | `e9ab8ec9e0834fccdd2774c4915a70be113e531c07ac6a80f3bd140f09600b2a` |
 | Frozen source manifest SHA256 | `fddba7eb7f921e2982147514398b36918d8c7e150ec5d8cc617d276882309b19` |
 
-| Code | TP | FP | FN | Support (TP+FP) | Precision | Decision |
-| --- | ---: | ---: | ---: | ---: | ---: | --- |
-| `tactics.skewer` | 1 | 0 | 1 | 1 | 1.000 | Below support 10; hidden |
-| `tactics.discovered_attack` | 0 | 0 | 0 | 0 | Not estimable | No emissions; hidden |
-| `tactics.back_rank` | 0 | 0 | 0 | 0 | Not estimable | No emissions; hidden |
+| Code | TP | FP | FN | Support (TP+FP) | Precision | 95% Wilson interval | Decision |
+| --- | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| `tactics.skewer` | 1 | 0 | 1 | 1 | 1.000 | [0.207, 1.000] | Insufficient support |
+| `tactics.discovered_attack` | 0 | 0 | 0 | 0 | Unavailable | Unavailable | Insufficient support |
+| `tactics.back_rank` | 0 | 0 | 0 | 0 | Unavailable | Unavailable | Insufficient support |
 
-No motif code passes, so none enters current trust, historical trust, recurring Patterns, training lessons or puzzle weak-skill weighting. Zero emitted diagnoses do not establish precision; the evaluator's numeric zero convention does not change that. Knight fork trust from the tactics holdout and its theme mapping are unchanged. A below-gate result does not authorize another sample or rule tuning. These are engine-derived operational-reference results, not human-coach validation or evidence of learning improvement.
+No motif code passes, so none enters current trust, historical trust, recurring Patterns, training lessons or puzzle weak-skill weighting. Knight fork trust from the tactics holdout and its theme mapping are unchanged. A below-gate result does not authorize another sample or rule tuning. These are engine-derived operational-reference results, not human-coach validation or evidence of learning improvement.
 
 ## Exact original40 allowed-mate false-positive evidence
 

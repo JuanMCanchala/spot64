@@ -9,11 +9,21 @@ from spot64.learning.diagnosis import trust
 from spot64.learning.evaluation import real_games
 
 
-@pytest.mark.parametrize("tp,fp,trusted", [(8, 2, True), (7, 3, False), (8, 1, False)])
+@pytest.mark.parametrize(
+    "tp,fp,verdict,trusted",
+    [
+        (8, 2, "pass", True),
+        (7, 3, "below precision threshold", False),
+        (8, 1, "insufficient support", False),
+        (9, 0, "insufficient support", False),
+    ],
+)
 def test_trust_holdout_uses_existing_precision_and_support_bars(
-    tp: int, fp: int, trusted: bool
+    tp: int, fp: int, verdict: str, trusted: bool
 ) -> None:
-    assert real_games.Score(tp=tp, fp=fp).trusted is trusted
+    score = real_games.Score(tp=tp, fp=fp)
+    assert score.gate_verdict == verdict
+    assert score.trusted is trusted
 
 
 @pytest.mark.asyncio
