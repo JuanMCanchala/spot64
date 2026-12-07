@@ -11,20 +11,8 @@ vi.mock('chessground', () => ({
   Chessground: () => ({ set: vi.fn(), destroy: vi.fn(), redrawAll: vi.fn() }),
 }));
 
-vi.mock('../api/client', () => {
-  class ApiRequestError extends Error {
-    status: number;
-
-    constructor(message: string, status: number) {
-      super(message);
-      this.status = status;
-    }
-  }
-  class EngineUnavailableError extends ApiRequestError {
-    constructor(message: string) {
-      super(message, 503);
-    }
-  }
+vi.mock('../api/client', async importOriginal => {
+  const { ApiRequestError, EngineUnavailableError } = await importOriginal<typeof import('../api/client')>();
   return {
     ApiClient: {
       createGame: vi.fn(),
@@ -298,6 +286,19 @@ describe('AnalysisScreen', () => {
     render(<AnalysisScreen />);
     expect(await screen.findByRole('alert')).toHaveTextContent('unavailable under the active engine profile');
     expect(ApiClient.analyzePosition).toHaveBeenCalledTimes(1);
+  });
+
+  it('omits Retry for a line limit on both the initial board and a loaded FEN', async () => {
+    vi.mocked(ApiClient.analyzePosition).mockRejectedValue(new EngineUnavailableError(
+      'Engine line limit', { kind: 'line_limit', requested: 4, maximum: 2 }));
+    render(<AnalysisScreen />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('This engine supports up to 2');
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('FEN'), { target: { value: '7k/4P3/8/8/8/8/8/K7 w - - 0 1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Load FEN' }));
+    await screen.findByText('e7: White pawn');
+    expect(screen.getByRole('alert')).toHaveTextContent('This engine supports up to 2');
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   });
 
   it('discards a stale failure after selecting a newer position', async () => {

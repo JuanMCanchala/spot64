@@ -97,7 +97,7 @@ export function EnginePane({ engine, fen, onPlay, onPreview, selectedClaim }: Pr
         : 'Analysing current position… You can keep moving.'}</p>}
       {evaluation.state === 'error' && <div className="analysis-engine__error">
         <p role="alert">{evaluation.busy ? 'The engine is still busy or unavailable. ' : ''}{evaluation.message}</p>
-        <Button onClick={engine.retry}>Retry</Button>
+        {evaluation.retryable && <Button onClick={engine.retry}>Retry</Button>}
       </div>}
       {evaluation.state === 'ready' && (lines.length ? <ol className="analysis-engine-lines" onMouseLeave={restorePreview}>
         {lines.map((line, index) => <li key={index}

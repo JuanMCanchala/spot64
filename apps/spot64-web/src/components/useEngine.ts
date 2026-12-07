@@ -8,7 +8,14 @@ import type { EngineLine } from './evaluation';
 
 /** `waiting`: the engine is busy with another position, and this one is asked again shortly. */
 export type Evaluation = { state: 'off' } | { state: 'loading'; waiting?: boolean } | { state: 'ready'; lines: EngineLine[] }
-  | { state: 'error'; message: ReactNode; busy: boolean };
+  | { state: 'error'; message: ReactNode; busy: boolean; retryable: boolean };
+
+export function evaluationError(error: unknown, busy: boolean): Extract<Evaluation, { state: 'error' }> {
+  return {
+    state: 'error', message: errorNotice(error, 'analyse this position'), busy,
+    retryable: !(error instanceof EngineUnavailableError && error.capability?.kind === 'line_limit'),
+  };
+}
 
 export type LineExplanation = { state: 'idle' } | { state: 'loading' } | { state: 'ready'; result: PositionExplanationRead }
   | { state: 'error'; message: ReactNode };
@@ -76,11 +83,7 @@ export function useEngine(fen: string, revision: number, initiallyOn = true) {
               if (active) continue;
               return;
             }
-            finish({
-              state: 'error',
-              message: errorNotice(caught, 'analyse this position'),
-              busy,
-            });
+            finish(evaluationError(caught, busy));
           }
           return;
         }
