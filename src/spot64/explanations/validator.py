@@ -187,6 +187,37 @@ _SCORE_STATEMENT = re.compile(
     re.IGNORECASE,
 )
 
+# These whole statements name their own move or variation. In a comparison
+# with another candidate's score, arbitrary prose may refer back to that
+# candidate even across a full stop ("Its first move is ...").
+_INDEPENDENT_BOARD_STATEMENT = re.compile(
+    r"(?:consider\s+)?\{(?:first|move|line)\}"
+    r"|\{(?:first|move|label)\}\s+scores\s+\{(?:eval|diff)\}"
+    r"|\{label\}\s+starts\s+with\s+\{(?:first|move)\}"
+    r"|(?:in\s+\{(?:line|label)\}\s*,\s*)?"
+    r"\{(?:capture|check|mate|threat|promotion|castle|outcome|balance|checks|end|factor)\}",
+    re.IGNORECASE,
+)
+
+
+def _comparison_replay_names(text: str) -> set[str]:
+    """Exempt a separate score only when the other statements identify their own subject."""
+    score_names: set[str] = set()
+    board_names: set[str] = set()
+    independent = True
+    for part in re.split(r"[.!?;]", text):
+        statement = part.strip()
+        if not statement:
+            continue
+        if _SCORE_STATEMENT.fullmatch(statement):
+            score_names.update(slot_names(statement))
+        else:
+            board_names.update(slot_names(statement))
+            shape = SLOT_TOKEN.sub(lambda m: "{" + m["name"].partition(":")[0] + "}", statement)
+            if not _INDEPENDENT_BOARD_STATEMENT.fullmatch(shape):
+                independent = False
+    return board_names if independent else board_names | score_names
+
 
 def _unexplained_moves(text: str, slots: Mapping[str, Slot]) -> set[tuple[str, ...]]:
     """Named moves without a verified event on the same ply in this claim."""
@@ -236,12 +267,7 @@ def slot_citation(
     if comparison:
         # An engine comparison has one clickable variation. Only a candidate's
         # score and the label identifying that score can refer elsewhere.
-        named = {
-            name
-            for statement in re.split(r"[.!?;]", text)
-            if not _SCORE_STATEMENT.fullmatch(statement.strip())
-            for name in slot_names(statement)
-        }
+        named = _comparison_replay_names(text)
         proofs = [slot.citation for slot in cited if slot.name in named]
     else:
         proofs = [

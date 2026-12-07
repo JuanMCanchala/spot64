@@ -556,6 +556,7 @@ def test_comparisons_replay_the_mate_they_explain() -> None:
         "In {line:line-2}, {mate:line-1:3}.",
         "{label:line-2} scores {eval:line-2} and ends when {mate:line-1:3}.",
         "{label:line-2} ({eval:line-2}) ends when {mate:line-1:3}.",
+        "{label:line-2} scores {eval:line-2}; it ends when {mate:line-1:3}.",
         "In {label:line-2}, {mate:line-1:3}. {label:line-2}: {eval:line-2}.",
         "{mate:line-1:3}. Consider {line:line-2}.",
         "Consider {first:line-2}. {outcome:line-1}.",

@@ -205,6 +205,8 @@ def test_citation_reaches_the_explained_reply(
         "{label:line-1}: {eval:line-1}. Consider {first:line-2}.",
         "{label:line-1} scores {eval:line-1}. Consider {first:line-2}.",
         "{label:line-2} scores {eval:line-2} and starts with {first:line-2}.",
+        "{label:line-2} scores {eval:line-2}. Its first move is {first:line-2}.",
+        "{label:line-1} scores {eval:line-1}; consider {first:line-2}.",
     ],
 )
 def test_comparison_keeps_the_supplied_candidate_when_both_are_cited(text: str) -> None:
@@ -223,6 +225,10 @@ def test_comparison_keeps_the_supplied_candidate_when_both_are_cited(text: str) 
         "{label:line-1} scores {eval:line-1} and starts with {first:line-2}.",
         "{label:line-1} scores {eval:line-2}.",
         "{first:line-2} scores {eval:line-1}.",
+        "{label:line-1} scores {eval:line-1}. Its first move is {first:line-2}.",
+        "{label:line-1} scores {eval:line-1}; it starts with {first:line-2}.",
+        "{label:line-1} scores {eval:line-1}. In that variation, consider {first:line-2}.",
+        "{label:line-1} scores {eval:line-1}. Consider {first:line-2} as its first move.",
     ],
 )
 def test_score_and_move_with_a_shared_subject_need_the_same_candidate(text: str) -> None:
