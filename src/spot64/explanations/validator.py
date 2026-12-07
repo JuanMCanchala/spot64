@@ -179,6 +179,13 @@ def validate_generated_explanation(
 
 _MOVE_EVENTS = {"capture", "check", "mate", "threat", "promotion", "castle"}
 _BOARD_FACTS = _MOVE_EVENTS | {"outcome", "balance", "checks", "end", "factor"}
+# "Line 2: +0.3" is a score annotation. A separate occurrence of "Line 2"
+# still names that variation even when its score is quoted elsewhere.
+_LABELED_SCORE = re.compile(
+    r"\{\s*label:(?P<line>[\w-]+)\s*\}\s*(?:(?:scores|is scored at|is)\s+|[:=]\s*)?"
+    r"(?P<score>\{\s*(?:eval|diff):(?P=line)\s*\})",
+    re.IGNORECASE,
+)
 
 
 def _unexplained_moves(text: str, slots: Mapping[str, Slot]) -> set[tuple[str, ...]]:
@@ -225,19 +232,28 @@ def slot_citation(
     ]
     if not cited:
         return supplied
-    # Scores and labels supply context. The replay must demonstrate the
-    # board facts and individual later plies the claim actually describes.
-    proofs = [
-        slot.citation
-        for slot in cited
-        if slot.name.partition(":")[0] in _BOARD_FACTS
-        or (slot.name.startswith("move:") and len(slot.citation) > 1)
-    ]
+    comparison = evidence_id in catalogue.combined
+    if comparison:
+        # An engine comparison has one clickable variation. Only a candidate's
+        # score and the label identifying that score can refer elsewhere.
+        named = set(slot_names(_LABELED_SCORE.sub(r"\g<score>", text)))
+        proofs = [
+            slot.citation
+            for slot in cited
+            if slot.name in named and not slot.name.startswith(("eval:", "diff:"))
+        ]
+    else:
+        proofs = [
+            slot.citation
+            for slot in cited
+            if slot.name.partition(":")[0] in _BOARD_FACTS
+            or (slot.name.startswith("move:") and len(slot.citation) > 1)
+        ]
     if proofs:
         deepest = max(proofs, key=len)
         if all(_is_prefix(proof, deepest) for proof in proofs):
             cited = [slot for slot in cited if _is_prefix(deepest, slot.citation)]
-        elif evidence_id in catalogue.combined:
+        elif comparison:
             # The engine pane links a comparison claim to exactly one candidate.
             raise _reject(
                 "unsupported_claim", "one replay cannot demonstrate facts on different variations"

@@ -202,7 +202,7 @@ def test_citation_reaches_the_explained_reply(
     [
         "{eval:line-1}. {first:line-2} scores {diff:line-2}.",
         "{first:line-2} scores {diff:line-2}. {eval:line-1}.",
-        "{line:line-1}. Consider {first:line-2}.",
+        "{label:line-1}: {eval:line-1}. Consider {first:line-2}.",
     ],
 )
 def test_comparison_keeps_the_supplied_candidate_when_both_are_cited(text: str) -> None:

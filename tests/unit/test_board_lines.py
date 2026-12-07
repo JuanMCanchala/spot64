@@ -35,6 +35,7 @@ from spot64.explanations.board_lines import (
 )
 from spot64.explanations.validator import (
     GroundedExplanationValidationError,
+    slot_citation,
     validate_generated_explanation,
 )
 from spot64.explanations.voice import voice_rules
@@ -550,6 +551,45 @@ def test_comparisons_replay_the_mate_they_explain() -> None:
     both_mates = _claim("{mate:line-1:3}. {mate:line-2:5}.", COMPARISON_EVIDENCE_ID, ())
     with pytest.raises(GroundedExplanationValidationError, match="different variations"):
         validate_generated_explanation(GeneratedExplanation(claims=(both_mates,)), context)
+
+    for text in (
+        "In {line:line-2}, {mate:line-1:3}.",
+        "In {label:line-2}, {mate:line-1:3}. {label:line-2}: {eval:line-2}.",
+        "{mate:line-1:3}. Consider {line:line-2}.",
+        "Consider {first:line-2}. {outcome:line-1}.",
+        "{outcome:line-1}. Consider {first:line-2}.",
+    ):
+        claim = _claim(text, COMPARISON_EVIDENCE_ID, tuple(other[:1]))
+        with pytest.raises(GroundedExplanationValidationError, match="different variations"):
+            validate_generated_explanation(GeneratedExplanation(claims=(claim,)), context)
+
+
+@pytest.mark.parametrize("position", sorted(POSITIONS))
+def test_comparison_slot_types_agree_with_the_named_candidate(position: str) -> None:
+    facts = _facts(position, 3)
+    if len(facts.lines) < 2:
+        return
+    context = board_slot_grounding(facts)
+    assert context.slots is not None
+    verified = context.verified_lines[COMPARISON_EVIDENCE_ID]
+    for index, candidate in enumerate(facts.lines):
+        other = facts.lines[(index + 1) % len(facts.lines)]
+        for slot in context.slots.slots_for(candidate.line_id).values():
+            if not slot.citation:
+                continue
+            text = f"Consider {{first:{other.line_id}}}. {{{slot.name}}}."
+            if slot.name.startswith(("eval:", "diff:")):
+                assert (
+                    slot_citation(
+                        text, context.slots, COMPARISON_EVIDENCE_ID, verified, candidate.uci
+                    )
+                    == other.uci[:1]
+                )
+            else:
+                with pytest.raises(
+                    GroundedExplanationValidationError, match="different variations"
+                ):
+                    slot_citation(text, context.slots, COMPARISON_EVIDENCE_ID, verified, other.uci)
 
 
 @pytest.mark.parametrize("piece", ["queen", "rook", "bishop", "knight"])
