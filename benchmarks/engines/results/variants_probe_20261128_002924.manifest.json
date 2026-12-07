@@ -35,7 +35,7 @@
       }
     },
     "env": {
-      "SPOT64_ENGINE_POOL_BATCH_CONCURRENCY": "2"
+      "SCAN64_ENGINE_POOL_BATCH_CONCURRENCY": "2"
     },
     "profile": {
       "path": "config/engines/compat/linux/stockfish-18.toml",

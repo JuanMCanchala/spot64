@@ -686,7 +686,7 @@ These results were recorded before the project moved to this repository; the com
 The raw output of these runs is not stored, so the counts cannot be recomputed.
 
 Run on linux-5090 (2026-11-28, commit `5d34ff1`) over the 324 positions of the
-`positions.json` whose SHA-256 is below (34 are in check and skipped). Two other runs gave the same counts: commit
+`tests/fixtures/factors/positions.json` fixture from #29 (SHA-256 below). Of those positions, 34 are in check and skipped. Two other runs gave the same counts: commit
 `0130440`, which checks every row name, and the earlier parser (commit
 `214ddfe` for Stockfish 11, Fairy-Stockfish 14 and Rodent V, `87fad91` for the
 others).
@@ -729,7 +729,7 @@ limit are added:
 
 The exact inputs of the three runs:
 
-- Positions: `positions.json` with SHA-256
+- Positions: `tests/fixtures/factors/positions.json` from #29 with SHA-256
   `f0002e5bbd16e78ae9185191049ed00f8bc99e81cc25af58a34ae4490979eac5`, in file
   order.
 - Engines: the binaries in the
