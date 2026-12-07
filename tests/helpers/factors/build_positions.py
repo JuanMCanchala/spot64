@@ -11,9 +11,10 @@ the Node harness and the Python port read the same castling and en-passant
 fields.
 
 The committed set (324 positions) was built before the project moved to this
-repository, by a builder that also read the narrator positions. It is kept as it
-is, because the Stockfish 11 comparison and the trace cross-check (docs/engines.md) use it. A run
-of this script writes another set.
+repository, by a builder that also read the narrator positions. Some source
+paths in that set, such as tests/fixtures/m77/puzzles.csv, belong to the earlier repository.
+The Stockfish 11 comparison and the trace cross-check use the committed set.
+Running this script replaces it with the set built from this checkout.
 """
 
 from __future__ import annotations

@@ -316,20 +316,16 @@ In trouble, the side to move reads lower king safety, threats and overall values
 - The game positions are consecutive plies of the same games, so the samples are not independent; the effective sample size is smaller than the counts.
 - The quantiles (80th and 20th) and the level and trouble bounds (±100 cp, -300 cp) are stated choices, not fitted.
 
-## Reproduce
+## Reproduce the report from the committed records
 
-```
-curl -H "Accept: application/x-ndjson" "https://lichess.org/api/tournament/LI5xV8sv/games?evals=true&moves=true" > LI5xV8sv.ndjson
-curl -H "Accept: application/x-ndjson" "https://lichess.org/api/tournament/URrnVI6A/games?evals=true&moves=true" > URrnVI6A.ndjson
-uv run python -m benchmarks.factor_calibration.select_games LI5xV8sv.ndjson URrnVI6A.ndjson \
-    --tournament LI5xV8sv URrnVI6A --out benchmarks/factor_calibration/games.json --max-games 40
-uv run python -m benchmarks.factor_calibration.record_positions \
-    benchmarks/factor_calibration/games.json benchmarks/factor_calibration/positions.json
+Run these commands from the repository root. They read the recorded positions and print their results.
+
+```sh
 uv run python -m benchmarks.factor_calibration.calibrate          # tables in this report
 uv run python -m benchmarks.factor_calibration.calibrate --check  # FACTOR_CONFIG and HEALTH_SCALE equal the fit
 uv run python -m benchmarks.factor_calibration.hand_check         # the 20 hand-check positions
 ```
 
-The tournament exports change while a tournament runs; the committed `games.json` is the snapshot of 2026-11-27. `record_positions` and `calibrate` read their inputs from files in the working tree.
+The committed `games.json` is the tournament snapshot from 2026-11-27. [Issue #7](https://github.com/spot64-chess/spot64/issues/7) tracks a new calibration run.
 
 `record_positions` writes the provenance into `positions.json`: `provenance` holds the commit, the dirty flag (`src` and `benchmarks`, the output excluded) and the sha256 of the script, of `games.json` and of the search and selection settings; `engine` holds the binary sha256 and each network's name and file sha256, or `embedded` for a network built into the binary. The committed file predates this: its `provenance.commit` is the commit that added it to the earlier repository (`8ebea06`), and its dirty flag was not recorded at the time (`null`). Its engine digest is that of the Stockfish 18 binary `record_positions` uses on the recording machine. A rerun with that binary on 2026-11-28 reproduced the file's positions byte for byte, and both networks are embedded in it (`provenance.recorded` says so).

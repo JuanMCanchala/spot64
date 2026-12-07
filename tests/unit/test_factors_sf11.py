@@ -10,6 +10,7 @@ from tests.helpers.factors.sf11_compare import (
     COMPARISON,
     POSITIONS,
     REPORT,
+    STATUS_TEXT,
     TOLERANCE,
     TRACE,
     build,
@@ -47,4 +48,6 @@ def test_every_difference_over_tolerance_has_a_known_cause() -> None:
 def test_skipped_positions_have_a_reason() -> None:
     data = json.loads(COMPARISON.read_text())
     assert {s["status"] for s in data["skipped"]} <= {"in_check", "lazy", "specialized"}
-    assert Path(REPORT).read_text().count("| ") > len(data["over_tolerance"])
+    section = REPORT.read_text().split("## Skipped positions\n", 1)[1].split("\n## ", 1)[0]
+    rows = section.strip().splitlines()[2:]  # Skip the table header and separator.
+    assert rows == [f"| {s['id']} | {STATUS_TEXT[s['status']]} |" for s in data["skipped"]]
