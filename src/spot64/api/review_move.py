@@ -1,0 +1,245 @@
+"""Explain one owned game move using only its saved review analyses."""
+
+from dataclasses import dataclass
+from uuid import UUID
+
+import chess
+from chess_lesson_spec import ExplanationClaim
+from pydantic import BaseModel
+from sqlmodel import Session, select
+
+from spot64.api.insights import PositionAnalysisMove
+from spot64.chess.analysis.models import EngineAnalysis, GameMoveReview
+from spot64.chess.boards import board_from
+from spot64.chess.games.models import Game
+from spot64.chess.positions.models import Position
+from spot64.explanations.assembly import run_with_explanation_provider
+from spot64.explanations.board_lines import ScoredLine, scored_legal_lines
+from spot64.explanations.reviewed_theme import reviewed_idea_for_line
+from spot64.explanations.reviewed_voice import generate_reviewed_claim, reviewed_claim
+from spot64.explanations.validator import GroundedExplanationValidationError
+from spot64.explanations.voice import NarratorVoice
+from spot64.explanations.weak_squares import WeakSquare
+from spot64.providers.llm import LLMConfigurationError, LLMExplanationProvider, LLMProviderError
+
+
+@dataclass(frozen=True)
+class Branch:
+    analysis_id: UUID
+    moves: tuple[str, ...]
+    score_cp: int | None  # Always from the mover's side on the pre-move board.
+
+
+@dataclass(frozen=True)
+class ReviewComparison:
+    fen: str
+    review_id: UUID
+    played: Branch
+    preferred: Branch | None  # The played move may already be the engine's choice.
+
+
+class ReviewBranchRead(BaseModel):
+    analysis_id: UUID
+    moves: list[PositionAnalysisMove]
+    explanation: str
+
+
+class ReviewComparisonRead(BaseModel):
+    source_fen: str
+    review_id: UUID
+    played: ReviewBranchRead
+    preferred: ReviewBranchRead | None
+
+
+def _review_line(board: chess.Board, analysis_id: UUID, line: ScoredLine) -> Branch:
+    """Limit a validated engine line to what players can reach from this occurrence."""
+    replay = board.copy()
+    for length, move in enumerate(line.moves[:-1], 1):
+        replay.push(move)
+        if replay.is_game_over():
+            # The engine's score can rely on play past an automatic draw.
+            return Branch(analysis_id, line.uci[:length], None)
+    return Branch(analysis_id, line.uci, line.score_cp)
+
+
+def review_comparison(session: Session, game: Game, ply: int) -> ReviewComparison | None:
+    if not 1 <= ply <= len(game.moves):
+        return None
+    row = session.exec(
+        select(GameMoveReview).where(GameMoveReview.game_id == game.id, GameMoveReview.ply == ply)
+    ).one_or_none()
+    if row is None or row.move_uci != game.moves[ply - 1]:
+        return None
+    board = board_from(game.headers.get("FEN"))
+    for uci in game.moves[: ply - 1]:
+        if board.is_game_over() or not board.push_uci(uci):
+            return None
+    if (
+        board.is_game_over()
+        or game.owner_color != chess.COLOR_NAMES[board.turn]
+        or row.mover != game.owner_color
+    ):
+        return None
+    fen = board.fen()
+    move = board.parse_uci(row.move_uci)
+    if move not in board.legal_moves or board.san(move) != row.san:
+        return None
+    source = session.get(Position, row.source_position_id)
+    before = session.get(EngineAnalysis, row.before_analysis_id)
+    if (
+        source is None
+        or source.game_id != game.id
+        or source.fen != fen
+        or before is None
+        or before.position_id != source.id
+    ):
+        return None
+    lines = scored_legal_lines(board, before)
+    if not lines:
+        return None
+    best = lines[0]
+    preferred = _review_line(board, before.id, best)
+    if best.moves[0] == move:
+        return ReviewComparison(fen, row.id, preferred, None)
+    # Prefer a scored alternative from the very same search, when available.
+    for line in lines[1:]:
+        if line.moves[0] == move:
+            return ReviewComparison(fen, row.id, _review_line(board, before.id, line), preferred)
+    board.push(move)
+    reached = session.get(Position, row.reached_position_id)
+    after = session.get(EngineAnalysis, row.after_analysis_id)
+    if (
+        reached is None
+        or reached.game_id != game.id
+        or reached.fen != board.fen()
+        or after is None
+        or after.position_id != reached.id
+    ):
+        return None
+    played = Branch(after.id, (row.move_uci,), None)
+    if not board.is_game_over():
+        replies = scored_legal_lines(board, after)
+        if not replies:
+            return None
+        reply = _review_line(board, after.id, replies[0])
+        played = Branch(
+            after.id,
+            (row.move_uci, *reply.moves),
+            -reply.score_cp if reply.score_cp is not None else None,
+        )
+    return ReviewComparison(fen, row.id, played, preferred)
+
+
+def _move_description(board: chess.Board, move: chess.Move) -> str:
+    piece = board.piece_at(move.from_square)
+    assert piece is not None
+    side = chess.COLOR_NAMES[board.turn].capitalize()
+    target = chess.square_name(move.to_square)
+    victim = board.piece_at(move.to_square)
+    if board.is_castling(move):
+        action = "castles kingside" if board.is_kingside_castling(move) else "castles queenside"
+    elif victim or board.is_en_passant(move):
+        captured = victim.piece_type if victim else chess.PAWN
+        action = f"takes the {chess.piece_name(captured)} on {target}"
+        if board.is_en_passant(move):
+            action = f"captures en passant on {target}"
+    else:
+        action = f"moves from {chess.square_name(move.from_square)} to {target}"
+    if move.promotion:
+        action += f" and promotes to a {chess.piece_name(move.promotion)}"
+    if board.gives_check(move):
+        action += " with check"
+    return f"{side}’s {chess.piece_name(piece.piece_type)} {action}."
+
+
+def _branch_read(fen: str, branch: Branch, claim: ExplanationClaim | None) -> ReviewBranchRead:
+    board = chess.Board(fen)
+    ref = str(branch.analysis_id)
+    if claim and (
+        claim.evidence_ref != ref
+        or not claim.line
+        or branch.moves[: len(claim.line)] != tuple(claim.line)
+    ):
+        claim = None
+    length = len(claim.line) if claim else min(2, len(branch.moves))
+    first = chess.Move.from_uci(branch.moves[0])
+    capture_square = first.to_square if board.is_capture(first) else None
+    sentences = []
+    moves = []
+    for index, uci in enumerate(branch.moves[:length]):
+        move = board.parse_uci(uci)
+        # Name the initial choice and reply when they set up a later entry.
+        # The reviewed claim describes its own move.
+        if index < 2 and (claim is None or index < length - 1):
+            if index == 1 and move.to_square == capture_square and board.is_capture(move):
+                piece = board.piece_at(move.from_square)
+                assert piece is not None
+                side = chess.COLOR_NAMES[board.turn].capitalize()
+                sentences.append(f"{side}’s {chess.piece_name(piece.piece_type)} takes back.")
+            else:
+                sentences.append(_move_description(board, move))
+        moves.append(PositionAnalysisMove(uci=uci, san=board.san(move)))
+        board.push(move)
+    if claim:
+        sentences.append(claim.text)
+    return ReviewBranchRead(
+        analysis_id=branch.analysis_id, moves=moves, explanation=" ".join(sentences)
+    )
+
+
+async def _review_claims(
+    comparison: ReviewComparison, local_provider: LLMExplanationProvider | None
+) -> dict[Branch, ExplanationClaim]:
+    # Finish both engine checks before starting the shared narrator deadline.
+    ideas: dict[Branch, WeakSquare] = {}
+    for branch in (comparison.played, comparison.preferred):
+        if branch is not None and branch.score_cp is not None:
+            idea = await reviewed_idea_for_line(comparison.fen, branch.moves, branch.score_cp)
+            if idea is not None:
+                ideas[branch] = idea
+    if not ideas:
+        return {}
+    templates = {
+        branch: reviewed_claim(idea, str(branch.analysis_id)) for branch, idea in ideas.items()
+    }
+
+    async def attempt(
+        provider: LLMExplanationProvider, voice: NarratorVoice
+    ) -> dict[Branch, ExplanationClaim]:
+        claims = templates.copy()
+        for branch, idea in ideas.items():
+            try:
+                claims[branch] = await generate_reviewed_claim(
+                    idea, str(branch.analysis_id), provider, voice
+                )
+            except (
+                GroundedExplanationValidationError,
+                LLMProviderError,
+                LLMConfigurationError,
+                OSError,
+            ):
+                continue
+        return claims
+
+    try:
+        return await run_with_explanation_provider(
+            templates, attempt, local_provider=local_provider, environment=None, client=None
+        )
+    except (LLMConfigurationError, OSError):
+        return templates
+
+
+async def explain_review_comparison(
+    comparison: ReviewComparison, local_provider: LLMExplanationProvider | None
+) -> ReviewComparisonRead:
+    claims = await _review_claims(comparison, local_provider)
+    return ReviewComparisonRead(
+        source_fen=comparison.fen,
+        review_id=comparison.review_id,
+        played=_branch_read(comparison.fen, comparison.played, claims.get(comparison.played)),
+        preferred=(
+            _branch_read(comparison.fen, comparison.preferred, claims.get(comparison.preferred))
+            if comparison.preferred
+            else None
+        ),
+    )

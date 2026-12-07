@@ -11,6 +11,7 @@ from sqlalchemy import String, case, cast, func
 from sqlmodel import Session, col, select
 from starlette.types import Receive, Scope, Send
 
+from spot64.api.analysis_explanation import explanation_calls
 from spot64.api.auth import require_authenticated_player, require_player_token
 from spot64.api.game_deletion import (
     delete_owned_games,
@@ -20,6 +21,11 @@ from spot64.api.game_deletion import (
 from spot64.api.game_review import GameReviewRead, build_game_review
 from spot64.api.learning import _reverify_persisted_lesson
 from spot64.api.pagination import PaginatedResponse, decode_timestamp_uuid_cursor, encode_cursor
+from spot64.api.review_move import (
+    ReviewComparisonRead,
+    explain_review_comparison,
+    review_comparison,
+)
 from spot64.api.skill_names import skill_names
 from spot64.api.variant_games import is_standard, require_standard
 from spot64.chess.analysis.jobs import (
@@ -51,6 +57,10 @@ from spot64.chess.variants import (
 )
 from spot64.content.models import StudySession
 from spot64.content.puzzle_practice import lock_puzzle_player
+from spot64.explanations.settings import (
+    local_explanation_owner_generation,
+    read_local_explanation_provider,
+)
 from spot64.learning.diagnosis.visibility import visible_game_lesson
 from spot64.learning.scheduling.spaced_repetition import ReviewSchedule
 from spot64.persistence.database import get_session
@@ -698,6 +708,25 @@ def get_game_review(
     game = _get_owned_game(game_id, request, session)
     require_standard(game, "game review")
     return build_game_review(game, session)
+
+
+@router.post("/v1/games/{game_id}/review/{ply:int}/explanation")
+async def explain_review_move(
+    game_id: UUID, ply: int, request: Request, session: Session = Depends(get_session)
+) -> ReviewComparisonRead | None:
+    game = _get_owned_game(game_id, request, session)
+    require_standard(game, "game review")
+    comparison = review_comparison(session, game, ply)
+    if comparison is None:
+        return None
+    player_id = game.owner_player_id
+    assert player_id is not None
+    calls = explanation_calls(request)
+    with calls.claim(player_id) as ticket:
+        generation = session.exec(select(local_explanation_owner_generation(player_id))).one()
+        provider = await read_local_explanation_provider(session, player_id, generation)
+        session.close()
+        return await calls.run(player_id, ticket, explain_review_comparison(comparison, provider))
 
 
 @router.post("/v1/games/{game_id}/review/backfill", response_model=GameReviewRead)

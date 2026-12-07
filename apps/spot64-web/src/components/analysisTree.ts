@@ -64,7 +64,7 @@ export function analysisPath(tree: AnalysisTree, selected: number): number[] {
 }
 
 /** Replay follows the selected branch, then its retained first continuation. */
-export function analysisReplay(tree: AnalysisTree, selected: number): { path: number[]; pgn: string; selectedPly: number } {
+export function analysisReplay(tree: AnalysisTree, selected: number): { path: number[]; pgn: string; selectedPly: number; fen: string } {
   const path = analysisPath(tree, selected);
   const selectedPly = path.length - 1;
   let node = tree.nodes[selected];
@@ -74,7 +74,7 @@ export function analysisReplay(tree: AnalysisTree, selected: number): { path: nu
   }
   const chess = new Chess(tree.nodes[0].fen);
   path.slice(1).forEach(id => playUci(chess, tree.nodes[id].uci!));
-  return { path, pgn: chess.pgn(), selectedPly };
+  return { path, pgn: chess.pgn(), selectedPly, fen: tree.nodes[selected].fen };
 }
 
 export function analysisMoveLabel(tree: AnalysisTree, id: number): string {

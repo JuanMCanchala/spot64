@@ -1,17 +1,27 @@
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from unittest.mock import AsyncMock
+from uuid import uuid4
 
 import chess
 import pytest
+from chess_lesson_spec import ExplanationClaim
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
 import spot64.chess.analysis.jobs as jobs
 import spot64.learning.tolerance as policy
+from spot64.api.review_move import (
+    Branch,
+    ReviewComparison,
+    explain_review_comparison,
+    review_comparison,
+)
 from spot64.chess.analysis.models import (
     AnalysisJob,
     EngineAnalysis,
@@ -22,6 +32,8 @@ from spot64.chess.analysis.review import stage_game_review
 from spot64.chess.games.models import Game
 from spot64.chess.positions.models import Position
 from spot64.content.models import LessonAttempt, StudySession
+from spot64.explanations import reviewed_groups, reviewed_theme
+from spot64.explanations.weak_squares import WeakSquare
 from spot64.learning.diagnosis.detectors.registration import register_seeded_detectors
 from spot64.learning.diagnosis.taxonomy.seeds import SEED_CODES
 from spot64.learning.evidence.composer import DIAGNOSIS_RULE_VERSION
@@ -29,6 +41,7 @@ from spot64.learning.evidence.models import Evidence
 from spot64.learning.plugins.registry import PluginRegistry
 from spot64.learning.profiling.models import ProfileObservation, SkillState
 from spot64.learning.scheduling.spaced_repetition import ReviewSchedule
+from spot64.providers.llm import ExplanationRequest, GeneratedExplanation
 from spot64.providers.stockfish.pool import PoolBoundAdapter
 
 
@@ -48,6 +61,231 @@ def _stage(session: Session, game: Game, evaluations: list[EngineAnalysis]) -> l
     session.add_all(rows)
     session.commit()
     return rows
+
+
+_LIPSCHUETZ_FEN = "rnb1k2r/pp3ppp/8/3pP3/1b1P3q/8/P1P1KQPP/R1B2BNR b kq - 4 10"
+
+
+@pytest.fixture
+def lipschuetz_assessment(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    monkeypatch.delenv("SPOT64_LLM_CONFIG", raising=False)
+    monkeypatch.setenv("SPOT64_COACH_STOCKFISH_PATH", "/recorded/sf11")
+    assessment = AsyncMock(return_value=reviewed_groups.Assessment("assigned", -188, group=25))
+    monkeypatch.setattr(reviewed_theme, "assessment", assessment)
+    return assessment
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stall_on", [1, 2], ids=["played-times-out", "preferred-times-out"])
+async def test_supported_review_branches_share_one_narrator_deadline(
+    monkeypatch: pytest.MonkeyPatch, lipschuetz_assessment: AsyncMock, stall_on: int
+) -> None:
+    comparison = ReviewComparison(
+        _LIPSCHUETZ_FEN,
+        uuid4(),
+        Branch(uuid4(), ("h4f2", "e2f2", "b4c3"), 124),
+        Branch(uuid4(), ("h4e4", "e2d1"), 188),
+    )
+    monkeypatch.setenv("SPOT64_LOCAL_LLM_TIMEOUT_SECONDS", "0.1")
+    template = await explain_review_comparison(comparison, None)
+    assert template.preferred is not None
+    assert "attacks the rook on a1" in template.played.explanation
+    assert "checks the king on e2" in template.preferred.explanation
+    lipschuetz_assessment.reset_mock()
+    searches_before_dispatch = []
+
+    async def generate(request: ExplanationRequest) -> GeneratedExplanation:
+        searches_before_dispatch.append(lipschuetz_assessment.await_count)
+        if len(searches_before_dispatch) >= stall_on:
+            await asyncio.Event().wait()
+        return GeneratedExplanation(
+            claims=(
+                ExplanationClaim(
+                    text=request.claim_text_choices[0],
+                    evidence_ref="idea",
+                    line=(),
+                    disclosure_level=1,
+                ),
+            )
+        )
+
+    provider = AsyncMock()
+    provider.generate.side_effect = generate
+    async with asyncio.timeout(2):
+        result = await explain_review_comparison(comparison, provider)
+    assert provider.generate.await_count == stall_on
+    assert searches_before_dispatch == [2] * stall_on
+    assert result.preferred == template.preferred
+    if stall_on == 1:
+        assert result == template
+    else:
+        assert result.played.analysis_id == template.played.analysis_id
+        assert result.played.moves == template.played.moves
+        assert "White’s king takes back. Follow Black’s bishop" in result.played.explanation
+        assert "attacks the rook on a1" in result.played.explanation
+
+
+@pytest.mark.usefixtures("lipschuetz_assessment")
+def test_explain_historical_black_move_uses_only_the_referenced_branches(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Lipschuetz–Weiss, before the played 10...Qxf2+. The engine preferred 10...Qe4+.
+    fen = _LIPSCHUETZ_FEN
+    auth = _register(client)
+    game = Game(
+        pgn="",
+        headers={"FEN": fen},
+        moves=["h4f2"],
+        owner_color="black",
+        owner_player_id="review-owner",
+    )
+    before = EngineAnalysis(
+        raw_result=[
+            {"score_cp": 999, "pv": ["h4f2", "0000"]},
+            {"score_cp": 188, "pv": ["h4e4", "e2d1"]},
+            {"score_cp": 100, "pv": ["b4c3"]},
+        ]
+    )
+    after = EngineAnalysis(raw_result=[{"score_cp": -124, "pv": ["e2f2", "b4c3"]}])
+    (row,) = _stage(db_session, game, [before, after])
+    db_session.add(
+        EngineAnalysis(
+            position_id=row.source_position_id, raw_result=[{"score_cp": 650, "pv": ["h4f2"]}]
+        )
+    )
+    db_session.commit()
+    endpoint = f"/v1/games/{game.id}/review/1/explanation"
+    assert client.post(endpoint, headers=_register(client, "other-owner")).status_code == 404
+    check_line = AsyncMock(wraps=reviewed_theme.reviewed_idea_for_line)
+    monkeypatch.setattr("spot64.api.review_move.reviewed_idea_for_line", check_line)
+    response = client.post(endpoint, headers=auth)
+    assert response.status_code == 200
+    explanation = response.json()
+    assert [call.args for call in check_line.await_args_list] == [
+        (fen, ("h4f2", "e2f2", "b4c3"), 124),
+        (fen, ("h4e4", "e2d1"), 188),
+    ]
+    assert explanation["source_fen"] == fen and explanation["review_id"] == str(row.id)
+    assert explanation["played"]["analysis_id"] == str(after.id)
+    assert explanation["preferred"]["analysis_id"] == str(before.id)
+    assert "takes the queen on f2" in explanation["played"]["explanation"]
+    assert "White’s king takes back." in explanation["played"]["explanation"]
+    assert "attacks the rook on a1" in explanation["played"]["explanation"]
+    assert "checks the king on e2" in explanation["preferred"]["explanation"]
+    assert [step["uci"] for step in explanation["played"]["moves"]] == ["h4f2", "e2f2", "b4c3"]
+    assert [step["uci"] for step in explanation["preferred"]["moves"]] == ["h4e4"]
+    for branch in ("played", "preferred"):
+        board = chess.Board(fen)
+        for step in explanation[branch]["moves"]:
+            assert board.san(board.parse_uci(step["uci"])) == step["san"]
+            board.push_uci(step["uci"])
+    # A different legal move from a newer analysis is never substituted for the
+    # missing evidence, even when it is legal here.
+    row.after_analysis_id = before.id
+    db_session.add(row)
+    db_session.commit()
+    assert client.post(endpoint, headers=auth).json() is None
+
+
+@pytest.mark.parametrize("same_search", [True, False], ids=["same-search", "reached-position"])
+@pytest.mark.parametrize(
+    ("fen", "moves", "owner", "alternative", "reply", "termination"),
+    [
+        (
+            "7k/8/8/8/8/8/P5K1/R7 w - - 149 80",
+            ["g2h2"],
+            "white",
+            "a2a3",
+            "h8h7",
+            "seventyfive_moves",
+        ),
+        (
+            chess.STARTING_FEN,
+            ["g1f3", "g8f6", "f3g1", "f6g8"] * 4,
+            "black",
+            "d7d6",
+            "g1f3",
+            "fivefold_repetition",
+        ),
+    ],
+    ids=["75-move-rule", "fivefold-repetition"],
+)
+def test_review_line_stops_at_automatic_draw(
+    client: TestClient,
+    db_session: Session,
+    same_search: bool,
+    fen: str,
+    moves: list[str],
+    owner: str,
+    alternative: str,
+    reply: str,
+    termination: str,
+) -> None:
+    auth = _register(client)
+    game = Game(
+        pgn="", headers={"FEN": fen}, moves=moves, owner_color=owner, owner_player_id="review-owner"
+    )
+    played = moves[-1]
+    before = EngineAnalysis(raw_result=[{"score_cp": 50, "pv": [alternative]}])
+    if same_search:
+        before.raw_result.append({"score_cp": 0, "pv": [played, reply]})
+    after = EngineAnalysis(raw_result=[{"score_cp": 0, "pv": [reply]}])
+    history = [EngineAnalysis(raw_result=[]) for _ in moves[:-1]]
+    row = _stage(db_session, game, [*history, before, after])[-1]
+    assert row.after_terminal == termination
+    response = client.post(f"/v1/games/{game.id}/review/{len(moves)}/explanation", headers=auth)
+    assert response.status_code == 200
+    branch = response.json()["played"]
+    assert branch["analysis_id"] == str(before.id if same_search else after.id)
+    assert branch["moves"] == [{"uci": played, "san": row.san}]
+
+
+@pytest.mark.parametrize("preferred", [True, False], ids=["preferred-line", "saved-reply"])
+def test_fifth_repetition_inside_review_variation(db_session: Session, preferred: bool) -> None:
+    cycle = ["g1f3", "g8f6", "f3g1", "f6g8"]
+    history = cycle * 3 + cycle[:2]
+    # Returning both knights to their starting squares would end the game on Black's reply.
+    line = ["f3g1", "f6g8", "g1f3"]
+    game = Game(pgn="", moves=[*history, "e2e4" if preferred else line[0]], owner_color="white")
+    before = EngineAnalysis(raw_result=[{"score_cp": 50, "pv": line if preferred else ["e2e4"]}])
+    after = EngineAnalysis(raw_result=[{"score_cp": 0, "pv": ["f6g8"] if preferred else line[1:]}])
+    _stage(db_session, game, [*(EngineAnalysis(raw_result=[]) for _ in history), before, after])
+
+    comparison = review_comparison(db_session, game, len(game.moves))
+    assert comparison is not None
+    branch = comparison.preferred if preferred else comparison.played
+    assert branch is not None and branch.moves == ("f3g1", "f6g8")
+
+
+@pytest.mark.parametrize("wrong_ref", [True, False])
+@pytest.mark.usefixtures("lipschuetz_assessment")
+def test_explain_agreement_and_reject_an_unreferenced_theme(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch, wrong_ref: bool
+) -> None:
+    auth = _register(client)
+    game = Game(
+        pgn="",
+        headers={"FEN": _LIPSCHUETZ_FEN},
+        moves=["h4e4"],
+        owner_color="black",
+        owner_player_id="review-owner",
+    )
+    before = EngineAnalysis(raw_result=[{"score_cp": 188, "pv": ["h4e4", "e2d1"]}])
+    _stage(db_session, game, [before, EngineAnalysis(raw_result=[])])
+
+    def bad_claim(idea: WeakSquare, ref: str) -> ExplanationClaim:
+        return ExplanationClaim(
+            text="Incorrect branch.",
+            evidence_ref="unrelated" if wrong_ref else ref,
+            line=idea.line if wrong_ref else ("h4f2",),
+            disclosure_level=1,
+        )
+
+    monkeypatch.setattr("spot64.api.review_move.reviewed_claim", bad_claim)
+    result = client.post(f"/v1/games/{game.id}/review/1/explanation", headers=auth).json()
+    assert result["preferred"] is None
+    assert "Incorrect branch" not in result["played"]["explanation"]
+    assert [move["san"] for move in result["played"]["moves"]] == ["Qe4+", "Kd1"]
 
 
 @pytest.mark.parametrize(

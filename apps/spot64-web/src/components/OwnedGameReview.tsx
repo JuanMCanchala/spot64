@@ -16,6 +16,7 @@ import type { BotRead, GameAnalysisStatusRead, GameReviewRead, PlaySessionRead, 
 import { CoachBoard } from './CoachBoard';
 import { CriticalMomentReview } from './CriticalMomentReview';
 import { ReviewProbabilityGraph } from './ReviewProbabilityGraph';
+import { ReviewMoveExplanation } from './ReviewMoveExplanation';
 import { reviewTurningPoints } from './turningPoints';
 import { skillLabel } from '../labels';
 import { gamePlayers } from './gameLabel';
@@ -89,7 +90,7 @@ export function OwnedGameReview({ gameId, initialPly = 0, onPlayFromHere, onGame
   const [status, setStatus] = useState<GameAnalysisStatusRead | null>(null);
   const [selectedId, setSelectedPly] = useState(0);
   const [explored, setExplored] = useState<{ base: AnalysisTree; tree: AnalysisTree } | null>(null);
-  const [preview, setPreview] = useState<{ id: number; moves: string[] } | null>(null);
+  const [preview, setPreview] = useState<{ id: number; from?: number; moves: string[] } | null>(null);
   const [retryLessonId, setRetryLessonId] = useState<string | null>(null);
   const [openedRetries, setOpenedRetries] = useState<string[]>([]);
   const [busy, setBusy] = useState<'load' | 'refresh' | 'analysis' | 'backfill' | 'play' | 'sparring' | 'delete-title' | null>('load');
@@ -147,11 +148,13 @@ export function OwnedGameReview({ gameId, initialPly = 0, onPlayFromHere, onGame
     if (!tree) return null;
     if (preview?.id === selected) {
       try {
-        const line = commitAnalysisMoves(tree, selected, preview.moves);
-        return analysisReplay(line.tree, line.selected);
+        const line = commitAnalysisMoves(tree, preview.from ?? selected, preview.moves);
+        const previewLabel = preview.from !== undefined && !preview.moves.length
+          ? 'Before your move' : `Preview after ${analysisMoveLabel(line.tree, line.selected)}`;
+        return { ...analysisReplay(line.tree, line.selected), previewLabel };
       } catch { /* An illegal line is not shown. */ }
     }
-    return analysisReplay(tree, selected);
+    return { ...analysisReplay(tree, selected), previewLabel: null };
   }, [tree, selected, preview]);
   const select = (id: number) => { setPreview(null); setSelectedPly(id); };
   useLineKeys(tree, selected, select, busy !== 'load');
@@ -228,10 +231,10 @@ export function OwnedGameReview({ gameId, initialPly = 0, onPlayFromHere, onGame
     } finally { setBusy(null); }
   };
   const playFromHere = async () => {
-    if (!onPlayFromHere || selectedFen === undefined) return;
+    if (!onPlayFromHere || !replay) return;
     setBusy('play');
     setError(null);
-    try { onPlayFromHere(await startPlayFromPosition(selectedFen), selectedFen); }
+    try { onPlayFromHere(await startPlayFromPosition(replay.fen), replay.fen); }
     catch (caught) { setError(errorNotice(caught, 'start the game')); }
     finally { setBusy(null); }
   };
@@ -331,6 +334,10 @@ export function OwnedGameReview({ gameId, initialPly = 0, onPlayFromHere, onGame
           <ReviewProbabilityGraph review={review} selectedPly={selectedPly} onSelectedPlyChange={select} />
         </>}
         panel={<>
+          {selectedMove?.is_owner_move && selectedMove.before_probability !== null &&
+            <ReviewMoveExplanation key={`${gameId}-${selected}`} gameId={gameId} move={selectedMove}
+              preview={preview?.id === selected && preview.from === selected - 1 ? preview.moves : null}
+              onPreview={moves => setPreview(moves && { id: selected, from: selected - 1, moves })} />}
           <section className="review-summary" aria-label="Owner move summary">
         <div><h3>Accuracy</h3><p data-testid="review-accuracy">{review.owner_color === null || review.accuracy === null
           ? 'Unavailable' : `${review.accuracy.toFixed(1)}%`}</p></div>
@@ -425,12 +432,12 @@ export function OwnedGameReview({ gameId, initialPly = 0, onPlayFromHere, onGame
         </Panel>}
         </>}
         tools={<>
-          <p data-testid="review-selected-position">{selected === 0 ? 'Initial position'
+          <p data-testid="review-selected-position">{replay.previewLabel ?? (selected === 0 ? 'Initial position'
             : selectedMove ? `Ply ${selected}: ${selectedMove.san}${selected === lastPly ? ' (final position)' : ''}`
-              : `Variation: ${analysisMoveLabel(tree, selected)}`}</p>
+              : `Variation: ${analysisMoveLabel(tree, selected)}`)}</p>
           <div className="analysis-tools">
             <button className={status?.status === 'not_analysed' || status?.status === 'failed' || retryLessonId !== null ? 'btn btn--secondary' : 'btn btn--primary'} type="button" data-testid="play-from-here" disabled={busy !== null || !onPlayFromHere} onClick={playFromHere}>{busy === 'play' ? 'Starting...' : 'Play from here'}</button>
-            <button type="button" onClick={() => navigator.clipboard.writeText(selectedFen!)}>Copy FEN</button>
+            <button type="button" onClick={() => navigator.clipboard.writeText(replay.fen)}>Copy FEN</button>
             <button type="button" onClick={() => {
               const url = URL.createObjectURL(new Blob([pgn], { type: 'text/plain' }));
               const link = document.createElement('a');
