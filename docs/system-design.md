@@ -73,7 +73,7 @@ The analysis board renders every ply with persisted fast-pass scores, owner-move
 
 ### Lessons, review, and transfer
 
-Game Review explains a move on request. `POST /v1/games/{game_id}/review/{ply}/explanation` replays the owned game to that ply and reads the analyses named by its review row. Both branches start before the move. When the source search lacks the played move, Review prefixes it to the best legal reply from the reached position and reverses the reply score to the mover’s perspective. Each displayed branch carries its analysis ID and replayable moves. A reviewed weak-square claim must cite that analysis and a prefix of that branch.
+Game Review explains a move on request. `POST /v1/games/{game_id}/review/{ply}/explanation` replays the owned game to that ply and reads the analyses named by its review row. Both branches start before the move. When the source search lacks the played move, Review prefixes it to the best legal reply from the reached position and reverses the reply score to the mover’s perspective. Each displayed branch carries its analysis ID and replayable moves. Both branches share one Stockfish 11 assessment of the starting board. Each claim must agree with its branch’s score, cite that analysis and end on a move the player can replay in that branch.
 
 Review checks both branches before starting one narrator deadline for the response. If time runs out, each branch keeps its move feedback and either its accepted narration or the built-in wording for its verified idea.
 
@@ -140,7 +140,7 @@ engine requirements and a measured engine comparison are in [Analysis engines](e
 | Interactive pool size | `SPOT64_ENGINE_POOL_INTERACTIVE_CONCURRENCY` | 2 | hints, and opponents unless a ladder profile is set |
 | Ladder pool | `SPOT64_LADDER_ENGINE_CONFIG` | none: opponents use the interactive pool | opponent moves; sized like the interactive pool |
 | Batch pool size | `SPOT64_ENGINE_POOL_BATCH_CONCURRENCY` | `max(2, CPUs − interactive − ladder engine threads − 1)`; the ladder term applies when a separate ladder profile is active | analysis jobs and backfill |
-| Reviewed coaching group | bundled Stockfish 11, or `SPOT64_COACH_STOCKFISH_PATH` in a source run | one concurrent assessment | Explain lines checks group 25 at the displayed FEN when line 1 contains a weak-square entry. Agreement on the favoured side is required. A busy or unavailable sidecar leaves the usual explanation in place. |
+| Reviewed coaching group | bundled Stockfish 11, or `SPOT64_COACH_STOCKFISH_PATH` in a source run | one concurrent assessment | The fit selects one of 56 groups. Its detector tests the group’s chess idea against the board and the first 12 plies of the displayed line. The displayed score and Stockfish 11 must favour the same side. A group without supporting moves keeps the usual explanation. A busy or unavailable sidecar leaves the usual explanation in place. |
 | Evaluation trace | profile `[trace]` | none: the engine supplies no trace | the trace cross-check; one short-lived process per position, outside the pools |
 
 Each stored line records the full PV, the cp or mate score and, when reported,

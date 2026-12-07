@@ -7,10 +7,11 @@ import chess
 import httpx
 from chess_lesson_spec import Explanation, ExplanationClaim
 
-from spot64.explanations.reviewed_groups import assessment
+from spot64.explanations.group_lines import MoveIdea, idea_for_group
+from spot64.explanations.reviewed_groups import Assessment, assessment
 from spot64.explanations.reviewed_voice import voice_reviewed_idea
 from spot64.explanations.voice import NarratorVoice
-from spot64.explanations.weak_squares import WeakSquare, find_weak_square
+from spot64.explanations.weak_squares import WeakSquare
 from spot64.providers.engine.sf11 import engine_path
 from spot64.providers.llm import LLMExplanationProvider
 
@@ -19,29 +20,39 @@ from spot64.providers.llm import LLMExplanationProvider
 _assessment_slot = Lock()
 
 
+async def assess_reviewed_position(
+    board: chess.Board,
+    environment: Mapping[str, str] | None = None,
+) -> Assessment | None:
+    binary = engine_path(environment)
+    if not binary or not _assessment_slot.acquire(blocking=False):
+        return None
+    try:
+        return await assessment(binary, board)
+    finally:
+        _assessment_slot.release()
+
+
+def idea_for_assessed_line(
+    board: chess.Board, line: Sequence[str], score_cp_from_turn: int, result: Assessment | None
+) -> MoveIdea | WeakSquare | None:
+    cp_white = score_cp_from_turn if board.turn else -score_cp_from_turn
+    if result is None or result.score_cp_white is None or result.score_cp_white * cp_white <= 0:
+        return None
+    return idea_for_group(board, line, result.group, cp_white)
+
+
 async def reviewed_idea_for_line(
     fen: str,
     line: Sequence[str],
     score_cp_from_turn: int,
     environment: Mapping[str, str] | None = None,
-) -> WeakSquare | None:
-    binary = engine_path(environment)
-    if not binary:
+) -> MoveIdea | WeakSquare | None:
+    if not line or abs(score_cp_from_turn) < 50:
         return None
     board = chess.Board(fen)
-    cp_white = score_cp_from_turn if board.turn else -score_cp_from_turn
-    # The first release teaches one theme. Only run a second search when the
-    # actual displayed line offers a concrete example to check against the fit.
-    example = find_weak_square(fen, line, 25, cp_white)
-    if example is None or not _assessment_slot.acquire(blocking=False):
-        return None
-    try:
-        result = await assessment(binary, board)
-    finally:
-        _assessment_slot.release()
-    if result.group != 25 or result.score_cp_white is None or result.score_cp_white * cp_white <= 0:
-        return None
-    return example
+    result = await assess_reviewed_position(board, environment)
+    return idea_for_assessed_line(board, line, score_cp_from_turn, result)
 
 
 async def theme_for_line(

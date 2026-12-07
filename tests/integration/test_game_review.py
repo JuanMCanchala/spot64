@@ -114,7 +114,7 @@ async def test_supported_review_branches_share_one_narrator_deadline(
     async with asyncio.timeout(2):
         result = await explain_review_comparison(comparison, provider)
     assert provider.generate.await_count == stall_on
-    assert searches_before_dispatch == [2] * stall_on
+    assert searches_before_dispatch == [1] * stall_on
     assert result.preferred == template.preferred
     if stall_on == 1:
         assert result == template
@@ -125,9 +125,8 @@ async def test_supported_review_branches_share_one_narrator_deadline(
         assert "attacks the rook on a1" in result.played.explanation
 
 
-@pytest.mark.usefixtures("lipschuetz_assessment")
 def test_explain_historical_black_move_uses_only_the_referenced_branches(
-    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+    client: TestClient, db_session: Session, lipschuetz_assessment: AsyncMock
 ) -> None:
     # Lipschuetz–Weiss, before the played 10...Qxf2+. The engine preferred 10...Qe4+.
     fen = _LIPSCHUETZ_FEN
@@ -156,15 +155,10 @@ def test_explain_historical_black_move_uses_only_the_referenced_branches(
     db_session.commit()
     endpoint = f"/v1/games/{game.id}/review/1/explanation"
     assert client.post(endpoint, headers=_register(client, "other-owner")).status_code == 404
-    check_line = AsyncMock(wraps=reviewed_theme.reviewed_idea_for_line)
-    monkeypatch.setattr("spot64.api.review_move.reviewed_idea_for_line", check_line)
     response = client.post(endpoint, headers=auth)
     assert response.status_code == 200
+    lipschuetz_assessment.assert_awaited_once_with("/recorded/sf11", chess.Board(fen))
     explanation = response.json()
-    assert [call.args for call in check_line.await_args_list] == [
-        (fen, ("h4f2", "e2f2", "b4c3"), 124),
-        (fen, ("h4e4", "e2d1"), 188),
-    ]
     assert explanation["source_fen"] == fen and explanation["review_id"] == str(row.id)
     assert explanation["played"]["analysis_id"] == str(after.id)
     assert explanation["preferred"]["analysis_id"] == str(before.id)
