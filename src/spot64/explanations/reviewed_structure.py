@@ -9,6 +9,7 @@ from collections.abc import Sequence
 import chess
 from chess import square_name as square
 
+from spot64.explanations.reviewed_guards import guards
 from spot64.explanations.reviewed_structure_moves import (
     Evidence,
     Ply,
@@ -119,9 +120,10 @@ def _advance(p: Ply, *, require_support: bool, favoured: chess.Color) -> Evidenc
         supporters & p.after.pieces(chess.ROOK, side) & chess.BB_FILES[chess.square_file(dest)]
     )
     rear_rooks = [r for r in support_rooks if (r < dest if side else r > dest)]
-    guards = [s for s in [*support_pawns, *rear_rooks] if dest in p.after.pin(side, s)]
-    if require_support and not guards:
+    aligned = [*support_pawns, *rear_rooks]
+    if require_support and not aligned:
         return None
+    guard = next((s for s in aligned if guards(p.after, s, dest)), None)
     obs = (
         f"{p.san} brings {p.side}’s pawn to {square(dest)}, with no enemy pawn ahead "
         "on its file or either neighbouring file."
@@ -129,22 +131,29 @@ def _advance(p: Ply, *, require_support: bool, favoured: chess.Color) -> Evidenc
     reply = p.following()
     if require_support:
         advance = f"With {p.san}, {p.side} advances a passed pawn to {square(dest)}"
-        guard = guards[0]
-        if reply and reply.move.to_square == dest:
-            for candidate in guards:
-                if reply.after.is_legal(chess.Move(candidate, dest)):
-                    guard = candidate
-                    break
-            else:
-                name = "pawn" if guard in support_pawns else "rook"
+        if guard is not None:
+            name = "pawn" if guard in support_pawns else "rook"
+            obs = f"{advance} under the protection of the {name} on {square(guard)}."
+        else:
+            candidate = aligned[0]
+            name = "pawn" if candidate in support_pawns else "rook"
+            if (
+                reply
+                and reply.move.to_square == dest
+                and not any(reply.after.is_legal(chess.Move(s, dest)) for s in aligned)
+            ):
                 return (
                     reply.index,
                     f"{advance}.",
-                    f"{p.opponent} takes it with {reply.san}, and the {name} on {square(guard)} "
-                    f"cannot take back without leaving {p.side}’s king in check.",
+                    f"{p.opponent} takes it with {reply.san}, and the {name} on "
+                    f"{square(candidate)} cannot take back without leaving "
+                    f"{p.side}’s king in check.",
                 )
-        name = "pawn" if guard in support_pawns else "rook"
-        obs = f"{advance} under the protection of the {name} on {square(guard)}."
+            where = "diagonally behind it" if candidate in support_pawns else "behind it"
+            obs = (
+                f"After {p.san}, {p.side}’s passed pawn is on {square(dest)}, "
+                f"with the {name} on {square(candidate)} {where}."
+            )
     finish = _pawn_finish(p, favoured)
     if finish:
         return finish[0], obs, finish[1]
@@ -173,8 +182,7 @@ def _advance(p: Ply, *, require_support: bool, favoured: chess.Color) -> Evidenc
                 f"{p.opponent} answers with {reply.san}, bringing its own passed pawn "
                 f"to {square(rival)}, just one step from promotion.",
             )
-    if guards and not require_support:
-        guard = guards[0]
+    if guard is not None and not require_support:
         guard_name = "pawn" if guard in support_pawns else "rook"
         return (
             p.index,

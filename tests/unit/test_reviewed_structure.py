@@ -10,6 +10,7 @@ from typing import TypedDict
 import chess
 import pytest
 
+from spot64.explanations.reviewed_guards import guards
 from spot64.explanations.reviewed_structure import GROUPS, find
 from tests.fixtures import replay_reviewed_structure as archive
 
@@ -191,6 +192,76 @@ def test_passed_pawn_support_after_a_checking_capture(
             f"{opponent} takes it with {capture}, and the rook on {rook} "
             f"cannot take back without leaving {player}’s king in check.",
         )
+
+
+@pytest.mark.parametrize("group", [19, 24])
+def test_undisplayed_checking_capture_defeats_the_rooks_protection(group: int) -> None:
+    boards = snapshots("2k4r/8/8/3P4/8/8/7b/3R3K w - - 0 1", "d5d6 c8d7")
+    alternative = boards[1].copy()
+    alternative.push_san("Bxd6+")
+    assert not alternative.is_legal(chess.Move(chess.D1, chess.D6))
+    assert find(group, boards, -89) == (
+        2,
+        "After 1. d6, White’s passed pawn is on d6, with the rook on d1 behind it.",
+        "1...Kd7 puts Black’s king on d7, blocking the pawn’s straight push.",
+    )
+
+
+@pytest.mark.parametrize("group", [18, 23, 46])
+def test_truncated_line_cannot_name_a_defeated_guard(group: int) -> None:
+    boards = snapshots("2k4r/8/8/3P4/8/8/7b/3R3K w - - 0 1", "d5d6")
+    result = find(group, boards, 100)
+    assert result and result[2] == (
+        "The square in front, d7, is empty and just one rank short of promotion."
+    )
+
+
+@pytest.mark.parametrize("rook", [False, True])
+def test_named_guard_can_answer_both_captures_even_if_only_one_is_displayed(rook: bool) -> None:
+    # Moving the f5-knight pins the c5-pawn along the fifth rank.
+    fen = "2k5/4b3/8/K1PP1n1r/8/8/8/" + ("3R4" if rook else "8") + " w - - 0 1"
+    boards = snapshots(fen, "d5d6 e7d6")
+    after_push = boards[1]
+    assert {after_push.san(m) for m in after_push.generate_legal_captures(to_mask=chess.BB_D6)} == {
+        "Bxd6",
+        "Nxd6",
+    }
+    assert boards[2].is_legal(chess.Move(chess.C5, chess.D6))
+    other = after_push.copy()
+    other.push_san("Nxd6")
+    assert not other.is_legal(chess.Move(chess.C5, chess.D6))
+    assert other.is_legal(chess.Move(chess.D1, chess.D6)) == rook
+    result = find(19, boards, 100)
+    assert result and result[1] == (
+        "With 1. d6, White advances a passed pawn to d6 under the protection of the rook on d1."
+        if rook
+        else "After 1. d6, White’s passed pawn is on d6, with the pawn on c5 diagonally behind it."
+    )
+
+
+def test_guard_must_take_back_on_the_en_passant_landing_square() -> None:
+    board = snapshots("7k/6b1/8/8/4p3/2P5/3P4/K2R4 w - - 0 1", "d2d4")[1]
+    ordinary = board.copy()
+    ordinary.push_san("Bxd4")
+    ep = board.copy()
+    ep.push_san("exd3")
+    assert ordinary.is_legal(chess.Move(chess.C3, chess.D4))
+    assert not ep.is_legal(chess.Move(chess.C3, chess.D3))
+    assert not guards(board, chess.C3, chess.D4)
+    assert ordinary.is_legal(chess.Move(chess.D1, chess.D4))
+    assert ep.is_legal(chess.Move(chess.D1, chess.D3))
+    assert guards(board, chess.D1, chess.D4)
+
+
+@pytest.mark.parametrize("group", [19, 22, 24])
+def test_pinned_rook_behind_a_pawn_with_no_legal_captures(group: int) -> None:
+    boards = snapshots("k7/8/8/3P4/8/8/8/K2R3r w - - 0 1", "d5d6")
+    assert not list(boards[1].generate_legal_captures(to_mask=chess.BB_D6))
+    assert boards[1].is_pinned(chess.WHITE, chess.D1)
+    result = find(group, boards, 100)
+    assert result and result[1] == (
+        "After 1. d6, White’s passed pawn is on d6, with the rook on d1 behind it."
+    )
 
 
 @pytest.mark.parametrize("changed", [archive.ASSIGNMENTS, archive.SPLIT, archive.PACKET])
