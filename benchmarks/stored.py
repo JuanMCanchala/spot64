@@ -13,17 +13,36 @@ def refuse_stored(*paths: Path) -> None:
         real = path.resolve()
         if real.is_file() and real.stat().st_nlink > 1:
             raise SystemExit(f"{path} has multiple hard links. Work on a copy.")
-        if not real.parent.is_dir():
+        root = next((parent for parent in real.parents if (parent / ".git").exists()), None)
+        if root is None:
             continue
-        entries = subprocess.run(
-            ["git", "ls-files", "-z", "--", f":(icase,literal){real.name}"],
-            cwd=real.parent,
+        relative = real.relative_to(root).as_posix()
+        result = subprocess.run(
+            [
+                "git",
+                "ls-files",
+                "-z",
+                "-t",
+                "--cached",
+                "--others",
+                "--",
+                f":(icase,literal){relative}",
+            ],
+            cwd=root,
             capture_output=True,
             check=False,
-        ).stdout
-        for name in os.fsdecode(entries).split("\0"):
-            if not name:
-                continue
-            entry = real.parent / name
-            if name == real.name or (entry.exists() and real.exists() and entry.samefile(real)):
+        )
+        if result.returncode:
+            raise SystemExit(
+                f"Cannot check whether {path} is tracked: {os.fsdecode(result.stderr).strip()}"
+            )
+        entries = os.fsdecode(result.stdout).split("\0")
+        # On a case-sensitive volume Git can list a distinct, untracked copy.
+        if f"? {relative}" in entries:
+            continue
+        for entry in entries:
+            if entry and not entry.startswith("? "):
+                tracked = root / entry[2:]
+                if tracked != real and tracked.exists() and not real.exists():
+                    continue
                 raise SystemExit(f"{path} is a stored record (tracked by git). Work on a copy.")

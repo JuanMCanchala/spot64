@@ -672,7 +672,7 @@ def main(argv: list[str] | None = None) -> int:
         refuse_stored(results, manifest_path(results), results.with_suffix(".md"))
         asyncio.run(run_probe(config, results))
     summary = results.with_suffix(".md")
-    summary.write_text(summarise(results), encoding="utf-8")
+    summary.write_text(summarise(results), encoding="utf-8", newline="\n")
     print(f"Results: {shown(results)}; summary: {shown(summary)}")
     return 0
 

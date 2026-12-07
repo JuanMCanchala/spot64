@@ -734,7 +734,8 @@ The exact inputs of the three runs:
 
 - Positions: `tests/fixtures/factors/positions.json` from #29 with SHA-256
   `f0002e5bbd16e78ae9185191049ed00f8bc99e81cc25af58a34ae4490979eac5`, in file
-  order.
+  order. To prepare the input for `--fens`, run
+  `jq -r '.positions[].fen' tests/fixtures/factors/positions.json > positions.txt`.
 - Engines: the binaries in the
   [fixture README](../tests/fixtures/engine_traces/README.md), by SHA-256.
 - Profiles: `name`, `binary_path` and the `[trace]` format of the table above.
@@ -877,11 +878,12 @@ Stockfish 18 through the same probe (`variants_probe_20261128_002924.jsonl`,
 commit `ee61d81`, profile `config/engines/compat/linux/stockfish-18.toml`):
 every position is `not declared` ("Stockfish 18 declares no UCI_Variant option") and no search starts.
 
-For a new measurement with the current code and installed engines:
+Both manifests record CPU affinity 32–39 and batch concurrency 2. On a Linux
+machine with those CPUs and engines installed, the current commands are:
 
 ```
-taskset -c 32-39 uv run python -m benchmarks.engines.variants_probe benchmarks/engines/variants_probe_linux.toml
-uv run python -m benchmarks.engines.variants_probe benchmarks/engines/variants_probe_linux_stockfish.toml
+SPOT64_ENGINE_POOL_BATCH_CONCURRENCY=2 taskset -c 32-39 uv run python -m benchmarks.engines.variants_probe benchmarks/engines/variants_probe_linux.toml
+SPOT64_ENGINE_POOL_BATCH_CONCURRENCY=2 taskset -c 32-39 uv run python -m benchmarks.engines.variants_probe benchmarks/engines/variants_probe_linux_stockfish.toml
 ```
 
 A run writes `variants_probe_<UTC stamp>.jsonl`, its `.manifest.json` and a

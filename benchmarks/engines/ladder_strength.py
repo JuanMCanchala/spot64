@@ -472,7 +472,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.summarise is not None:
         summary = args.summarise.with_suffix(".md")
         refuse_stored(summary)
-        summary.write_text(summarise(args.summarise), encoding="utf-8")
+        summary.write_text(summarise(args.summarise), encoding="utf-8", newline="\n")
         print(f"Summary: {summary}")
         return 0
     if args.config is None:
@@ -499,7 +499,7 @@ def main(argv: list[str] | None = None) -> int:
         ],
     )
     asyncio.run(run_levels(config, levels, results))
-    summary.write_text(summarise(results), encoding="utf-8")
+    summary.write_text(summarise(results), encoding="utf-8", newline="\n")
     LOG.info("Results: %s; summary: %s", results, summary)
     return 0
 

@@ -239,7 +239,7 @@ def main(argv: list[str] | None = None) -> int:
             await run_engine(entry, config, results, done)
 
     asyncio.run(run_all())
-    summary.write_text(summarise(results, config), encoding="utf-8")
+    summary.write_text(summarise(results, config), encoding="utf-8", newline="\n")
     LOG.info("Results: %s; summary: %s", results, summary)
     return 0
 

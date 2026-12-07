@@ -42,13 +42,24 @@ def test_an_untracked_hard_link_cannot_modify_a_tracked_file(repo: Path) -> None
 
 
 def test_case_variant_uses_the_underlying_file(repo: Path) -> None:
-    variant = repo / "STORED.jsonl"
+    folder = repo / "results"
+    folder.mkdir()
+    (folder / "record.md").touch()
+    subprocess.run(["git", "add", "results"], cwd=repo, check=True)
+    variant = repo / "RESULTS" / "RECORD.md"
     if variant.exists():
         with pytest.raises(SystemExit, match="stored record"):
             refuse_stored(variant)
     else:
+        variant.parent.mkdir()
         variant.write_text("{}\n")
         refuse_stored(variant)
+
+
+def test_unreadable_git_index_prevents_writes(repo: Path) -> None:
+    (repo / ".git/index").write_bytes(b"invalid")
+    with pytest.raises(SystemExit, match="Cannot check"):
+        refuse_stored(repo / "stored.jsonl")
 
 
 def test_git_pathspec_characters_in_filenames_are_literal(repo: Path) -> None:
