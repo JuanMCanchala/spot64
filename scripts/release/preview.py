@@ -42,6 +42,8 @@ RELEASE_ISSUE = "Nightly Preview build failed"
 GATE_JOB = "Wait for CI and Desktop to pass on main"
 UPLOAD_JOB = "Publish verified assets and update the Preview feed"
 UPLOAD_STEP = "Upload verified installers, bundles, signatures and manifest"
+# release.yml's `run-name` for a run that may publish a Preview build, scheduled or dispatched.
+PREVIEW_RUN = "Preview build"
 
 
 def preview_parts(tag: str) -> tuple[str, str, int]:
@@ -505,10 +507,14 @@ def held(
     tags: dict[str, str],
     releases: list[dict[str, Any]],
     published: list[str],
+    today: str,
 ) -> str | None:
-    """Why main's `head`, carrying `version`, gets no Preview build now, if it gets none."""
+    """Why main's `head`, carrying `version`, gets no Preview build `today` (UTC, YYYYMMDD)."""
     if published and tags[published[0]] == head:
         return "main has not changed since the last Preview build."
+    # A tag counts too: an upload that failed after creating it is finished by its own re-run.
+    if today_tags := [t for t in tags if (match := PREVIEW_TAG.fullmatch(t)) and match[2] == today]:
+        return f"today already has a Preview build, {max(today_tags, key=version_order)}."
     if candidate := candidate_under_test(releases, published):
         return (
             f"{candidate} is a release candidate under test; "
@@ -522,22 +528,18 @@ def held(
     return None
 
 
-def gate(head: str, *, backstop: bool = False) -> None:
+def gate(head: str) -> None:
     """Decides whether main's `head` gets a Preview build, once its CI and Desktop runs pass.
 
     Writes `sha` and `ready=true` for the plan, or a summary line saying why it skips. However
-    late the schedule starts it, it waits as long as the runs' attempts take, up to the gate
-    job's timeout. The `backstop` schedule publishes only if no Preview build was published on
-    its UTC day.
+    late the run started, it waits as long as the runs' attempts take, up to the gate job's
+    timeout. A UTC day gets at most one Preview build, however many runs start.
     """
     now = datetime.now(UTC)
     tags = tag_commits()
     releases, published = published_releases()
-    if reason := held(head, main_version(), tags, releases, published):
+    if reason := held(head, main_version(), tags, releases, published, f"{now:%Y%m%d}"):
         summary(f"Preview skipped: {reason}")
-        return
-    if backstop and published and preview_parts(published[0])[1] == f"{now:%Y%m%d}":
-        summary(f"Preview skipped: today's Preview build, {published[0]}, is already published.")
         return
     day = now.replace(hour=0, minute=0, second=0, microsecond=0)
     for _ in range(MOVES):
@@ -561,19 +563,20 @@ def gate(head: str, *, backstop: bool = False) -> None:
     summary(f"Preview skipped: main moved {MOVES} times while CI or Desktop runs were started.")
 
 
-def later_schedule(run: dict[str, Any]) -> str | None:
-    """A scheduled Release run created after `run`, if there is one."""
+def later_preview(run: dict[str, Any]) -> str | None:
+    """A Preview run, scheduled or dispatched, created after `run` on its day, if any."""
     created = quote(f">={run['created_at'][:10]}")
     pages = github(
-        f"actions/workflows/release.yml/runs?event=schedule&created={created}&per_page=100",
-        paginate=True,
+        f"actions/workflows/release.yml/runs?created={created}&per_page=100", paginate=True
     )
     return next(
         (
             str(other["html_url"])
             for page in pages
             for other in page["workflow_runs"]
-            if other["created_at"] > run["created_at"]
+            if other["display_title"] == PREVIEW_RUN
+            and other["event"] in {"schedule", "workflow_dispatch"}
+            and other["created_at"] > run["created_at"]
         ),
         None,
     )
@@ -600,12 +603,12 @@ def began_publishing(failed: dict[str, dict[str, Any]]) -> bool:
 
 
 def retry(run_id: str) -> None:
-    """Re-runs a failed nightly Release run's failed jobs until it passes or had ATTEMPTS.
+    """Re-runs a failed Preview run's failed jobs until it passes or had ATTEMPTS.
 
-    While attempts remain, it leaves the night to a later scheduled Release run, since both
-    would publish the same tag, unless an attempt of this run reached its upload step: it may
-    have created the run's tag and release, and only the run's own re-run finishes them. A
-    failed gate is reported at once instead of re-run.
+    While attempts remain, it leaves the night to a later Preview run, scheduled or
+    dispatched, since both would publish the same tag, unless an attempt of this run reached
+    its upload step: it may have created the run's tag and release, and only the run's own
+    re-run finishes them. A failed gate is reported at once instead of re-run.
     """
     run = github(f"actions/runs/{run_id}")
     # Earlier attempts of the run were re-run because they failed.
@@ -629,11 +632,11 @@ def retry(run_id: str) -> None:
                 report(
                     RELEASE_ISSUE,
                     "The nightly Release run's gate failed, so this run published no Preview "
-                    "build; the 08:23 UTC run tries again if it had not started yet: "
-                    f"{run['html_url']}",
+                    "build; a scheduled Release run tries again later that day if it had not "
+                    f"started yet: {run['html_url']}",
                 )
                 return
-            if run["run_attempt"] < ATTEMPTS and not publishing and (later := later_schedule(run)):
+            if run["run_attempt"] < ATTEMPTS and not publishing and (later := later_preview(run)):
                 summary(f"Release run {run['html_url']} is not re-run: {later} takes over.")
                 return
         advance(job, run)
@@ -666,11 +669,14 @@ def plan(mode: str, head: str) -> None:
 
     A `preview` plan runs after the gate, which decided that `head` gets a Preview build.
     """
+    now = datetime.now(UTC)
     tags = tag_commits()
     releases, published = published_releases()
     version = main_version()
     # The gate's checks again: a candidate can be published while the gate waits.
-    if mode == "preview" and (reason := held(head, version, tags, releases, published)):
+    if mode == "preview" and (
+        reason := held(head, version, tags, releases, published, f"{now:%Y%m%d}")
+    ):
         summary(f"Preview skipped: {reason}")
         return
     # A dry run publishes nothing, so it still proves the build of a release in progress.
@@ -680,7 +686,7 @@ def plan(mode: str, head: str) -> None:
             f"main still carries the released version {version}, so this build is numbered "
             f"after {base}; the next release pull request moves main's version files."
         )
-    tag = next_tag(base, list(tags), datetime.now(UTC))
+    tag = next_tag(base, list(tags), now)
     if mode == "preview":
         last_stable = previous_stable(releases, base)
         changelog = changelog_notes(
@@ -703,7 +709,7 @@ if __name__ == "__main__":
     if sys.argv[1] == "stamp":
         stamp(ROOT, sys.argv[2])
     elif sys.argv[1] == "gate":
-        gate(sys.argv[2], backstop=sys.argv[3:] == ["backstop"])
+        gate(sys.argv[2])
     elif sys.argv[1] == "plan" and sys.argv[2] in {"preview", "preview-dry-run"}:
         plan(sys.argv[2], sys.argv[3])
     elif sys.argv[1] == "notes":
@@ -712,6 +718,5 @@ if __name__ == "__main__":
         retry(sys.argv[2])
     else:
         raise ValueError(
-            "Usage: preview.py stamp TAG | gate SHA [backstop] | plan MODE SHA | notes TAG"
-            " | retry RUN_ID"
+            "Usage: preview.py stamp TAG | gate SHA | plan MODE SHA | notes TAG | retry RUN_ID"
         )

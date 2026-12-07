@@ -71,6 +71,7 @@ class Actions:
         head: str = "",
         done: bool = False,
         attempt: int = 1,
+        title: str = "",
     ) -> int:
         number = len(self.runs) + 1
         self.runs[number] = {
@@ -83,6 +84,8 @@ class Actions:
             "conclusion": endings[attempt - 1] if done else None,
             "html_url": f"https://runs/{number}",
             "created_at": f"2026-12-06T{number:02d}:00:00Z",
+            # release.yml's run name: a Release run is a Preview run unless the test names it.
+            "display_title": title or (preview.PREVIEW_RUN if workflow == "release.yml" else ""),
         }
         self.endings[number] = endings
         return number
@@ -173,7 +176,6 @@ def run_gate(
     head: str,
     *,
     version: str = "0.8.0",
-    backstop: bool = False,
 ) -> list[tuple[str, str]]:
     """Runs the gate on `head`, and returns the issue reports it made."""
     reports: list[tuple[str, str]] = []
@@ -186,25 +188,26 @@ def run_gate(
     config.write_text(json.dumps({"version": version}))
     monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "output"))
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary"))
-    preview.gate(head, backstop=backstop)
+    preview.gate(head)
     return reports
 
 
-def test_gate_waits_for_a_nightly_run_and_starts_a_missing_desktop_run(
+def test_gate_waits_for_a_run_in_progress_and_starts_a_missing_desktop_run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # 2026-12-05: the nightly Desktop run tested an older commit, so main's head had none.
+    # An earlier gate started CI for main's head, but that day's Desktop run tested an older
+    # commit, so main's head had none.
     actions = Actions("head", {"v0.7.0": "released"}, stable("v0.7.0"))
     actions.add("ci.yml", "push", ["failure"], done=True)
-    nightly = actions.add("ci.yml", "schedule", ["success"])
-    actions.add("desktop.yml", "schedule", ["success"], head="older", done=True)
+    started = actions.add("ci.yml", "workflow_dispatch", ["success"])
+    actions.add("desktop.yml", "workflow_dispatch", ["success"], head="older", done=True)
     actions.dispatched["desktop.yml"] = ["success"]
     assert run_gate(tmp_path, monkeypatch, actions, "head") == []
     assert results(tmp_path) == {"sha": "head", "ready": "true"}
     assert actions.dispatches == ["desktop.yml"]
     assert actions.reruns == []
     summary = (tmp_path / "summary").read_text()
-    assert f"CI https://runs/{nightly}, Desktop https://runs/4" in summary
+    assert f"CI https://runs/{started}, Desktop https://runs/4" in summary
     # Only runs of main created since 00:00 UTC that day count.
     day = f"{datetime.now(UTC):%Y-%m-%d}"
     assert all(f"branch=main&head_sha=head&created=%3E%3D{day}&" in q for q in actions.queries)
@@ -218,10 +221,10 @@ def test_gate_re_runs_a_failed_run_until_its_third_attempt(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, endings: list[str], passed: bool
 ) -> None:
     actions = Actions("head", {}, [])
-    nightly = actions.add("ci.yml", "schedule", endings, done=True)
-    actions.add("desktop.yml", "schedule", ["success"], done=True)
+    run = actions.add("ci.yml", "workflow_dispatch", endings, done=True)
+    actions.add("desktop.yml", "workflow_dispatch", ["success"], done=True)
     reports = run_gate(tmp_path, monkeypatch, actions, "head")
-    assert actions.reruns == [nightly, nightly]
+    assert actions.reruns == [run, run]
     assert actions.dispatches == []
     if passed:
         assert results(tmp_path) == {"sha": "head", "ready": "true"}
@@ -231,7 +234,7 @@ def test_gate_re_runs_a_failed_run_until_its_third_attempt(
         assert "Preview skipped: CI failed 3 attempts on head" in (tmp_path / "summary").read_text()
         [(title, body)] = reports
         assert title == preview.PREREQUISITE_ISSUE
-        assert f"https://runs/{nightly}" in body
+        assert f"https://runs/{run}" in body
 
 
 @pytest.mark.parametrize("conclusion", ["failure", "cancelled"])
@@ -268,38 +271,42 @@ def test_gate_counts_a_re_run_that_the_ci_follow_up_started_first(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     actions = Actions("head", {}, [])
-    nightly = actions.add("desktop.yml", "schedule", ["failure", "failure", "success"], done=True)
-    actions.add("ci.yml", "schedule", ["success"], done=True)
+    run = actions.add(
+        "desktop.yml", "workflow_dispatch", ["failure", "failure", "success"], done=True
+    )
+    actions.add("ci.yml", "workflow_dispatch", ["success"], done=True)
     actions.follow_up_first = True
     assert run_gate(tmp_path, monkeypatch, actions, "head") == []
     assert results(tmp_path) == {"sha": "head", "ready": "true"}
-    assert actions.reruns == [nightly]
+    assert actions.reruns == [run]
 
 
 def test_a_later_gate_counts_the_attempts_that_failed_earlier_that_day(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # The 02:23 gate replaced a failed push run and re-ran its dispatched run once; the
-    # 08:23 gate finds three failed attempts and starts no fourth.
+    # The nightly gate replaced a failed push run and re-ran its dispatched run once; a
+    # fallback schedule's gate finds three failed attempts and starts no fourth.
     actions = Actions("head", {}, [])
     actions.add("ci.yml", "push", ["failure"], done=True)
     dispatched = actions.add("ci.yml", "workflow_dispatch", ["failure"] * 2, done=True, attempt=2)
     actions.add("desktop.yml", "workflow_dispatch", ["success"], done=True)
-    [(title, body)] = run_gate(tmp_path, monkeypatch, actions, "head", backstop=True)
+    [(title, body)] = run_gate(tmp_path, monkeypatch, actions, "head")
     assert title == preview.PREREQUISITE_ISSUE and f"https://runs/{dispatched}" in body
     assert actions.reruns == actions.dispatches == []
     assert results(tmp_path) is None
 
 
 @pytest.mark.parametrize(
-    ("tags", "releases", "backstop", "reason"),
+    ("tags", "releases", "reason"),
     [
         # main is the last Preview build's commit.
-        ({today_preview(): "head"}, stable(today_preview()), False, "main has not changed"),
-        # The second schedule publishes only if that UTC day has no Preview build yet.
-        ({today_preview(): "older"}, stable(today_preview()), True, "is already published"),
+        ({today_preview(): "head"}, stable(today_preview()), "main has not changed"),
+        # A UTC day gets at most one Preview build, however many runs start.
+        ({today_preview(): "older"}, stable(today_preview()), "today already has a Preview"),
+        # An upload that failed after tagging is finished by its own re-run, not a second tag.
+        ({today_preview(): "older"}, [], "today already has a Preview"),
         # A tag without a Stable release is a release in progress.
-        ({"v0.8.0": "tagged"}, [], False, "v0.8.0 is tagged but not released as Stable"),
+        ({"v0.8.0": "tagged"}, [], "v0.8.0 is tagged but not released as Stable"),
     ],
 )
 def test_gate_skips_without_starting_or_waiting_for_runs(
@@ -307,22 +314,22 @@ def test_gate_skips_without_starting_or_waiting_for_runs(
     monkeypatch: pytest.MonkeyPatch,
     tags: dict[str, str],
     releases: list[dict[str, Any]],
-    backstop: bool,
     reason: str,
 ) -> None:
     actions = Actions("head", tags, releases)
-    assert run_gate(tmp_path, monkeypatch, actions, "head", backstop=backstop) == []
+    assert run_gate(tmp_path, monkeypatch, actions, "head") == []
     assert results(tmp_path) is None
     assert reason in (tmp_path / "summary").read_text()
     assert actions.queries == actions.dispatches == []
 
 
-def test_the_first_schedule_publishes_on_a_day_that_has_a_preview_build(
+def test_gate_builds_when_the_last_preview_build_is_from_an_earlier_day(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    actions = Actions("head", {today_preview(): "older"}, stable(today_preview()))
+    yesterday = f"v0.8.0-preview.{datetime.now(UTC) - timedelta(days=1):%Y%m%d}.1"
+    actions = Actions("head", {yesterday: "older"}, stable(yesterday))
     for workflow in ("ci.yml", "desktop.yml"):
-        actions.add(workflow, "schedule", ["success"], done=True)
+        actions.add(workflow, "workflow_dispatch", ["success"], done=True)
     assert run_gate(tmp_path, monkeypatch, actions, "head") == []
     assert results(tmp_path) == {"sha": "head", "ready": "true"}
 
@@ -342,8 +349,9 @@ def test_retry_re_runs_a_failed_nightly_release_run_until_its_third_attempt(
 
 
 @pytest.mark.parametrize("published_by_later_run", [False, True])
-def test_retry_leaves_a_run_that_failed_before_publishing_to_a_later_scheduled_run(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, published_by_later_run: bool
+@pytest.mark.parametrize("later_event", ["schedule", "workflow_dispatch"])
+def test_retry_leaves_a_run_that_failed_before_publishing_to_a_later_preview_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, published_by_later_run: bool, later_event: str
 ) -> None:
     # Both would publish the same tag; the later run's gate starts the night over. A Preview
     # build the later run already published is not this run's, which failed in a build.
@@ -354,11 +362,26 @@ def test_retry_leaves_a_run_that_failed_before_publishing_to_a_later_scheduled_r
         "prerelease": True,
     }
     actions = Actions("head", {}, [release] if published_by_later_run else [])
-    run = actions.add("release.yml", "schedule", ["failure", "failure"], done=True)
-    later = actions.add("release.yml", "schedule", ["success"], done=True)
+    run = actions.add("release.yml", "workflow_dispatch", ["failure", "failure"], done=True)
+    later = actions.add("release.yml", later_event, ["success"], done=True)
     assert retry(tmp_path, monkeypatch, actions, run) == []
     assert actions.reruns == []
     assert f"https://runs/{later} takes over" in (tmp_path / "summary").read_text()
+
+
+@pytest.mark.parametrize(
+    ("event", "title"),
+    # A dry-run dispatch and a pull request run publish nothing, so they take nothing over.
+    [("workflow_dispatch", "Release"), ("pull_request", preview.PREVIEW_RUN)],
+)
+def test_retry_re_runs_a_failed_run_when_only_a_non_preview_run_started_later(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, event: str, title: str
+) -> None:
+    actions = Actions("head", {}, [])
+    run = actions.add("release.yml", "workflow_dispatch", ["failure", "success"], done=True)
+    actions.add("release.yml", event, ["success"], done=True, title=title)
+    assert retry(tmp_path, monkeypatch, actions, run) == []
+    assert actions.reruns == [run]
 
 
 @pytest.mark.parametrize(

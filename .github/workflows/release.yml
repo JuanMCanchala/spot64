@@ -1,11 +1,15 @@
 name: Release
+# Runs that may publish a Preview build get one name, so the Release follow-up finds them
+# (PREVIEW_RUN in scripts/release/preview.py). Other runs keep GitHub's default name.
+run-name: ${{ (github.event_name == 'schedule' || inputs.mode == 'preview') && github.ref == 'refs/heads/main' && 'Preview build' || '' }}
 
 on:
   release:
     types: [published]
-  # The gate job waits for the nightly CI and Desktop runs (00:17 UTC), so a late start costs
-  # nothing. GitHub delays scheduled runs, most at the start of an hour, and can drop one: the
-  # second run publishes only if no Preview build was published that UTC day.
+  # A Cloudflare Worker starts the nightly Preview build just after 00:00 UTC with the `preview`
+  # dispatch mode (scripts/release/nightly/). GitHub starts scheduled runs hours late and can
+  # drop them, so these two are only fallbacks: a UTC day gets at most one Preview build,
+  # however many runs start.
   schedule:
     - cron: '23 2 * * *'
     - cron: '23 8 * * *'
@@ -38,8 +42,8 @@ env:
 
 jobs:
   gate:
-    # Preview publication only. However late the schedule starts it, waits up to its timeout for
-    # a passing CI and Desktop run of main's head created that UTC day: starts a missing run,
+    # Preview publication only. However late the run starts, waits up to its timeout for a
+    # passing CI and Desktop run of main's head created that UTC day: starts a missing run,
     # re-runs failed jobs and gives up after three failed attempts with an issue
     # (scripts/release/preview.py gate). The Release follow-up finds the job by this name
     # (GATE_JOB in preview.py).
@@ -68,14 +72,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          BACKSTOP: ${{ github.event.schedule == '23 8 * * *' }}
-        run: |
-          set -euo pipefail
-          if [[ "$BACKSTOP" == true ]]; then
-            python scripts/release/preview.py gate "$(git rev-parse HEAD)" backstop
-          else
-            python scripts/release/preview.py gate "$(git rev-parse HEAD)"
-          fi
+        run: python scripts/release/preview.py gate "$(git rev-parse HEAD)"
 
   plan:
     name: Select exact commit and release version
