@@ -161,15 +161,14 @@ def validate_generated_explanation(
             bare_moves.update(
                 _unexplained_moves(claim.text, context.slots.slots_for(claim.evidence_ref))
             )
-            update: dict[str, Any] = {"text": text}
-            if not claim.line:
-                update["line"] = slot_citation(
-                    claim.text,
-                    context.slots,
-                    claim.evidence_ref,
-                    context.verified_lines.get(claim.evidence_ref, ()),
-                )
-            claims.append(claim.model_copy(update=update))
+            required = slot_citation(
+                claim.text,
+                context.slots,
+                claim.evidence_ref,
+                context.verified_lines.get(claim.evidence_ref, ()),
+            )
+            line = claim.line if _is_prefix(required, claim.line) else required
+            claims.append(claim.model_copy(update={"text": text, "line": line}))
 
     # One illustrative bare move per variation. A different candidate is
     # fine, and a grounded clause can explain any further ply on the line.
@@ -212,7 +211,7 @@ def slot_citation(
     evidence_id: str,
     verified: Iterable[tuple[str, ...]],
 ) -> tuple[str, ...]:
-    """The line a slot claim cites when it names none.
+    """The verified line prefix needed to replay the claim's slots.
 
     The longest ``Slot.citation`` among the claim's slots that is a prefix of
     a verified line of its evidence item; ``()`` when no slot belongs to a line.

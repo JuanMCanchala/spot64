@@ -179,6 +179,25 @@ def test_rendered_claims_keep_their_contract_fields() -> None:
 
 
 @pytest.mark.parametrize(
+    ("supplied", "expected"),
+    [
+        ((), ("g1f3", "g5g2")),
+        (("g1f3",), ("g1f3", "g5g2")),
+        (("g1f3", "g5g2"), ("g1f3", "g5g2")),
+        (("g1f3", "g5g2", "h1g1"), ("g1f3", "g5g2", "h1g1")),
+        (("g1f3", "g5g6"), ("g1f3", "g5g2")),
+    ],
+)
+def test_citation_reaches_the_explained_reply(
+    supplied: tuple[str, ...], expected: tuple[str, ...]
+) -> None:
+    context, evidence_id = _context()
+    claim = _claim("After {move:L2:1}, {capture:L2:2}.", evidence_id, supplied)
+    result = validate_generated_explanation(GeneratedExplanation(claims=(claim,)), context)
+    assert result.claims[0].line == expected
+
+
+@pytest.mark.parametrize(
     "text",
     [
         "{nonsense} was the best move.",

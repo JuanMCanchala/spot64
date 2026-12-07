@@ -268,10 +268,10 @@ The settings probe (`detect_local_ollama`) sends no evidence and keeps a fixed 4
 
 | Path | When | Claim text check | Returned claims |
 |---|---|---|---|
-| Slot | `context.slots` is set: lesson provider output (`_grounding_context`) and Analysis Board provider output (`board_slot_grounding`) | `render_slot_text`: every slot is listed for the cited evidence item, and the prose outside the slots holds no notation and no chess word outside the item's vocabulary (section 13) | text with every slot filled by code; a claim with an empty `line` gets the line of its slots (`slot_citation`) |
+| Slot | `context.slots` is set: lesson provider output (`_grounding_context`) and Analysis Board provider output (`board_slot_grounding`) | `render_slot_text`: every slot is listed for the cited evidence item, and the prose outside the slots holds no notation and no chess word outside the item's vocabulary (section 13) | text with every slot filled by code; the replay reaches the claim’s cited slots (`slot_citation`) |
 | Grammar | `context.slots` is unset: the Analysis Board template (`board_lines_grounding`), `attach_validated_explanation` callers, tests | `_validate_claim_text`, the claim grammar below | unchanged |
 
-The slot path does not run the claim grammar. On the slot path an `evidence_ref` wrapped in one pair of quotes that a model copied from the slot list is read without them when the inner ID is known (`_unquoted_evidence_ref`). A claim with an empty `line` cites the longest `Slot.citation` among its slots that is a prefix of a verified line of its evidence item (`slot_citation`); the Analysis Board links a comparison claim to a line this way. Slot-path reason codes:
+The slot path does not run the claim grammar. On the slot path an `evidence_ref` wrapped in one pair of quotes that a model copied from the slot list is read without them when the inner ID is known (`_unquoted_evidence_ref`). The longest verified `Slot.citation` is the required replay prefix. If a supplied legal line includes that prefix, the claim keeps the supplied line. Otherwise the claim uses the derived prefix. The Analysis Board also uses this rule to link a comparison claim to a variation. Slot-path reason codes:
 
 | Reason | Raised when |
 |---|---|
