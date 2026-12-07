@@ -14,6 +14,7 @@ import chess.engine
 from spot64.chess.analysis.models import EngineAnalysis
 from spot64.providers.engine.config import EngineConfig, scaled_nodes
 from spot64.providers.engine.uci import (
+    AnalysisLineLimitError,
     Engine,
     EngineCapabilityError,
     declares,
@@ -108,10 +109,7 @@ async def search(
             )
         option = engine.options["MultiPV"]
         if option is not None and option.max is not None and multipv > option.max:
-            raise EngineCapabilityError(
-                f"The search requested {multipv} analysis lines, but {name} supports at most "
-                f"{option.max} (MultiPV)"
-            )
+            raise AnalysisLineLimitError(name, multipv, option.max)
     result = await bounded(
         engine, engine.analyse(board, limit, multipv=multipv, game=game), limit, deadline_s
     )

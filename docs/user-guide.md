@@ -778,10 +778,9 @@ The analysis stays while the browser tab or app window is open: leaving the Anal
 
 **Load FEN** validates the candidate on the server before replacing the tree; the existing board stays usable in the meantime. A valid position starts a new tree, even if the engine is busy: the board then asks the engine again as it does after a move. The note under the field reminds you that loading replaces the current moves. An invalid FEN, authorization error or network failure leaves the tree intact, and the message shows beside the FEN field. Moving or selecting another position cancels a pending load. Analysis runs in a bounded server search, one position at a time, and the board stays usable while it is evaluating. If the engine is still busy with the previous position, the engine panel says "Waiting for the engine to finish the previous position…" and asks again by itself three times over about four seconds; only then does it say the engine is still busy or unavailable, with the server's reason, and offer **Retry**. An engine that cannot analyse at all is reported at once. Ended positions have no legal continuation; the engine panel says how the game ended. Free analysis does not record live-game hint assistance or award learning progress. Owned-game review and puzzle replay remain read-only.
 
-If your profile asks for more engine lines than the engine supports, the board
-asks you to choose a suitable profile. Open **Details** to see how many lines
-were requested and how many the engine supports. On a variant board these
-counts appear directly under **Engine evaluation**.
+If your profile asks for more lines than the engine supports, the engine panel
+shows both counts and asks you to choose a profile within the limit. Open
+**Details** for the engine's name and its advertised limit.
 
 #### Position health
 

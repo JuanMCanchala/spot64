@@ -166,8 +166,10 @@ Rules (all enforced at load or engine start, failing with the file and key):
   `{"detail": {"code": "engine_capability_unavailable", "message": ..., "reason": ...}}`;
   `reason` names the missing option and the engine. If a search requests more
   lines than the engine's declared `MultiPV` maximum, the reason gives both
-  counts. A supported search can still return fewer lines when the position
-  has fewer legal moves. A background analysis job
+  counts. The response also supplies `kind: "line_limit"`, `requested` and
+  `maximum` for the board's message. An engine that does not play the selected
+  variant returns `kind: "unsupported_variant"`. A supported search can still
+  return fewer lines when the position has fewer legal moves. A background analysis job
   that hits it ends `failed` with that reason as its `error`.
 - The profile file is re-read when its modification time or size changes; a
   running pool keeps the processes it started with.

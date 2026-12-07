@@ -46,6 +46,20 @@ class EngineCapabilityError(RuntimeError):
     kind = "missing_capability"
 
 
+class AnalysisLineLimitError(EngineCapabilityError):
+    def __init__(self, engine_name: str, requested: int, maximum: int) -> None:
+        self.requested = requested
+        self.maximum = maximum
+        super().__init__(
+            f"The search requested {requested} analysis lines, but {engine_name} supports at most "
+            f"{maximum} (MultiPV)"
+        )
+
+
+class UnsupportedVariantError(EngineCapabilityError):
+    """The engine does not declare the position's chess variant."""
+
+
 class BotPolicyMismatchError(EngineCapabilityError):
     """A bot session was recorded under another ladder policy than the server plays."""
 
@@ -136,7 +150,7 @@ def require_variant(engine: Engine, board: chess.Board) -> None:
     )
     if name in engine_variants(engine):
         return
-    raise EngineCapabilityError(
+    raise UnsupportedVariantError(
         f"Analysing {variant} needs an engine that declares it as a variant; "
         f"{_engine_label(engine)} does not. Install a variant engine such as "
         "Fairy-Stockfish and select its engine profile."

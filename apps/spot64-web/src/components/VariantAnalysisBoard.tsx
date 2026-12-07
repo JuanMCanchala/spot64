@@ -34,7 +34,7 @@ type Evaluation =
   | { state: 'loading' }
   | { state: 'ready'; fen: string; lines: PositionAnalysisLine[] }
   | { state: 'error'; message: ReactNode }
-  | { state: 'unsupported'; reason?: string };
+  | { state: 'unsupported'; message: ReactNode };
 
 /** The placement field Chessground reads: no pockets, no promoted-piece marks. */
 function boardFen(fen: string): string {
@@ -139,10 +139,10 @@ export function VariantAnalysisBoard({ variant }: { variant: Exclude<VariantName
         setEvaluation({ state: 'ready', fen: next.fen, lines: result.lines });
       } catch (caught) {
         if (!current()) return;
-        const message = errorNotice(caught, 'read this position');
+        const message = errorNotice(caught, positioned ? 'analyse this position' : 'read this position');
         if (positioned) {
           setEvaluation(caught instanceof EngineUnavailableError
-            ? { state: 'unsupported', reason: caught.reason }
+            ? { state: 'unsupported', message }
             : { state: 'error', message });
         } else {
           setPosition({ state: 'error', message });
@@ -305,7 +305,7 @@ export function VariantAnalysisBoard({ variant }: { variant: Exclude<VariantName
           <Button onClick={() => setAttempt(value => value + 1)}>Retry</Button>
         </>}
         {evaluation.state === 'unsupported' && <p role="status">
-          {evaluation.reason ?? 'Choose an engine profile that supports this analysis.'} You can still make moves and step through them here.
+          {evaluation.message} You can still make moves and step through them here.
         </p>}
         {read?.outcome && <p>The game has ended; there is nothing to analyse.</p>}
         {evaluation.state === 'ready' && <ol className="analysis-engine-lines">

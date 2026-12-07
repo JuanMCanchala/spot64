@@ -425,4 +425,5 @@ def test_profile_exceeding_engine_line_limit_reports_both_counts(
     assert detail["reason"] == (
         "The search requested 4 analysis lines, but NoMultiPV 1 supports at most 2 (MultiPV)"
     )
+    assert (detail["kind"], detail["requested"], detail["maximum"]) == ("line_limit", 4, 2)
     assert "go" not in log.read_text(encoding="utf-8").split()

@@ -93,6 +93,7 @@ def test_an_engine_without_the_variant_answers_503_with_the_reason(
     detail = body["detail"]
     assert detail["code"] == "engine_capability_unavailable"  # type: ignore[index]
     assert "Fairy-Stockfish" in detail["reason"]  # type: ignore[index]
+    assert detail["kind"] == "unsupported_variant"  # type: ignore[index]
     assert "go" not in log.read_text(encoding="utf-8").split()
 
 

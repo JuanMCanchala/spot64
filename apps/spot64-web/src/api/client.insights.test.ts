@@ -54,8 +54,19 @@ describe('analyzePosition', () => {
     await expect(refused).rejects.toBeInstanceOf(EngineUnavailableError);
     await expect(refused).rejects.toMatchObject({
       status: 503, message: 'Failed to analyse position: This feature is unavailable under the active engine profile. Needs a variant engine.',
-      reason: 'Needs a variant engine.',
+      capability: undefined,
     });
+  });
+
+  it.each([
+    { kind: 'line_limit', requested: 4, maximum: 2 },
+    { kind: 'unsupported_variant' },
+  ])('preserves the structured $kind capability refusal', async capability => {
+    localStorage.setItem('spot64_player_token:p', 'secret');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 503, json: async () => ({ detail: {
+      code: 'engine_capability_unavailable', message: 'Analysis unavailable.', ...capability,
+    } }) }));
+    await expect(ApiClient.analyzePosition({ player_id: 'p', fen: 'position' })).rejects.toMatchObject({ capability });
   });
 });
 
