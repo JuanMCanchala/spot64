@@ -32,7 +32,7 @@ LAYOUT = {
     "ubuntu-22.04": ("linux-x86_64", "*.AppImage", ("*.deb",)),
 }
 # Every component list must carry these engines with the SHA-256 of their shipped executable.
-ENGINES = ("Arasan", "Caissa", "Stockfish")
+ENGINES = ("Arasan", "Caissa", "Stockfish", "Stockfish 11")
 PACKAGE_KINDS = ("pkg:pypi/", "pkg:cargo/", "pkg:npm/")
 SHA256 = re.compile(r"[0-9a-f]{64}")
 # actions/attest takes a CycloneDX document only if it has a serial number.

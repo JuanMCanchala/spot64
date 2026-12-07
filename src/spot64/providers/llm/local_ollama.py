@@ -232,6 +232,10 @@ class LocalOllamaExplanationProvider:
         self._still_authorized = still_authorized
         self._limits = limits
 
+    @property
+    def limits(self) -> LocalOllamaLimits:
+        return self._limits if self._limits is not None else LocalOllamaLimits.from_environment()
+
     async def _authorize_dispatch(self, _request: httpx.Request) -> None:
         # The catalog probe carries no evidence. Check committed consent at chat dispatch,
         # after probing and serialization, without holding a DB lock during network I/O.
@@ -239,7 +243,7 @@ class LocalOllamaExplanationProvider:
             raise LLMProviderError("Local Ollama consent changed before dispatch")
 
     async def generate(self, request: ExplanationRequest) -> GeneratedExplanation:
-        limits = self._limits if self._limits is not None else LocalOllamaLimits.from_environment()
+        limits = self.limits
         if not CALL_SLOTS.try_acquire(limits.max_concurrent_calls):
             raise LLMProviderError("Local Ollama is busy with other explanations")
         try:

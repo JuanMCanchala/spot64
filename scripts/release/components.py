@@ -58,6 +58,12 @@ ENGINES = {
         "GPL-3.0-or-later",
         "https://github.com/official-stockfish/Stockfish",
     ),
+    "stockfish11": (
+        "Stockfish 11",
+        "sf_",
+        "GPL-3.0-or-later",
+        "https://github.com/official-stockfish/Stockfish",
+    ),
     "caissa": ("Caissa", "", "MIT", "https://github.com/Witek902/Caissa"),
     "arasan": ("Arasan", "v", "MIT", "https://github.com/jdart1/arasan-chess"),
 }
@@ -477,12 +483,15 @@ def source_reference(url: str, digest: str) -> dict[str, Any]:
 
 
 def engines(
-    resources: Path, suffix: str, pins: dict[str, list[tuple[str, str, str]]]
+    resources: Path,
+    suffix: str,
+    pins: dict[str, list[tuple[str, str, str]]],
+    appimage: Path | None = None,
 ) -> list[dict[str, Any]]:
     """Each bundled engine with its executable, networks and SHA-256-pinned sources."""
     components = []
     for key, (name, prefix, expression, repository) in ENGINES.items():
-        directory = resources / key
+        directory = resources / ("stockfish" if key == "stockfish11" else key)
         executable = directory / f"{key}{suffix}"
         if not executable.is_file():
             raise ValueError(f"Missing bundled engine: {executable}")
@@ -497,6 +506,21 @@ def engines(
                 [file_name for file_name, _, _ in networks] + list(INNER_NETWORKS.get(key, ()))
             )
         ]
+        binary_hash = hashes(executable)
+        if appimage is not None:
+            # The deb copies the staged bytes. Linuxdeploy can rewrite the ELF
+            # library search path, so record the executable shipped in the AppImage too.
+            installed = appimage / executable.relative_to(resources)
+            installed_hash = hashes(installed)
+            if installed_hash != binary_hash:
+                parts.append(
+                    {
+                        "type": "file",
+                        "name": installed.name,
+                        "hashes": installed_hash,
+                        "properties": [{"name": "spot64:installer", "value": "AppImage"}],
+                    }
+                )
         references = [{"type": "vcs", "url": repository}] + [
             source_reference(url, digest)
             for file_name, url, digest in pins[key]
@@ -506,9 +530,9 @@ def engines(
             {
                 "type": "application",
                 "name": name,
-                "version": source_version(key, prefix, pins[key]),
+                "version": source_version(directory.name, prefix, pins[key]),
                 "licenses": licenses(expression),
-                "hashes": hashes(executable),
+                "hashes": binary_hash,
                 "externalReferences": references,
                 "components": parts,
             }
@@ -661,16 +685,20 @@ def owning_package(owners: dict[str, set[tuple[str, str]]], relative: PurePosixP
     raise ValueError(f"{relative} belongs to no installed package")
 
 
-def system_libraries(root: Path, server: Path) -> list[dict[str, Any]]:
-    """Linux: the distribution's libraries an installer bundles, by package. The frozen server
-    carries a few (the C++ runtime) in both installers; the AppImage also carries the desktop
-    shell's (WebKitGTK, GTK and what they load), which the .deb takes from the system."""
+def appimage_resources(root: Path) -> Path:
     appdirs = sorted((root / APPIMAGE).glob("*.AppDir"))
     if len(appdirs) != 1:
         raise ValueError(f"Expected one AppImage AppDir in {root / APPIMAGE}")
     resources = [path.parent for path in appdirs[0].glob("usr/lib/*/spot64-server")]
     if len(resources) != 1:
         raise ValueError(f"Expected the desktop resources once in {appdirs[0]}")
+    return resources[0]
+
+
+def system_libraries(appimage: Path, server: Path) -> list[dict[str, Any]]:
+    """Linux: the distribution's libraries an installer bundles, by package. The frozen server
+    carries a few (the C++ runtime) in both installers; the AppImage also carries the desktop
+    shell's (WebKitGTK, GTK and what they load), which the .deb takes from the system."""
     shipped: list[tuple[Path, bool]] = [
         (path, False)
         for path in sorted((server / "_internal").glob("*.so*"))
@@ -678,10 +706,10 @@ def system_libraries(root: Path, server: Path) -> list[dict[str, Any]]:
     ]
     shipped += [
         (path, True)
-        for path in sorted((appdirs[0] / "usr" / "lib").rglob("*"))
+        for path in sorted(appimage.parent.rglob("*"))
         if path.is_file()
         and not path.is_symlink()
-        and resources[0] not in path.parents
+        and appimage not in path.parents
         and is_elf(path)
     ]
     fields = dict(
@@ -693,7 +721,7 @@ def system_libraries(root: Path, server: Path) -> list[dict[str, Any]]:
     owners, versions = installed_packages()
     appimage_only: dict[str, bool] = {}
     for path, in_appimage in shipped:
-        base = appdirs[0] / "usr" / "lib" if in_appimage else path.parent
+        base = appimage.parent if in_appimage else path.parent
         package = owning_package(owners, PurePosixPath(path.relative_to(base).as_posix()))
         appimage_only[package] = appimage_only.get(package, True) and in_appimage
     components = []
@@ -724,6 +752,7 @@ def component_list(root: Path, platform: str) -> dict[str, Any]:
     stage = Path(builder.STAGE)
     pins = builder.pinned_engine_files((root / "Dockerfile").read_text(encoding="utf-8"))
     web = web_packages(notices)
+    appimage = appimage_resources(root) if platform == "linux-x86_64" else None
     components = sorted(
         [
             interpreter(server, stage),
@@ -731,10 +760,10 @@ def component_list(root: Path, platform: str) -> dict[str, Any]:
             *rust_crates(notices, root / SHELL / "Cargo.lock"),
             *web,
             *service_worker_packages(root, root / WEB, {item["name"] for item in web}),
-            *engines(resources, PLATFORMS[platform], pins),
+            *engines(resources, PLATFORMS[platform], pins, appimage),
             *web_assets(root / WEB),
             *server_data(server),
-            *(system_libraries(root, server) if platform == "linux-x86_64" else []),
+            *(system_libraries(appimage, server) if appimage is not None else []),
             *(windows_runtimes(server) if platform == "windows-x86_64" else []),
         ],
         key=lambda item: (item.get("purl", ""), item["name"], item.get("version", "")),

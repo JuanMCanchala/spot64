@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Stage native frozen servers, the bundled engines and complete redistribution notices.
 
-The engines are Stockfish 18, Caissa 2.0 (analysis) and Arasan 26.1 (bot ladder),
-each built on the host from its SHA-256-pinned source archive and networks. The
+Stockfish 18, the Stockfish 11 coaching sidecar, Caissa 2.0 (analysis) and Arasan
+26.1 (bot ladder) are built from pinned source and any required networks. The
 pins are the Dockerfile's; this script never accepts an input the image would not.
 
 Run ``uv sync --locked --group build --python-preference only-managed``, build
@@ -42,6 +42,12 @@ ENGINE_FILES = {
         ),
         ("nn-c288c895ea92.nnue", "https://tests.stockfishchess.org/api/nn/nn-c288c895ea92.nnue"),
         ("nn-37f18f62d772.nnue", "https://tests.stockfishchess.org/api/nn/nn-37f18f62d772.nnue"),
+    ),
+    "stockfish11": (
+        (
+            "stockfish-sf_11.tar.gz",
+            "https://codeload.github.com/official-stockfish/Stockfish/tar.gz/refs/tags/sf_11",
+        ),
     ),
     "caissa": (
         ("caissa-2.0.tar.gz", "https://codeload.github.com/Witek902/Caissa/tar.gz/refs/tags/2.0"),
@@ -287,6 +293,50 @@ def makefile_list(makefile: str, variable: str) -> list[str]:
     if match is None:
         raise ValueError(f"Makefile variable missing: {variable}")
     return match[1].replace("\\\n", " ").split()
+
+
+def build_stockfish(
+    target: BuildPlatform, engine: Path, source: Path, files: list[tuple[str, str, str]]
+) -> list[str]:
+    """Build one Stockfish version and return the executable and licence to stage."""
+    (archive,) = [name for name, _, _ in files if name.endswith(".tar.gz")]
+    tree = extract(engine / archive, source)
+    for name, _, _ in files:
+        if name.endswith(".nnue"):
+            shutil.copy2(engine / name, tree / "src" / name)
+    arch = target.engine_arch
+    license_name = "Copying.txt"
+    flags = []
+    if engine.name == "stockfish11":
+        # SF11 embeds __DATE__. Use the sf_11 commit time in every release build.
+        flags.append("SOURCE_DATE_EPOCH=1579308277")
+        license_name = "stockfish11-Copying.txt"
+        arch = "x86-64"
+        if sys.platform == "darwin":
+            # SF11's general-64 still adds -m64 and Darwin's invalid -arch any.
+            # Use native clang's target with SF11's portable 64-bit configuration.
+            arch = "general-64"
+            flags += [
+                "CXXFLAGS=-std=c++11 -O3 -DNDEBUG -DIS_64BIT -DNO_PREFETCH -fno-exceptions",
+                "LDFLAGS=-pthread",
+            ]
+    if sys.platform == "win32":
+        # MSYS2 native g++ and windowless UCI pipes. Upstream MinGW adds -static.
+        flags += ["COMPCXX=g++", "EXTRALDFLAGS=-Wl,--subsystem,windows"]
+    run(
+        target.make,
+        "-C",
+        str(tree / "src"),
+        "-j2",
+        "build",
+        f"ARCH={arch}",
+        f"COMP={target.compiler}",
+        *flags,
+    )
+    binary = engine.name + target.suffix
+    shutil.copy2(tree / "src" / f"stockfish{target.suffix}", engine / binary)
+    shutil.copy2(tree / "Copying.txt", engine / license_name)
+    return [binary, license_name]
 
 
 def build_caissa(target: BuildPlatform, engine: Path, source: Path) -> None:
@@ -648,35 +698,12 @@ def main() -> None:
     source = STAGE / "source"
     shutil.rmtree(source, ignore_errors=True)
     source.mkdir()
-    engine = STAGE / "stockfish"
-    tree = extract(engine / "stockfish-sf_18.tar.gz", source)
-    for name, _, _ in pins["stockfish"]:
-        if name.endswith(".nnue"):
-            shutil.copy2(engine / name, tree / "src" / name)
-    command = [
-        target.make,
-        "-C",
-        str(tree / "src"),
-        "-j2",
-        "build",
-        f"ARCH={target.engine_arch}",
-        f"COMP={target.compiler}",
-    ]
-    if sys.platform == "win32":
-        # MSYS2 MINGW64 exposes native g++, not the cross-compiler's prefixed name.
-        command.append("COMPCXX=g++")
-        # Stockfish is also a child without a console. Its CRT still receives
-        # the UCI pipes through STARTF_USESTDHANDLES; upstream MinGW adds -static.
-        command.append("EXTRALDFLAGS=-Wl,--subsystem,windows")
-    run(*command)
-    binary = "stockfish" + target.suffix
-    shutil.copy2(tree / "src" / binary, engine / binary)
-    shutil.copy2(tree / "Copying.txt", engine / "Copying.txt")
-    build_caissa(target, STAGE / "caissa", source)
-    build_arasan(target, STAGE / "arasan", source, dockerfile)
     # Everything that accompanies each executable: pinned inputs, built files, licences.
     staged = {engine_name: [name for name, _, _ in files] for engine_name, files in pins.items()}
-    staged["stockfish"] += [binary, "Copying.txt"]
+    for name in ("stockfish", "stockfish11"):
+        staged[name] += build_stockfish(target, STAGE / name, source, pins[name])
+    build_caissa(target, STAGE / "caissa", source)
+    build_arasan(target, STAGE / "arasan", source, dockerfile)
     staged["caissa"] += [f"caissa{target.suffix}", "LICENSE", "Fathom-LICENSE"]
     staged["arasan"] += [f"arasan{target.suffix}", ARASAN_NETWORK, "LICENSE", "Fathom-LICENSE"]
     python_notices()
@@ -688,8 +715,10 @@ def main() -> None:
         shutil.rmtree(RESOURCES / name, ignore_errors=True)
     shutil.copytree(ROOT / "dist" / "spot64-server", RESOURCES / "spot64-server")
     for engine_name, names in staged.items():
-        engine_resources = RESOURCES / engine_name
-        engine_resources.mkdir()
+        engine_resources = RESOURCES / (
+            "stockfish" if engine_name == "stockfish11" else engine_name
+        )
+        engine_resources.mkdir(exist_ok=True)
         for name in names:
             shutil.copy2(STAGE / engine_name / name, engine_resources / name)
     profiles = RESOURCES / "engines"

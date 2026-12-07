@@ -20,6 +20,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
+- On the Analysis Board, **Explain lines** points out a weak square when the best line shows how a piece can use it. Select the explanation to highlight the moves. When only part of the explanation uses your narrator's wording, the board labels the mix.
 - For contributors, rule 39 in `CONTRIBUTING.md` now asks you to turn auto-merge off before pushing to a pull request that has it, and to set it again once the new head's review passed, so a pull request can't merge itself before its new "Should fix" items are answered. The same rule now covers every repository of the organisation.
 - The narrator can now word a checked weak-square idea in Coach, Terse or Playful voice. Its helper keeps the caller’s evidence ID and replay moves and returns the original explanation if generation is unavailable or fails validation.
 - **About Spot64** now opens by saying what Spot64 does, without comparing it with other chess tools.

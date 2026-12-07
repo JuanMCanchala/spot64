@@ -635,11 +635,14 @@ describe('AnalysisScreen', () => {
       expect(cited()).toEqual([]);
     });
 
-    it('labels provider wording that passed grounding', async () => {
-      vi.mocked(ApiClient.explainPosition).mockResolvedValue({ ...explained, source: 'narrator' });
+    it.each([
+      ['narrator', /Worded by your configured model/],
+      ['mixed', /Some claims use template wording and some use your configured model/],
+    ] as const)('labels %s wording', async (source, label) => {
+      vi.mocked(ApiClient.explainPosition).mockResolvedValue({ ...explained, source });
       render(<AnalysisScreen />);
       fireEvent.click(await screen.findByRole('button', { name: 'Explain lines' }));
-      expect(await screen.findByText(/Worded by your configured model/)).toBeInTheDocument();
+      expect(await screen.findByText(label)).toBeInTheDocument();
     });
 
     it('reports a failed explanation without discarding the engine lines', async () => {

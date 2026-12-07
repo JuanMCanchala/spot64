@@ -219,6 +219,8 @@ def damaged_list(document: dict[str, Any], damage: str) -> None:
         subject["properties"] = [{"name": "spot64:platform", "value": "windows-x86_64"}]
     elif damage == "engine":
         document["components"] = [part for part in parts if part["name"] != "Caissa"]
+    elif damage == "coaching sidecar":
+        document["components"] = [part for part in parts if part["name"] != "Stockfish 11"]
     elif damage == "engine digest":
         parts[0]["hashes"] = [{"alg": "SHA-256", "content": "not a digest"}]
     elif damage == "two engines":
@@ -239,6 +241,7 @@ def damaged_list(document: dict[str, Any], damage: str) -> None:
         "version",
         "platform",
         "engine",
+        "coaching sidecar",
         "engine digest",
         "two engines",
         "package kind",

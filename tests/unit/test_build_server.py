@@ -31,9 +31,17 @@ def test_engine_pins_cover_every_source_network_and_licence(builder: ModuleType)
     pins = builder.pinned_engine_files(dockerfile)
     assert {engine: {item[0] for item in files} for engine, files in pins.items()} == {
         "stockfish": {"stockfish-sf_18.tar.gz", "nn-c288c895ea92.nnue", "nn-37f18f62d772.nnue"},
+        "stockfish11": {"stockfish-sf_11.tar.gz"},
         "caissa": {"caissa-2.0.tar.gz", "eval-ml-8-152B-spsa.pnn", "Caissa-Nets-LICENSE"},
         "arasan": {"arasan-v26.1.tar.gz", "fathom-c9c6fef0.tar.gz"},
     }
+    assert pins["stockfish11"] == [
+        (
+            "stockfish-sf_11.tar.gz",
+            "https://codeload.github.com/official-stockfish/Stockfish/tar.gz/refs/tags/sf_11",
+            "802261cc601b67bed00c0ef7d21e2125959630f0852a06db9fc9bd74f440b199",
+        )
+    ]
     for name, url, digest in (item for files in pins.values() for item in files):
         assert re.fullmatch(r"[0-9a-f]{64}", digest), name
         with pytest.raises(ValueError, match=f"Dockerfile pin missing: {re.escape(name)}"):
@@ -245,6 +253,11 @@ def test_build_only_copies_pinned_inputs_from_a_dirty_cache(
     (source_tree / "src").mkdir(parents=True)
     source_archive(archives / "stockfish-sf_18.tar.gz", source_tree, {"Copying.txt": "GPL"})
     source_archive(
+        archives / "stockfish-sf_11.tar.gz",
+        fixture / "Stockfish-sf_11",
+        {"src/Makefile": "", "Copying.txt": "SF11 GPL"},
+    )
+    source_archive(
         archives / "caissa-2.0.tar.gz",
         fixture / "Caissa-2.0",
         {
@@ -289,14 +302,28 @@ def test_build_only_copies_pinned_inputs_from_a_dirty_cache(
 
     def build(*args: str) -> None:
         calls.append(args)
-        if args[0] == make and f"ARCH={arch}" in args:
+        if args[0] == make and "build" in args:
             source = Path(args[2])
-            assert {item.name for item in source.iterdir()} == networks
+            sidecar = source.parent.name == "Stockfish-sf_11"
+            assert ("SOURCE_DATE_EPOCH=1579308277" in args) == sidecar
+            expected_arch = arch
+            if sidecar:
+                expected_arch = "general-64" if system == "darwin" else "x86-64"
+            assert f"ARCH={expected_arch}" in args
+            assert {item.name for item in source.iterdir()} == (
+                {"Makefile"} if sidecar else networks
+            )
+            if sidecar and system == "darwin":
+                assert "LDFLAGS=-pthread" in args
+                assert (
+                    "CXXFLAGS=-std=c++11 -O3 -DNDEBUG -DIS_64BIT -DNO_PREFETCH -fno-exceptions"
+                    in args
+                )
             assert f"COMP={compiler}" in args
             if system == "win32":
                 assert "COMPCXX=g++" in args
                 assert "EXTRALDFLAGS=-Wl,--subsystem,windows" in args
-            (source / f"stockfish{suffix}").write_text("newly built engine")
+            (source / f"stockfish{suffix}").write_text("SF11" if sidecar else "newly built engine")
         elif args[0] == make:
             source = Path(args[2])
             assert args[3] == caissa
@@ -350,6 +377,9 @@ def test_build_only_copies_pinned_inputs_from_a_dirty_cache(
     builder.main()
     assert {item.name for item in (resources / "stockfish").iterdir()} == {
         *(name for name, _, _ in pins["stockfish"]),
+        "stockfish-sf_11.tar.gz",
+        f"stockfish11{suffix}",
+        "stockfish11-Copying.txt",
         f"stockfish{suffix}",
         "Copying.txt",
     }
@@ -367,6 +397,8 @@ def test_build_only_copies_pinned_inputs_from_a_dirty_cache(
         "Fathom-LICENSE",
     }
     assert (resources / "stockfish" / f"stockfish{suffix}").read_text() == "newly built engine"
+    assert (resources / "stockfish" / f"stockfish11{suffix}").read_text() == "SF11"
+    assert (resources / "stockfish" / "stockfish11-Copying.txt").read_text() == "SF11 GPL"
     assert (resources / "caissa" / f"caissa{suffix}").read_text() == "newly built Caissa"
     assert (resources / "caissa" / "Fathom-LICENSE").read_text() == "Fathom MIT in Caissa"
     assert (resources / "arasan" / f"arasan{suffix}").read_text() == "newly built Arasan"

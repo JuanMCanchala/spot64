@@ -72,6 +72,8 @@ from spot64.explanations.facts import (
     line_evaluation_change,
     material,
 )
+from spot64.explanations.reviewed_theme import reviewed_idea_for_line, with_theme
+from spot64.explanations.reviewed_voice import generate_reviewed_claim, reviewed_claim
 from spot64.explanations.slots import (
     Slot,
     SlotCatalogue,
@@ -836,7 +838,7 @@ def board_lines_request(
     )
 
 
-ExplanationSource = Literal["template", "narrator"]
+ExplanationSource = Literal["template", "narrator", "mixed"]
 
 
 @dataclass(frozen=True)
@@ -869,23 +871,52 @@ async def resolve_board_lines_explanation(
 
     ``voice`` overrides the configured narrator voice (``run_with_explanation_provider``).
     """
-    template = BoardLinesExplanation(template_board_explanation(facts), "template", None)
+    detail = template_board_explanation(facts)
+    best = facts.lines[0]
+    idea = (
+        await reviewed_idea_for_line(
+            facts.position.fen, best.uci, best.evaluation.centipawns, environment
+        )
+        if isinstance(best.evaluation, CentipawnEvaluation)
+        else None
+    )
+    template_lead = reviewed_claim(idea, best.line_id) if idea is not None else None
+    template = BoardLinesExplanation(with_theme(detail, template_lead), "template", None)
 
     async def attempt(
         provider: LLMExplanationProvider, chosen: NarratorVoice
     ) -> BoardLinesExplanation:
         record_narrator_attempt("board")
+        lead = template_lead
+        lead_failure: TemplateFallbackReason | None = None
+        if idea is not None:
+            try:
+                lead = await generate_reviewed_claim(idea, best.line_id, provider, chosen)
+            except GroundedExplanationValidationError as error:
+                lead_failure = error.reason
+            except LLMProviderError:
+                lead_failure = "provider_error"
+
+        detail_failure: TemplateFallbackReason | None = None
+        explanation = detail
         try:
             generated = await provider.generate(board_lines_request(facts, chosen))
             explanation = _validated_provider_explanation(generated, facts)
         except GroundedExplanationValidationError as error:
-            record_template_fallback(error.reason, "board")
-            return BoardLinesExplanation(template.explanation, "template", error.reason)
+            detail_failure = error.reason
         except LLMProviderError:
-            record_template_fallback("provider_error", "board")
-            return BoardLinesExplanation(template.explanation, "template", "provider_error")
-        record_narrator_accepted("board")
-        return BoardLinesExplanation(explanation, "narrator", None)
+            detail_failure = "provider_error"
+
+        failure = detail_failure or lead_failure
+        if failure is None:
+            record_narrator_accepted("board")
+            source: ExplanationSource = "narrator"
+        else:
+            record_template_fallback(failure, "board")
+            source = (
+                "mixed" if detail_failure is None or (lead and lead_failure is None) else "template"
+            )
+        return BoardLinesExplanation(with_theme(explanation, lead), source, failure)
 
     return await run_with_explanation_provider(
         template,

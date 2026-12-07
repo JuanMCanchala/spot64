@@ -1,6 +1,6 @@
 # Analysis engines
 
-Spot64 analyses with one UCI engine selected by configuration. The Docker image and desktop app bundle Stockfish 18, Caissa 2.0 and Arasan 26.1. An installation with no database yet uses Caissa for analysis and Arasan for the bot ladder; a pre-existing database without an engine record uses Stockfish ([Which engines an install uses](#which-engines-an-install-uses)). A source checkout uses Stockfish on `PATH`. Other open-source UCI engines can replace these for analysis, review, hints, lessons and narrator evidence without a code change, subject to their capabilities.
+Spot64 analyses with one UCI engine selected by configuration. The Docker image and desktop app bundle Stockfish 18, Caissa 2.0, Arasan 26.1 and a separate Stockfish 11 for coaching. An installation with no database yet uses Caissa for analysis and Arasan for the bot ladder; a pre-existing database without an engine record uses Stockfish ([Which engines an install uses](#which-engines-an-install-uses)). A source checkout uses Stockfish on `PATH`. Other open-source UCI engines can replace these for analysis, review, hints, lessons and narrator evidence without a code change, subject to their capabilities.
 
 ## Bundled engines
 
@@ -13,8 +13,11 @@ executable ([THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)).
 | Engine | Role | Network | Docker image | Desktop resources |
 | --- | --- | --- | --- | --- |
 | Stockfish 18 (GPL-3.0) | alternate analysis and bot engine | two NNUE files, embedded | `/usr/local/bin/stockfish` | `stockfish/stockfish[.exe]` |
+| Stockfish 11 (GPL-3.0-or-later) | checks the reviewed coaching group | classical evaluation | `/usr/local/bin/stockfish11` | `stockfish/stockfish11[.exe]` |
 | Caissa 2.0 (MIT) | analysis | `eval-ml-8-152B-spsa.pnn`, embedded through `EVALFILE` | `/usr/local/bin/caissa` | `caissa/caissa[.exe]` |
 | Arasan 26.1 (MIT) | bot ladder | `arasanv8-20261005.nnue`, loaded from the executable's directory | `/usr/local/lib/arasan/arasan` | `arasan/arasan[.exe]` next to the `.nnue` |
+
+The board uses the selected analysis engine for the score and every displayed move. Stockfish 11 supplies a separate assessment on demand. Source installations can build the pinned archive with the commands in [Third-party notices](../THIRD_PARTY_NOTICES.md#stockfish-11-coaching-sidecar) and install the executable as `stockfish11` on `PATH`, or set `SPOT64_COACH_STOCKFISH_PATH` to its full path.
 
 Each package carries one profile for each permissive engine (sources in
 [`config/engines/container/`](../config/engines/container/)): `caissa.toml`
@@ -335,7 +338,7 @@ is now `EngineConfig` and reads the active profile.
 | `learning/evaluation/tactics_holdout_protocol.py:18`, `motif_holdout_protocol.py:30`, `lichess_themes.py:718` | Measurement protocols pinned to "Stockfish 19" | Intentional: frozen evaluation protocols. |
 | `cli/serve.py` | Checks the active profile's binary: `stockfish` on `PATH` (or `SPOT64_STOCKFISH_PATH`) for the default profile, the profile's `binary_path` otherwise | Profile-driven; the error names the profile that needs the missing binary. |
 | `cli/main.py:27`, `cli/bots.py` | `calibrate --stockfish` and calibration output | Calibration is Stockfish-only by design. |
-| `Dockerfile`, `scripts/build-server.py`, `spot64-server.spec`, desktop shell | Bundle and pin Stockfish 18, Caissa 2.0 and Arasan 26.1 with their networks; the shell passes `SPOT64_STOCKFISH_PATH` and `SPOT64_BUNDLED_ENGINES_DIR` | A fresh install selects Caissa and Arasan ([Which engines an install uses](#which-engines-an-install-uses)); other engines are operator-provided. |
+| `Dockerfile`, `scripts/build-server.py`, `spot64-server.spec`, desktop shell | Bundle Stockfish 18, Caissa 2.0 and Arasan 26.1 with their networks, plus classical Stockfish 11 for coaching. The shell passes `SPOT64_STOCKFISH_PATH` and `SPOT64_BUNDLED_ENGINES_DIR`. | A fresh install selects Caissa and Arasan ([Which engines an install uses](#which-engines-an-install-uses)). Stockfish 11 checks supported coaching ideas on demand. |
 | `SPOT64_ENGINE_POOL_*` | Pool sizes | Engine-neutral. |
 
 ## Building a second engine

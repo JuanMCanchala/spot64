@@ -23,6 +23,7 @@ EVIDENCE = ROOT / "build/desktop-evidence"
 # Bundled engines: resource directory, executable stem and the UCI `id name` it reports.
 ENGINES = (
     ("stockfish", "stockfish", "Stockfish 18"),
+    ("stockfish", "stockfish11", "Stockfish 11"),
     ("caissa", "caissa", "Caissa 2.0"),
     ("arasan", "arasan", "Arasan 26.1"),
 )
@@ -68,6 +69,8 @@ def check_contents(resources: Path) -> list[str]:
         *binaries,
         "stockfish/stockfish-sf_18.tar.gz",
         "stockfish/Copying.txt",
+        "stockfish/stockfish-sf_11.tar.gz",
+        "stockfish/stockfish11-Copying.txt",
         "stockfish/nn-c288c895ea92.nnue",
         "stockfish/nn-37f18f62d772.nnue",
         "caissa/caissa-2.0.tar.gz",
@@ -102,7 +105,7 @@ def check_contents(resources: Path) -> list[str]:
         for line in (ROOT / "Dockerfile").read_text().splitlines()
         if not line.lstrip().startswith("#")
     )
-    for directory, _, _ in ENGINES:
+    for directory in sorted({folder for folder, _, _ in ENGINES}):
         for path in (resources / directory).iterdir():
             if path.name.endswith(PINNED_SUFFIXES):
                 digests = re.findall(
@@ -154,7 +157,7 @@ def check_engine_handshake(binary: Path, name: str, directory: Path) -> str:
 def check_engines(resources: Path, directory: Path) -> dict[str, str]:
     executable = ".exe" if os.name == "nt" else ""
     return {
-        folder: check_engine_handshake(resources / folder / f"{stem}{executable}", name, directory)
+        stem: check_engine_handshake(resources / folder / f"{stem}{executable}", name, directory)
         for folder, stem, name in ENGINES
     }
 

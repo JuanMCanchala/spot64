@@ -21,6 +21,7 @@ PINS = {
         ("stockfish-sf_18.tar.gz", "https://example.test/sf_18", "a" * 64),
         ("nn-one.nnue", "https://example.test/nn-one", "b" * 64),
     ],
+    "stockfish11": [("stockfish-sf_11.tar.gz", "https://example.test/sf_11", "1" * 64)],
     "caissa": [
         ("caissa-2.0.tar.gz", "https://example.test/caissa", "c" * 64),
         ("eval.pnn", "https://example.test/eval", "d" * 64),
@@ -160,7 +161,8 @@ def checkout(root: Path, suffix: str = "") -> None:
     write(internal / "libstdc++.so.6", ELF)
     write(internal / "libpython3.12.so.1.0", ELF)
     for engine in components.ENGINES:
-        write(resources / engine / f"{engine}{suffix}", f"{engine} binary".encode())
+        folder = "stockfish" if engine == "stockfish11" else engine
+        write(resources / folder / f"{engine}{suffix}", f"{engine} binary".encode())
     write(resources / "stockfish" / "nn-one.nnue", b"net one")
     write(resources / "caissa" / "eval.pnn", b"caissa net")
     write(resources / "arasan" / "arasanv8-20261005.nnue", b"arasan net")
@@ -179,6 +181,13 @@ def checkout(root: Path, suffix: str = "") -> None:
     write(injected / "libwebkit2gtkinjectedbundle.so", ELF)
     write(appdir / "gdk-pixbuf-2.0" / "loaders.cache", "not a library")
     write(appdir / "Spot64" / "spot64-server" / "_internal" / "libstdc++.so.6", ELF)
+    for relative in (
+        "stockfish/stockfish",
+        "stockfish/stockfish11",
+        "caissa/caissa",
+        "arasan/arasan",
+    ):
+        write(appdir / "Spot64" / relative, b"AppImage " + relative.encode())
 
 
 @pytest.fixture
@@ -272,6 +281,18 @@ def test_lists_every_shipped_part_with_its_licence_version_and_digest(root: Path
         "url": "https://example.test/sf_18",
         "hashes": [{"alg": "SHA-256", "content": "a" * 64}],
     } in stockfish["externalReferences"]
+    sidecar = named(document, "Stockfish 11")
+    assert sidecar["version"] == "11"
+    assert sidecar["licenses"] == [{"expression": "GPL-3.0-or-later"}]
+    assert sidecar["components"] == []
+    assert sidecar["hashes"] == [
+        {"alg": "SHA-256", "content": hashlib.sha256(b"stockfish11 binary").hexdigest()}
+    ]
+    assert {
+        "type": "distribution",
+        "url": "https://example.test/sf_11",
+        "hashes": [{"alg": "SHA-256", "content": "1" * 64}],
+    } in sidecar["externalReferences"]
     # Arasan's network comes from inside its source archive, Fathom from its own pin.
     assert [part["name"] for part in named(document, "Arasan")["components"]] == [
         "arasanv8-20261005.nnue"
@@ -400,6 +421,20 @@ def test_engine_versions_follow_their_pinned_sources(
 
 def test_linux_lists_the_system_libraries_each_installer_bundles(root: Path) -> None:
     document = components.component_list(root, "linux-x86_64")
+    sidecar = named(document, "Stockfish 11")
+    [appimage_binary] = sidecar["components"]
+    assert appimage_binary == {
+        "type": "file",
+        "name": "stockfish11",
+        "hashes": [
+            {
+                "alg": "SHA-256",
+                "content": hashlib.sha256(b"AppImage stockfish/stockfish11").hexdigest(),
+            }
+        ],
+        "properties": [{"name": "spot64:installer", "value": "AppImage"}],
+    }
+    assert appimage_binary["hashes"] != sidecar["hashes"]
     runtime = named(document, "libstdc++6")
     assert runtime["purl"] == (
         "pkg:deb/ubuntu/libstdc%2B%2B6@12.3.0-1ubuntu1~22.04?arch=amd64&distro=ubuntu-22.04"

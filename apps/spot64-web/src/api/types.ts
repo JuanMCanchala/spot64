@@ -92,7 +92,7 @@ export interface PositionExplanationClaim {
 export interface PositionExplanationRead {
   fen: string;
   /** `template`: deterministic wording; `narrator`: configured model wording that passed grounding. */
-  source: 'template' | 'narrator';
+  source: 'template' | 'narrator' | 'mixed';
   fallback_reason: string | null;
   text: string;
   lines: PositionExplanationLine[];
