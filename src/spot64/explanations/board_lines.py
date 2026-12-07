@@ -8,11 +8,8 @@ regenerate with ``uv run python -m spot64.explanations.board_lines``) holding,
 for every line, the per-move facts and what the line wins, loses or
 threatens; ``template_board_explanation`` words those facts deterministically.
 
-Grounding: each line is one evidence item (``line-1`` ...) whose only verified
-line is the full engine line; ``comparison`` holds every line and the score
-differences to the best line. The template's own claims pass the same
-validator as provider output (a failure is a bug and raises). Provider output
-that fails validation, or a claim linked to no line, falls back to the template.
+Each candidate owns one evidence item and its replay. On a board with competing
+candidates the provider chooses from verified wording for each item.
 
 Coordinates: every line starts at the board position; "you" and "the learner"
 in claim grammar mean the side to move. Evaluations are the engine's MultiPV
@@ -43,7 +40,6 @@ from spot64.explanations.assembly import (
     record_narrator_attempt,
     record_template_fallback,
     run_with_explanation_provider,
-    slot_rules,
 )
 from spot64.explanations.claims import ClaimFacts
 from spot64.explanations.factor_facts import (
@@ -72,8 +68,12 @@ from spot64.explanations.facts import (
     line_evaluation_change,
     material,
 )
-from spot64.explanations.reviewed_theme import reviewed_idea_for_line, with_theme
-from spot64.explanations.reviewed_voice import generate_reviewed_claim, reviewed_claim
+from spot64.explanations.reviewed_theme import reviewed_idea_for_line
+from spot64.explanations.reviewed_voice import (
+    choice_is_offered,
+    generate_reviewed_claim,
+    reviewed_claim,
+)
 from spot64.explanations.slots import (
     Slot,
     SlotCatalogue,
@@ -83,6 +83,7 @@ from spot64.explanations.slots import (
     line_slots,
     numbered_san,
     pawn_units,
+    render,
 )
 from spot64.explanations.validator import (
     GroundedExplanationContext,
@@ -101,7 +102,6 @@ BOARD_SCHEMA_VERSION: Literal["board-lines-facts/1"] = "board-lines-facts/1"
 BOARD_SCHEMA_PATH = (
     Path(__file__).resolve().parents[3] / "schemas" / "board-lines-facts.schema.json"
 )
-COMPARISON_EVIDENCE_ID = "comparison"
 # The explanation is requested explicitly and shown at once, as in assembly.py.
 _FULL_DISCLOSURE_HINT_LEVEL = 3
 
@@ -477,7 +477,7 @@ def _multipv_entry(line: BoardLineFacts) -> dict[str, Any]:
 
 
 def board_lines_grounding(facts: BoardLinesFacts) -> GroundedExplanationContext:
-    """One evidence item per line plus ``comparison`` (every line) when there are two or more."""
+    """One evidence item per displayed candidate."""
     evidence = [
         Evidence(
             evidence_id=line.line_id,
@@ -498,25 +498,6 @@ def board_lines_grounding(facts: BoardLinesFacts) -> GroundedExplanationContext:
     verified: dict[str, tuple[tuple[str, ...], ...]] = {
         line.line_id: (line.uci,) for line in facts.lines
     }
-    if len(facts.lines) > 1:
-        evidence.append(
-            Evidence(
-                evidence_id=COMPARISON_EVIDENCE_ID,
-                kind="engine_line_comparison",
-                position_id=facts.position.fen,
-                engine_analysis_id="analysis-board",
-                claim="Comparison of the engine lines",
-                payload={
-                    "board_multipv": [_multipv_entry(line) for line in facts.lines],
-                    "best_differences_cp": [
-                        line.difference_from_best_cp
-                        for line in facts.lines
-                        if line.difference_from_best_cp is not None
-                    ],
-                },
-            )
-        )
-        verified[COMPARISON_EVIDENCE_ID] = tuple(line.uci for line in facts.lines)
     return GroundedExplanationContext(
         fen=facts.position.fen,
         evidence=tuple(evidence),
@@ -602,76 +583,52 @@ def _board_line_slots(board: chess.Board, line: BoardLineFacts) -> list[Slot]:
 
 
 def board_slot_catalogue(facts: BoardLinesFacts) -> SlotCatalogue:
-    """Slots per line evidence item; ``comparison`` holds every line's slots.
-
-    The prompt lists ``comparison`` by reference to the lines, so each line's
-    slots appear once (repeating them doubled the Analysis Board prompt).
-    """
+    """The facts, scores and moves of each candidate."""
     board = chess.Board(facts.position.fen)
-    shared: list[Slot] = []
-    evaluation = evaluation_value(
-        facts.position.evaluation, side=SIDE_TO_MOVE, other=_BOARD_OPPONENT
-    )
-    if evaluation is not None:
-        shared.append(Slot("eval", evaluation, "the position's engine score, side to move"))
-    per_line = {line.line_id: _board_line_slots(board, line) for line in facts.lines}
-    by_evidence: dict[str, dict[str, Slot]] = {}
-    for line in facts.lines:
-        by_evidence[line.line_id] = {slot.name: slot for slot in (*shared, *per_line[line.line_id])}
-    if len(facts.lines) > 1:
-        by_evidence[COMPARISON_EVIDENCE_ID] = {
-            slot.name: slot
-            for slot in (*shared, *(slot for slots in per_line.values() for slot in slots))
-        }
-    items: dict[str, tuple[BoardLineFacts, ...]] = {line.line_id: (line,) for line in facts.lines}
-    if len(facts.lines) > 1:
-        items[COMPARISON_EVIDENCE_ID] = facts.lines
+    by_evidence = {
+        line.line_id: {slot.name: slot for slot in _board_line_slots(board, line)}
+        for line in facts.lines
+    }
     terms: dict[str, tuple[str, ...]] = {}
     phrases: dict[str, tuple[str, ...]] = {}
     claims: dict[str, ClaimFacts] = {}
-    for evidence_id, lines in items.items():
-        changes = [c for line in lines if line.factors for c in line.factors.changes]
+    for line in facts.lines:
+        evidence_id = line.line_id
+        changes = line.factors.changes if line.factors else ()
         terms[evidence_id], phrases[evidence_id] = factor_names(changes)
         claims[evidence_id] = ClaimFacts.collect(
             facts.position.material,
-            (facts.position.evaluation, *(line.evaluation for line in lines)),
-            [line.moves for line in lines],
+            (line.evaluation,),
+            [line.moves],
             changes,
         )
     names = {name for slots in by_evidence.values() for name in slots}
     example = "{label:line-1} starts with {first:line-1}."
     if "diff:line-2" in names:
         example = "{label:line-2} starts with {first:line-2} and scores {diff:line-2}."
-    combined = (
-        {COMPARISON_EVIDENCE_ID: tuple(line.line_id for line in facts.lines)}
-        if len(facts.lines) > 1
-        else {}
-    )
     return SlotCatalogue(
         by_evidence=by_evidence,
-        shared=frozenset(slot.name for slot in shared),
         terms=terms,
         phrases=phrases,
         claims=claims,
         example=example,
-        combined=combined,
     )
 
 
 def board_slot_grounding(facts: BoardLinesFacts) -> GroundedExplanationContext:
-    """The grounding context for provider wording: the line grounding plus the slots."""
+    """Scoped context for checking individual engine slots against their evidence."""
     return replace(board_lines_grounding(facts), slots=board_slot_catalogue(facts))
 
 
 def claim_line_id(claim: ExplanationClaim, facts: BoardLinesFacts) -> str:
     """The line a claim is linked to; raises when it is linked to none."""
-    by_id = {line.line_id: line for line in facts.lines}
-    if claim.evidence_ref in by_id:
-        return claim.evidence_ref
-    if claim.line:
-        for line in facts.lines:
-            if line.uci[: len(claim.line)] == claim.line:
-                return line.line_id
+    for line in facts.lines:
+        if (
+            line.line_id == claim.evidence_ref
+            and claim.line
+            and line.uci[: len(claim.line)] == claim.line
+        ):
+            return line.line_id
     raise GroundedExplanationValidationError(
         "Explanation claim is linked to no engine line", reason="missing_line"
     )
@@ -747,21 +704,16 @@ def template_board_explanation(facts: BoardLinesFacts) -> Explanation:
 # --- Provider wording ----------------------------------------------------------------
 
 BOARD_NARRATOR_SYSTEM_PROMPT = (
-    "You explain the chess engine's top lines for one position. Code computed every fact "
-    "with the board library, the chess engine and the factor module; you only choose plain "
-    "words around them. Line 1 is the engine's first choice.\n"
-    "- "
-    + slot_rules(
-        "{first:line-1} or {outcome:line-1}",
-        "The slot list ends with an example claim text.",
-    )
-    + "\n"
-    "Answer with claims: explain what each line wins, loses or threatens, then compare the "
-    "lines. Each claim: text (one or two plain sentences with slots), evidence_ref (the "
-    f'quoted evidence_ref of its line, or "{COMPARISON_EVIDENCE_ID}" to compare lines), '
-    'line [], certainty "observed", disclosure_level 1. Call the sides "the side to move" '
-    'and "the opponent".'
+    "Choose one offered wording for each candidate. Return one claim per evidence_ref. "
+    "Copy its chosen text exactly, including braces. Code fills the fact and attaches the "
+    'replay. Use line [], certainty "observed" and disclosure_level 1.'
 )
+
+_BOARD_FRAMES: dict[NarratorVoice, tuple[str, str]] = {
+    "coach": ("{fact}", "Look at the position after the move. {fact}"),
+    "terse": ("{fact}", "On the board: {fact}"),
+    "playful": ("{fact}", "Spot the idea? {fact}"),
+}
 
 
 def board_narrator_system_prompt(voice: NarratorVoice = DEFAULT_NARRATOR_VOICE) -> str:
@@ -772,12 +724,8 @@ def board_narrator_system_prompt(voice: NarratorVoice = DEFAULT_NARRATOR_VOICE) 
 def board_lines_request(
     facts: BoardLinesFacts, voice: NarratorVoice = DEFAULT_NARRATOR_VOICE
 ) -> ExplanationRequest:
-    return ExplanationRequest(
-        messages=(
-            LLMMessage(role="system", content=board_narrator_system_prompt(voice)),
-            LLMMessage(role="user", content=board_slot_catalogue(facts).prompt()),
-        )
-    )
+    options = _candidate_options(facts, template_board_claims(facts).claims, voice)
+    return _candidate_request(options, voice)
 
 
 ExplanationSource = Literal["template", "narrator", "mixed"]
@@ -792,13 +740,74 @@ class BoardLinesExplanation:
     fallback_reason: TemplateFallbackReason | None
 
 
-def _validated_provider_explanation(
-    generated: GeneratedExplanation, facts: BoardLinesFacts
-) -> Explanation:
-    explanation = validate_generated_explanation(generated, board_slot_grounding(facts))
-    for claim in explanation.claims:
-        claim_line_id(claim, facts)
-    return explanation
+# Outer keys are the displayed candidate IDs. Every selectable text owns a verified replay.
+CandidateOptions = dict[str, dict[str, ExplanationClaim]]
+
+
+def _candidate_options(
+    facts: BoardLinesFacts, originals: Sequence[ExplanationClaim], voice: NarratorVoice
+) -> CandidateOptions:
+    options: CandidateOptions = {}
+    by_id = {line.line_id: line for line in facts.lines}
+    catalogue = board_slot_catalogue(facts)
+    for original in originals:
+        ref = original.evidence_ref
+        line = by_id[ref]
+        fact = "{fact:" + ref + "}"
+        slots = dict(catalogue.slots_for(ref))
+        slots[f"fact:{ref}"] = Slot(f"fact:{ref}", original.text, "")
+        frames = [frame.replace("{fact}", fact) for frame in _BOARD_FRAMES[voice]]
+        # An additional grounded wording can name the final mating ply explicitly.
+        if line.outcome.ends_in_checkmate:
+            event = "{mate:" + ref + f":{len(line.uci)}" + "}"
+            frames.extend(
+                [
+                    f"In {{line:{ref}}}, {event}.",
+                    f"In {{line:{ref}}}, consider {{move:{ref}:{len(line.uci)}}}. {event}.",
+                ]
+            )
+        elif f"eval:{ref}" in slots:
+            frames.append(f"{fact} The engine scores this candidate at {{eval:{ref}}}.")
+        options[ref] = {
+            frame: original.model_copy(update={"text": render(frame, slots)}) for frame in frames
+        }
+    return options
+
+
+def _candidate_request(options: CandidateOptions, voice: NarratorVoice) -> ExplanationRequest:
+    prompt = []
+    choices = []
+    for ref, wordings in options.items():
+        prompt.append(f'evidence_ref "{ref}"')
+        for frame, claim in wordings.items():
+            prompt.append(f"{frame} = {claim.text}")
+            choices.append(frame)
+    return ExplanationRequest(
+        claim_text_choices=tuple(choices),
+        messages=(
+            LLMMessage(role="system", content=board_narrator_system_prompt(voice)),
+            LLMMessage(role="user", content="\n".join(prompt)),
+        ),
+    )
+
+
+def _selected_candidates(
+    generated: GeneratedExplanation, options: CandidateOptions
+) -> dict[str, ExplanationClaim]:
+    """Missing or repeated IDs leave the candidate's original in place."""
+    selected = {}
+    for ref, wordings in options.items():
+        matches = [claim for claim in generated.claims if claim.evidence_ref == ref]
+        if len(matches) != 1:
+            continue
+        choice = matches[0]
+        if choice_is_offered(choice, ref, wordings):
+            selected[ref] = wordings[choice.text]
+    return selected
+
+
+def _explanation(claims: Sequence[ExplanationClaim]) -> Explanation:
+    return Explanation(text=" ".join(claim.text for claim in claims), claims=list(claims))
 
 
 async def resolve_board_lines_explanation(
@@ -822,43 +831,46 @@ async def resolve_board_lines_explanation(
         if isinstance(best.evaluation, CentipawnEvaluation)
         else None
     )
-    template_lead = reviewed_claim(idea, best.line_id) if idea is not None else None
-    template = BoardLinesExplanation(with_theme(detail, template_lead), "template", None)
+    originals = list(detail.claims)
+    if idea is not None:
+        originals[0] = reviewed_claim(idea, best.line_id)
+    template = BoardLinesExplanation(_explanation(originals), "template", None)
 
     async def attempt(
         provider: LLMExplanationProvider, chosen: NarratorVoice
     ) -> BoardLinesExplanation:
         record_narrator_attempt("board")
-        lead = template_lead
-        lead_failure: TemplateFallbackReason | None = None
+        selected: dict[str, ExplanationClaim] = {}
+        failure: TemplateFallbackReason | None = None
         if idea is not None:
             try:
-                lead = await generate_reviewed_claim(idea, best.line_id, provider, chosen)
+                selected[best.line_id] = await generate_reviewed_claim(
+                    idea, best.line_id, provider, chosen
+                )
             except GroundedExplanationValidationError as error:
-                lead_failure = error.reason
+                failure = error.reason
             except LLMProviderError:
-                lead_failure = "provider_error"
+                failure = "provider_error"
 
-        detail_failure: TemplateFallbackReason | None = None
-        explanation = detail
-        try:
-            generated = await provider.generate(board_lines_request(facts, chosen))
-            explanation = _validated_provider_explanation(generated, facts)
-        except GroundedExplanationValidationError as error:
-            detail_failure = error.reason
-        except LLMProviderError:
-            detail_failure = "provider_error"
+        remaining = originals if idea is None else originals[1:]
+        if remaining:
+            try:
+                options = _candidate_options(facts, remaining, chosen)
+                generated = await provider.generate(_candidate_request(options, chosen))
+                selected.update(_selected_candidates(generated, options))
+            except LLMProviderError:
+                failure = "provider_error"
 
-        failure = detail_failure or lead_failure
-        if failure is None:
+        source: ExplanationSource
+        if len(selected) == len(originals):
             record_narrator_accepted("board")
-            source: ExplanationSource = "narrator"
+            source = "narrator"
         else:
+            failure = failure or "unsupported_claim"
             record_template_fallback(failure, "board")
-            source = (
-                "mixed" if detail_failure is None or (lead and lead_failure is None) else "template"
-            )
-        return BoardLinesExplanation(with_theme(explanation, lead), source, failure)
+            source = "mixed" if selected else "template"
+        claims = [selected.get(claim.evidence_ref, claim) for claim in originals]
+        return BoardLinesExplanation(_explanation(claims), source, failure)
 
     return await run_with_explanation_provider(
         template,
@@ -873,7 +885,6 @@ async def resolve_board_lines_explanation(
 __all__ = [
     "BOARD_SCHEMA_PATH",
     "BOARD_SCHEMA_VERSION",
-    "COMPARISON_EVIDENCE_ID",
     "BoardLineFacts",
     "BoardLinesError",
     "BoardLinesExplanation",

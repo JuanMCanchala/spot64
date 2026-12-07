@@ -20,7 +20,7 @@ from spot64.explanations.assembly import (
     resolve_explanation,
     template_fallback_counts,
 )
-from spot64.explanations.board_lines import COMPARISON_EVIDENCE_ID, resolve_board_lines_explanation
+from spot64.explanations.board_lines import resolve_board_lines_explanation
 from tests.unit.test_board_lines import _claim as _board_claim
 from tests.unit.test_board_lines import _facts as _board_facts
 from tests.unit.test_board_lines import _Provider as _BoardProvider
@@ -89,16 +89,15 @@ async def test_template_only_resolution_counts_no_attempt() -> None:
     [
         (
             (
-                _board_claim("{first:line-1} is scored {eval:line-1}.", "line-1", ("e2e4",)),
-                _board_claim(
-                    "{first:line-2} scores {diff:line-2}.", COMPARISON_EVIDENCE_ID, ("g1f3",)
-                ),
+                _board_claim("{fact:line-1}", "line-1", ()),
+                _board_claim("{fact:line-2}", "line-2", ()),
+                _board_claim("{fact:line-3}", "line-3", ()),
             ),
             (1, 1, {}),
         ),
         (
             (_board_claim("Line 1 wins a queen.", "line-1", ("e2e4",)),),
-            (1, 0, {"chess_token_outside_slot": 1}),
+            (1, 0, {"unsupported_claim": 1}),
         ),
         (None, (1, 0, {"provider_error": 1})),
     ],

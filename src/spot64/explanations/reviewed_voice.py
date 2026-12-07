@@ -1,6 +1,6 @@
 """Word a board-checked idea while preserving its evidence and replay."""
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import Protocol
 
 import httpx
@@ -81,6 +81,17 @@ def reviewed_claim(idea: ReviewedWeakSquare | MoveIdea, evidence_ref: str) -> Ex
     )
 
 
+def choice_is_offered(claim: ExplanationClaim, ref: str, frames: Collection[str]) -> bool:
+    """Accept only a complete offered wording under its own evidence ID."""
+    return (
+        claim.evidence_ref == ref
+        and not claim.line
+        and claim.certainty == "observed"
+        and claim.disclosure_level == 1
+        and claim.text in frames
+    )
+
+
 async def generate_reviewed_claim(
     idea: ReviewedWeakSquare | MoveIdea,
     evidence_ref: str,
@@ -125,13 +136,7 @@ async def generate_reviewed_claim(
             "Expected one offered frame", reason="unsupported_claim"
         )
     claim = generated.claims[0]
-    if (
-        claim.evidence_ref != ref
-        or claim.line
-        or claim.certainty != "observed"
-        or claim.disclosure_level != 1
-        or claim.text not in frames
-    ):
+    if not choice_is_offered(claim, ref, frames):
         raise GroundedExplanationValidationError(
             "Expected one offered frame", reason="unsupported_claim"
         )

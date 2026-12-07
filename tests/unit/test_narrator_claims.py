@@ -258,18 +258,6 @@ def test_tone_and_personality_words_stay_allowed(text: str) -> None:
     _validate(text, context, evidence_id)
 
 
-@pytest.mark.parametrize(
-    "text",
-    [
-        "{label:line-1} starts with {first:line-1}. A calm, classical start.",
-        "{label:line-2} starts with {first:line-2}, a quieter choice: {diff:line-2}.",
-    ],
-)
-def test_tone_passes_on_the_analysis_board(text: str) -> None:
-    context, _ = _board("start")
-    _validate(text, context, "comparison")
-
-
 def test_a_threats_factor_name_admits_its_words_only_with_its_head_noun() -> None:
     """ "rook threats" no longer admits a bare "rook"; "piece placement" no "piece"."""
     catalogue = SlotCatalogue(
@@ -396,7 +384,7 @@ def test_an_evaluation_slot_is_never_a_material_amount(text: str) -> None:
     prose = text.replace("{eval_diff}", "~")
     assert unsupported_claim(prose, RICH_MATERIAL) is not None
     context, evidence_id = _board("start")
-    board_text = text.replace("{eval_diff}", "{eval}")
+    board_text = text.replace("{eval_diff}", "{eval:line-1}")
     reason = None
     try:
         _validate(board_text, context, evidence_id)

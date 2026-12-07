@@ -28,7 +28,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
-- **Explain lines** names the move and what it does on the board. Game lessons put the mating continuation under **Show continuation**, and the third puzzle hint lets you open the remaining solution.
+- **Explain lines** gives each candidate its own board-checked explanation. Selecting it previews the position it describes. Game lessons put the mating continuation under **Show continuation**, and the third puzzle hint lets you open the remaining solution.
 - In Game Review, choose the move list layout and text size in Settings. Key moment explanations appear once, and the note below the moves wraps to fit.
 - Analysis Board and Game Review can now explain moves from all 56 coaching groups. Select a cited move to see the pieces and squares that support the idea.
 - Game Review now explains a scored move alongside the engine’s choice. Select **Explain my move** to replay each line. On both Review and Analysis Board, the explanation names the weak square and what the piece can do there when the line supports it. Your narrator voice can change how that idea is worded.

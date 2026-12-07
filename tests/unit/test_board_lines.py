@@ -17,14 +17,12 @@ from spot64.chess.analysis.models import EngineAnalysis
 from spot64.explanations import assembly, reviewed_groups, reviewed_theme
 from spot64.explanations.board_lines import (
     BOARD_SCHEMA_PATH,
-    COMPARISON_EVIDENCE_ID,
     BoardLinesFacts,
     board_lines_facts_schema,
     board_lines_grounding,
     board_lines_request,
     board_narrator_system_prompt,
     board_slot_catalogue,
-    board_slot_grounding,
     build_board_lines_facts,
     claim_line_id,
     numbered_san,
@@ -35,7 +33,6 @@ from spot64.explanations.board_lines import (
 )
 from spot64.explanations.validator import (
     GroundedExplanationValidationError,
-    slot_citation,
     validate_generated_explanation,
 )
 from spot64.explanations.voice import voice_rules
@@ -63,9 +60,14 @@ _BLACKBURNE = "r2q2kr/p3b1pp/1p3p2/1B2Q3/3p2b1/2N1B3/PPP3PP/3R1RK1 b - - 0 19"
 _DISPLAYED = ["g4d1", "e5e6", "g8f8", "f1d1", "e7c5", "e6e4"]
 
 
-def _blackburne_facts(pv: list[str], score_cp: int = -427) -> BoardLinesFacts:
+def _blackburne_facts(
+    pv: list[str], score_cp: int = -427, *, competing: bool = False
+) -> BoardLinesFacts:
     board = chess.Board(_BLACKBURNE)
-    engine = EngineAnalysis(raw_result=[{"pv": pv, "score_cp": score_cp}])
+    lines = [{"pv": pv, "score_cp": score_cp}]
+    if competing:
+        lines.append({"pv": ["d8c8"], "score_cp": score_cp - 30})
+    engine = EngineAnalysis(raw_result=lines)
     return build_board_lines_facts(board, scored_legal_lines(board, engine))
 
 
@@ -96,16 +98,13 @@ async def test_weak_square_leads_the_text_and_first_clickable_claim(
     )
     assess.assert_awaited_once_with("/recorded/sf11", chess.Board(_BLACKBURNE))
     assert resolved.source == ("narrator" if narrated else "template")
-    lead, *detail = resolved.explanation.claims
-    assert resolved.explanation.text.startswith(lead.text + "\n\n")
+    (lead,) = resolved.explanation.claims
+    assert resolved.explanation.text == lead.text
     assert claim_line_id(lead, facts) == lead.evidence_ref == "line-1"
     assert lead.line == tuple(_DISPLAYED[:2])
     assert all(word in lead.text for word in ["queen", "e6", "light", "Qe6+", "check"])
     if narrated:
         assert lead.text.startswith("Follow ")
-        assert detail[0].text == "The first move is 19...Bxd1."
-    else:
-        assert detail == template_board_explanation(facts).claims
     replay = chess.Board(_BLACKBURNE)
     for move in lead.line:
         replay.push_uci(move)
@@ -120,7 +119,7 @@ async def test_weak_square_leads_the_text_and_first_clickable_claim(
         (True, "valid", "narrator", None),
         (True, "unavailable", "mixed", "provider_error"),
         (True, "truncated", "mixed", "provider_error"),
-        (True, "unsupported", "mixed", "chess_token_outside_slot"),
+        (True, "unsupported", "mixed", "unsupported_claim"),
         (False, "valid", "mixed", "unsupported_claim"),
         (False, "unavailable", "template", "provider_error"),
     ],
@@ -154,7 +153,7 @@ async def test_board_uses_one_client_and_voice_and_labels_the_wording_shown(
         payload = json.loads(request.content)
         assert payload["messages"][0]["content"].endswith(voice_rules("playful"))
         frames = payload["format"]["$defs"]["ExplanationClaim"]["properties"]["text"].get("enum")
-        if frames:
+        if frames and "{fact:line-2}" not in frames:
             calls.append("lead")
             claim = _claim(frames[0] if lead_ok else "Unsupported claim", "idea", ())
         else:
@@ -164,14 +163,12 @@ async def test_board_uses_one_client_and_voice_and_labels_the_wording_shown(
             if detail_outcome == "truncated":
                 # SmolLM2 ended its full-line JSON in the middle of a string.
                 return httpx.Response(200, json={"message": {"content": '{"claims":[{"text":"'}})
-            text = (
-                "The first move is {first:line-1}." if detail_outcome == "valid" else "A rook wins."
-            )
-            claim = _claim(text, "line-1", ())
+            text = "Spot the idea? {fact:line-2}" if detail_outcome == "valid" else "A rook wins."
+            claim = _claim(text, "line-2", ())
         body = GeneratedExplanation(claims=(claim,)).model_dump_json()
         return httpx.Response(200, json={"message": {"content": body}})
 
-    facts = _blackburne_facts(_DISPLAYED)
+    facts = _blackburne_facts(_DISPLAYED, competing=True)
     async with httpx.AsyncClient(transport=httpx.MockTransport(reply)) as client:
         result = await resolve_board_lines_explanation(
             facts, environment=env, client=client, voice="playful"
@@ -182,9 +179,9 @@ async def test_board_uses_one_client_and_voice_and_labels_the_wording_shown(
     assert lead.line == tuple(_DISPLAYED[:2])
     assert lead.text.startswith("Where can" if lead_ok else "With 20. Qe6+")
     if detail_outcome == "valid":
-        assert [c.text for c in details] == ["The first move is 19...Bxd1."]
+        assert len(details) == 1 and details[0].text.startswith("Spot the idea?")
     else:
-        assert details == template_board_explanation(facts).claims
+        assert details == template_board_explanation(facts).claims[1:]
 
 
 @pytest.mark.asyncio
@@ -207,7 +204,7 @@ async def test_detail_only_gets_the_time_left_by_the_accepted_lead(
             "text"
         ].get("enum")
         # Each response would succeed with a fresh 0.5 s. Only the first fits.
-        calls.append("lead" if frames else "detail")
+        calls.append("lead" if "{fact:line-2}" not in frames else "detail")
         await asyncio.sleep(0.30)
         claim = _claim(frames[0], "idea", ()) if frames else _claim("{first:line-1}.", "line-1", ())
         return httpx.Response(
@@ -216,14 +213,14 @@ async def test_detail_only_gets_the_time_left_by_the_accepted_lead(
         )
 
     env = {"SPOT64_LLM_CONFIG": str(config), "SPOT64_COACH_STOCKFISH_PATH": "/recorded/sf11"}
-    facts = _blackburne_facts(_DISPLAYED)
+    facts = _blackburne_facts(_DISPLAYED, competing=True)
     async with httpx.AsyncClient(transport=httpx.MockTransport(reply)) as client:
         result = await resolve_board_lines_explanation(facts, environment=env, client=client)
     assert calls == ["lead", "detail"]
     assert (result.source, result.fallback_reason) == ("mixed", "provider_error")
     lead, *details = result.explanation.claims
     assert lead.text.startswith("Follow ") and lead.line == tuple(_DISPLAYED[:2])
-    assert details == template_board_explanation(facts).claims
+    assert details == template_board_explanation(facts).claims[1:]
 
 
 @pytest.mark.asyncio
@@ -421,10 +418,10 @@ def _claim(text: str, evidence_ref: str, line: tuple[str, ...]) -> ExplanationCl
         (_claim("Line 1 is worth +1.50.", "line-1", ("e2e4",)), "evaluation_not_supported"),
         # Line 1 cited under line 2.
         (_claim("Line 2 begins 1.Nf3.", "line-2", ("e2e4",)), "unverified_line"),
-        # A difference the comparison does not hold.
+        # The board has no shared comparison evidence.
         (
-            _claim("Line 2 scores 0.90 pawns less than line 1.", COMPARISON_EVIDENCE_ID, ()),
-            "evaluation_not_supported",
+            _claim("Line 2 scores 0.90 pawns less than line 1.", "comparison", ()),
+            "unknown_evidence",
         ),
     ],
 )
@@ -442,7 +439,7 @@ def test_validator_rejects_claims_the_lines_do_not_support(
 def test_claim_without_a_line_is_linked_to_none() -> None:
     facts = _facts("start", 3)
     with pytest.raises(GroundedExplanationValidationError) as raised:
-        claim_line_id(_claim("The lines differ.", COMPARISON_EVIDENCE_ID, ()), facts)
+        claim_line_id(_claim("The lines differ.", "comparison", ()), facts)
     assert raised.value.reason == "missing_line"
 
 
@@ -469,42 +466,26 @@ async def test_without_a_provider_the_template_is_returned() -> None:
 
 @pytest.mark.asyncio
 async def test_grounded_provider_wording_replaces_the_template() -> None:
-    facts = _facts("start", 3)
-    claims = (
-        _claim(
-            "The engine's first choice is {first:line-1}, scored {eval:line-1}.",
-            "line-1",
-            ("e2e4",),
-        ),
-        _claim(
-            "{first:line-2} scores {diff:line-2}.",
-            COMPARISON_EVIDENCE_ID,
-            ("g1f3",),
-        ),
+    facts = _facts("start", 1)
+    provider = _Provider(
+        (_claim("Look at the position after the move. {fact:line-1}", "line-1", ()),)
     )
-    provider = _Provider(claims)
     resolved = await resolve_board_lines_explanation(facts, local_provider=provider, environment={})
     assert resolved.source == "narrator"
-    # Code fills every slot; the claims keep their links.
-    assert [claim.text for claim in resolved.explanation.claims] == [
-        "The engine's first choice is 1.e4, scored +0.41 pawns.",
-        "1.Nf3 scores 0.06 pawns less than line 1.",
-    ]
-    assert [claim.line for claim in resolved.explanation.claims] == [("e2e4",), ("g1f3",)]
-    [request] = provider.requests
-    # The model gets the slot list only; the facts stay in the pipeline.
-    assert [m.role for m in request.messages] == ["system", "user"]
-    assert request.messages[1].content == board_slot_catalogue(facts).prompt()
+    (claim,) = resolved.explanation.claims
+    assert claim.text == "Look at the position after the move. 1.e4 places the pawn in the centre."
+    assert claim.line == ("e2e4",)
+    assert len(provider.requests) == 1
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("claims", "reason"),
     [
-        ((_claim("Line 1 wins a queen.", "line-1", ("e2e4",)),), "chess_token_outside_slot"),
-        ((_claim("{first:line-9} is best.", "line-1", ("e2e4",)),), "unknown_slot"),
-        ((_claim("{first:line-2} is best.", "line-1", ("e2e4",)),), "slot_not_in_evidence"),
-        ((_claim("The lines differ.", COMPARISON_EVIDENCE_ID, ()),), "missing_line"),
+        ((_claim("Line 1 wins a queen.", "line-1", ("e2e4",)),), "unsupported_claim"),
+        ((_claim("{first:line-9} is best.", "line-1", ("e2e4",)),), "unsupported_claim"),
+        ((_claim("{first:line-2} is best.", "line-1", ("e2e4",)),), "unsupported_claim"),
+        ((_claim("The lines differ.", "comparison", ()),), "unsupported_claim"),
         (None, "provider_error"),
     ],
 )
@@ -529,90 +510,6 @@ def test_mate_in_two_takes_priority_over_an_attacked_pawn() -> None:
     (claim,) = template_board_explanation(facts).claims
     assert "checkmate" in claim.text
     assert claim.line == tuple(pv)
-
-
-def test_comparisons_replay_the_mate_they_explain() -> None:
-    board = chess.Board("8/k1p5/8/2K5/8/8/8/1Q6 w - - 0 1")
-    mate = ["c5c6", "a7a6", "b1a1"]
-    other = ["b1b2", "c7c6", "c5c6", "a7a6", "b2b6"]
-    analysis = EngineAnalysis(
-        raw_result=[{"pv": mate, "score_mate": 2}, {"pv": other, "score_mate": 3}]
-    )
-    facts = build_board_lines_facts(board, scored_legal_lines(board, analysis))
-    context = board_slot_grounding(facts)
-    event = "In {line:line-1}, {mate:line-1:3}."
-    score = "{label:line-2}: {eval:line-2}."
-    for text in (f"{event} {score}", f"{score} {event}"):
-        claim = _claim(text, COMPARISON_EVIDENCE_ID, tuple(other[:1]))
-        result = validate_generated_explanation(GeneratedExplanation(claims=(claim,)), context)
-        assert result.claims[0].line == tuple(mate)
-        assert claim_line_id(result.claims[0], facts) == "line-1"
-
-    both_mates = _claim("{mate:line-1:3}. {mate:line-2:5}.", COMPARISON_EVIDENCE_ID, ())
-    with pytest.raises(GroundedExplanationValidationError, match="different variations"):
-        validate_generated_explanation(GeneratedExplanation(claims=(both_mates,)), context)
-
-    for text in (
-        "In {line:line-2}, {mate:line-1:3}.",
-        "{label:line-2} scores {eval:line-2} and ends when {mate:line-1:3}.",
-        "{label:line-2} ({eval:line-2}) ends when {mate:line-1:3}.",
-        "{label:line-2} scores {eval:line-2}; it ends when {mate:line-1:3}.",
-        "In {label:line-2}, {mate:line-1:3}. {label:line-2}: {eval:line-2}.",
-        "{mate:line-1:3}. Consider {line:line-2}.",
-        "Consider {first:line-2}. {outcome:line-1}.",
-        "{outcome:line-1}. Consider {first:line-2}.",
-    ):
-        claim = _claim(text, COMPARISON_EVIDENCE_ID, tuple(other[:1]))
-        with pytest.raises(GroundedExplanationValidationError, match="different variations"):
-            validate_generated_explanation(GeneratedExplanation(claims=(claim,)), context)
-
-    for score_text in ("{label:line-2} ({eval:line-2}).", "{label:line-2} scores {eval:line-2}."):
-        for text in (f"{score_text} {event}", f"{event} {score_text}"):
-            claim = _claim(text, COMPARISON_EVIDENCE_ID, tuple(other[:1]))
-            result = validate_generated_explanation(GeneratedExplanation(claims=(claim,)), context)
-            assert result.claims[0].line == tuple(mate)
-
-    equivalent = "In the continuation after {first:line-1}, {mate:line-1:3}."
-    for words in (event, equivalent):
-        claim = _claim(f"{score} {words}", COMPARISON_EVIDENCE_ID, tuple(other[:1]))
-        result = validate_generated_explanation(GeneratedExplanation(claims=(claim,)), context)
-        assert result.claims[0].line == tuple(mate)
-        assert result.claims[0].text.endswith("In the continuation after 1.Kc6, Qa1# is checkmate.")
-
-    # The last sentence sets the subject even when the claim replays the earlier mate.
-    following = _claim("It ends when {mate:line-1:3}.", COMPARISON_EVIDENCE_ID, tuple(mate))
-    for preceding in (score, f"{event} {score}"):
-        prior = _claim(preceding, COMPARISON_EVIDENCE_ID, tuple(other[:1]))
-        with pytest.raises(GroundedExplanationValidationError, match="different variations"):
-            validate_generated_explanation(GeneratedExplanation(claims=(prior, following)), context)
-
-
-@pytest.mark.parametrize("position", sorted(POSITIONS))
-def test_comparison_slot_types_agree_with_the_named_candidate(position: str) -> None:
-    facts = _facts(position, 3)
-    if len(facts.lines) < 2:
-        return
-    context = board_slot_grounding(facts)
-    assert context.slots is not None
-    verified = context.verified_lines[COMPARISON_EVIDENCE_ID]
-    for index, candidate in enumerate(facts.lines):
-        other = facts.lines[(index + 1) % len(facts.lines)]
-        for slot in context.slots.slots_for(candidate.line_id).values():
-            if not slot.citation:
-                continue
-            text = f"Consider {{first:{other.line_id}}}. {{{slot.name}}}."
-            if slot.name.startswith(("eval:", "diff:")):
-                assert (
-                    slot_citation(
-                        text, context.slots, COMPARISON_EVIDENCE_ID, verified, candidate.uci
-                    )
-                    == other.uci[:1]
-                )
-            else:
-                with pytest.raises(
-                    GroundedExplanationValidationError, match="different variations"
-                ):
-                    slot_citation(text, context.slots, COMPARISON_EVIDENCE_ID, verified, other.uci)
 
 
 @pytest.mark.parametrize("piece", ["queen", "rook", "bishop", "knight"])
@@ -661,7 +558,9 @@ def test_prompt_is_the_slot_list_but_a_claim_may_cite_the_full_line(name: str) -
     system, slots = board_lines_request(facts).messages
     assert system.content == board_narrator_system_prompt()
     catalogue = board_slot_catalogue(facts)
-    assert slots.content == catalogue.prompt()
+    assert "comparison" not in slots.content
+    for line in facts.lines:
+        assert f'evidence_ref "{line.line_id}"' in slots.content
     # No facts JSON reaches the model, so long lines do not grow the prompt.
     assert '"schema_version"' not in system.content + slots.content
     for line in facts.lines:

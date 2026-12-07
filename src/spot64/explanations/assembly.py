@@ -189,7 +189,7 @@ def estimated_prompt_tokens(request: ExplanationRequest) -> int:
 
 
 def slot_rules(names: str, example: str) -> str:
-    """The slot instructions NARRATOR_SYSTEM_PROMPT and BOARD_NARRATOR_SYSTEM_PROMPT share."""
+    """Instructions for wording a lesson from its verified slots."""
     return (
         f"Use exact listed slots for chess facts, e.g. {names}. Each expands to a complete "
         "fact. Name one illustrative move per line. Use fact slots to explain later moves.\n"

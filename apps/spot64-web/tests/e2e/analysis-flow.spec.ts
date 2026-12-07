@@ -58,10 +58,16 @@ test('the board takes the window height at 1280 x 800 and the tools need no scro
 test('twenty moves stay readable beside the board with Annotate and Explain lines open', async ({ page }) => {
   await page.route('**/v1/analysis/position/explanation', async route => {
     const { fen } = route.request().postDataJSON() as { fen: string };
-    const move = new Chess(fen).moves({ verbose: true })[0];
-    const lines = [{ score_cp: 25, mate: null, moves: [{ uci: `${move.from}${move.to}`, san: move.san }] }];
-    await route.fulfill({ json: { fen, source: 'template', fallback_reason: null, text: 'Line 1.', lines, facts: {},
-      claims: Array.from({ length: 12 }, (_, index) => ({ line_id: 'line-1', evidence_ref: `claim-${index}`, text: `Claim ${index + 1} about line 1.`, moves: [] })) } });
+    const lines = new Chess(fen).moves({ verbose: true }).slice(0, 4).map((move, index) => ({
+      line_id: `line-${index + 1}`, rank: index + 1, score_cp: 25, mate: null,
+      moves: [{ uci: `${move.from}${move.to}`, san: move.san }],
+    }));
+    const claims = lines.map(line => ({
+      line_id: line.line_id, evidence_ref: line.line_id, moves: [line.moves[0].uci],
+      text: `Look at the position after the move. ${line.moves[0].san} moves the piece to ${line.moves[0].uci.slice(2)}. The engine scores this candidate at +0.25 pawns.`,
+    }));
+    await route.fulfill({ json: { fen, source: 'narrator', fallback_reason: null,
+      text: claims.map(claim => claim.text).join(' '), lines, facts: {}, claims } });
   });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/analysis');
@@ -74,7 +80,7 @@ test('twenty moves stay readable beside the board with Annotate and Explain line
   }
   await page.getByText('Annotate', { exact: true }).click();
   await page.getByRole('button', { name: /^Explain lines/ }).click();
-  await expect(page.getByText('Claim 12 about line 1.')).toBeAttached();
+  await expect(page.getByRole('list', { name: 'Explanation claims' }).getByRole('button')).toHaveCount(4);
   const sheet = page.getByRole('list', { name: 'Retained variations' });
   expect((await sheet.boundingBox())!.height).toBeGreaterThanOrEqual(120);
   for (const name of ['1. e4', '10... Nbd7']) await expect(sheet.getByRole('button', { name, exact: true })).toBeInViewport();
@@ -402,16 +408,17 @@ test('explains the engine lines and highlights the moves a claim cites', async (
   await expect(engine.locator('[data-cited="true"]')).toHaveCount(0);
 
   const lineTwo = explanation.claims.find(claim => claim.line_id === 'line-2')!;
-  const claim = claims.getByRole('button', { name: `Line 2: ${lineTwo.text}` });
+  const claim = claims.getByRole('button', { name: `Line 2 · ${explanation.lines[1].moves[0].san}: ${lineTwo.text}` });
   await claim.hover();
   const cited = engine.getByLabel('Engine line 2').locator('[data-cited="true"]');
   await expect(cited).toHaveCount(lineTwo.moves.length);
   await expect(engine.getByLabel('Engine line 1').locator('[data-cited="true"]')).toHaveCount(0);
 
   const first = explanation.claims[0];
-  const opening = claims.getByRole('button', { name: `Line 1: ${first.text}` });
+  const opening = claims.getByRole('button', { name: `Line 1 · ${explanation.lines[0].moves[0].san}: ${first.text}` });
   await opening.click();
   await expect(opening).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('status').filter({ hasText: 'Line preview.' })).toBeVisible();
   await engine.getByLabel('Line 2 evaluation +0.35').hover();
   await expect(engine.locator('[data-cited="true"]')).toHaveText(
     explanation.lines[0].moves.slice(0, first.moves.length).map(move => move.san),

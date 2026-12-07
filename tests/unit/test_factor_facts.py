@@ -313,32 +313,3 @@ def test_a_slot_claim_without_a_line_cites_the_line_of_its_slots() -> None:
     explanation = validate_generated_explanation(GeneratedExplanation(claims=claims), context)
     assert explanation.claims[0].line in verified
     assert explanation.claims[1].line == ()
-
-
-def test_a_board_comparison_claim_is_linked_through_its_slots() -> None:
-    from chess_lesson_spec import ExplanationClaim
-
-    from spot64.chess.analysis.models import EngineAnalysis
-    from spot64.explanations.board_lines import (
-        COMPARISON_EVIDENCE_ID,
-        _validated_provider_explanation,
-        build_board_lines_facts,
-        claim_line_id,
-        scored_legal_lines,
-    )
-    from spot64.providers.llm import GeneratedExplanation
-
-    entry = json.loads(
-        (Path(__file__).parents[1] / "fixtures/analysis_board_lines.json").read_text("utf-8")
-    )["positions"]["start"]
-    board = chess.Board(entry["fen"])
-    analysis = EngineAnalysis(config=entry["config"], raw_result=entry["raw_result"])
-    facts = build_board_lines_facts(board, scored_legal_lines(board, analysis)[:3])
-    claim = ExplanationClaim(
-        text="{label:line-2} scores {diff:line-2}.",
-        evidence_ref=COMPARISON_EVIDENCE_ID,
-        disclosure_level=1,
-    )
-    [linked] = _validated_provider_explanation(GeneratedExplanation(claims=(claim,)), facts).claims
-    assert linked.line == facts.lines[1].uci[:1]
-    assert claim_line_id(linked, facts) == "line-2"

@@ -142,7 +142,6 @@ def validate_generated_explanation(
     evidence_by_id = _evidence_by_id(context.evidence)
     claims: list[ExplanationClaim] = []
     bare_moves: set[tuple[str, ...]] = set()
-    previous_candidate: str | None = None
     for claim in generated.claims:
         if context.slots is not None:
             claim = _unquoted_evidence_ref(claim, evidence_by_id)
@@ -168,11 +167,6 @@ def validate_generated_explanation(
                 context.verified_lines.get(claim.evidence_ref, ()),
                 claim.line,
             )
-            if context.slots.combined:
-                previous_candidate = _board_subject(claim.text, slots, previous_candidate)
-                if previous_candidate is None and line:
-                    # With numbers alone, the visible claim label supplies the candidate.
-                    previous_candidate = line[0]
             claims.append(claim.model_copy(update={"text": text, "line": line}))
 
     # One illustrative bare move per variation. A different candidate is
@@ -184,75 +178,6 @@ def validate_generated_explanation(
 
 _MOVE_EVENTS = {"capture", "check", "mate", "threat", "promotion", "castle"}
 _BOARD_FACTS = _MOVE_EVENTS | {"outcome", "balance", "checks", "end", "factor"}
-# Match an entire score annotation in the unrendered template. Anything else
-# in the statement can give the label or score a role in the board assertion.
-_SCORE_STATEMENT = re.compile(
-    r"(?:\{\s*label:(?P<line>[\w-]+)\s*\}\s*(?:(?:scores|is scored at|is)\s+|[:=]\s*)?)?"
-    r"(?P<paren>\()?\s*\{\s*(?:eval|diff):(?(line)(?P=line)|[\w-]+)\s*\}\s*(?(paren)\))",
-    re.IGNORECASE,
-)
-
-# These whole statements name their own move or variation. In a comparison
-# with another candidate's score, arbitrary prose may refer back to that
-# candidate even across a full stop ("Its first move is ...").
-_LINE_PREDICATE = r"(?:starts\s+with\s+\{(?:first|move)\}|scores\s+\{(?:eval|diff)\})"
-_INDEPENDENT_BOARD_STATEMENT = re.compile(
-    r"(?:(?:consider|try|another\s+option\s+is|an\s+alternative\s+is)\s+)?\{(?:first|move|line)\}"
-    r"|\{(?:first|move)\}\s+scores\s+\{(?:eval|diff)\}"
-    rf"|\{{label\}}\s+{_LINE_PREDICATE}(?:\s+and\s+{_LINE_PREDICATE})*"
-    r"|(?:(?:in\s+(?:\{(?:line|label)\}|the\s+continuation\s+after\s+\{(?:first|move)\})"
-    r"|after\s+\{(?:first|move)\})\s*,\s*)?"
-    r"\{(?:capture|check|mate|threat|promotion|castle|outcome|balance|checks|end|factor)\}",
-    re.IGNORECASE,
-)
-
-
-def _board_statements(text: str) -> list[str]:
-    text = _PAWN_UNIT_AFTER_SLOT.sub(r"\1", text)
-    return [part.strip() for part in re.split(r"[.!?;]", text) if part.strip()]
-
-
-def _names_own_subject(statement: str) -> bool:
-    shape = SLOT_TOKEN.sub(lambda m: "{" + m["name"].partition(":")[0] + "}", statement)
-    return _INDEPENDENT_BOARD_STATEMENT.fullmatch(shape) is not None
-
-
-def _board_subject(text: str, slots: Mapping[str, Slot], previous: str | None) -> str | None:
-    """Follow the subject in display order, even when the provider starts a new claim."""
-    mentioned = {slots[name].citation[0] for name in slot_names(text) if slots[name].citation}
-    for statement in _board_statements(text):
-        candidates = {
-            slots[name].citation[0] for name in slot_names(statement) if slots[name].citation
-        }
-        if not candidates:
-            continue
-        if len(candidates) > 1:
-            raise _reject("unsupported_claim", "one statement names different variations")
-        # A transition needs an explicit new subject. The citation check
-        # separately requires the facts in each claim to fit its replay.
-        score = _SCORE_STATEMENT.fullmatch(statement)
-        if score and not score["line"]:
-            # A number does not name the engine line that supplied it.
-            continue
-        if (
-            previous not in candidates
-            and (previous is not None or len(mentioned) > 1)
-            and not score
-            and not _names_own_subject(statement)
-        ):
-            raise _reject("unsupported_claim", "subject refers to different variations")
-        (previous,) = candidates
-    return previous
-
-
-def _comparison_replay_names(text: str) -> set[str]:
-    """The replay demonstrates the board statements. Scores can supply separate context."""
-    return {
-        name
-        for statement in _board_statements(text)
-        if not _SCORE_STATEMENT.fullmatch(statement)
-        for name in slot_names(statement)
-    }
 
 
 def _unexplained_moves(text: str, slots: Mapping[str, Slot]) -> set[tuple[str, ...]]:
@@ -299,34 +224,20 @@ def slot_citation(
     ]
     if not cited:
         return supplied
-    comparison = evidence_id in catalogue.combined
-    if comparison:
-        # An engine comparison has one clickable variation. Only a candidate's
-        # score and the label identifying that score can refer elsewhere.
-        named = _comparison_replay_names(text)
-        proofs = [slot.citation for slot in cited if slot.name in named]
-    else:
-        proofs = [
-            slot.citation
-            for slot in cited
-            if slot.name.partition(":")[0] in _BOARD_FACTS
-            or (slot.name.startswith("move:") and len(slot.citation) > 1)
-        ]
+    proofs = [
+        slot.citation
+        for slot in cited
+        if slot.name.partition(":")[0] in _BOARD_FACTS
+        or (slot.name.startswith("move:") and len(slot.citation) > 1)
+    ]
     if proofs:
         deepest = max(proofs, key=len)
         if all(_is_prefix(proof, deepest) for proof in proofs):
             cited = [slot for slot in cited if _is_prefix(deepest, slot.citation)]
-        elif comparison:
-            # The engine pane links a comparison claim to exactly one candidate.
-            raise _reject(
-                "unsupported_claim", "one replay cannot demonstrate facts on different variations"
-            )
         else:
             # Lesson evidence can explain both the played and preferred moves.
             cited = [slot for slot in cited if slot.citation in proofs]
     else:
-        # In a comparison, prefer the candidate named in the prose over a
-        # candidate whose evaluation is mentioned only as a reference.
         labels = [slot for slot in cited if slot.name.startswith("label:")]
         cited = [slot for slot in cited if slot.moves] or labels or cited
 

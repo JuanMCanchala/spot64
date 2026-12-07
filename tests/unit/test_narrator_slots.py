@@ -19,7 +19,6 @@ from chess_lesson_spec import Diagnosis, ExplanationClaim
 from spot64.explanations import assembly
 from spot64.explanations.assembly import resolve_explanation
 from spot64.explanations.board_lines import (
-    COMPARISON_EVIDENCE_ID,
     board_slot_catalogue,
     board_slot_grounding,
 )
@@ -195,103 +194,6 @@ def test_citation_reaches_the_explained_reply(
     claim = _claim("After {move:L2:1}, {capture:L2:2}.", evidence_id, supplied)
     result = validate_generated_explanation(GeneratedExplanation(claims=(claim,)), context)
     assert result.claims[0].line == expected
-
-
-@pytest.mark.parametrize(
-    "text",
-    [
-        "{eval:line-1}. {first:line-2} scores {diff:line-2}.",
-        "{first:line-2} scores {diff:line-2}. {eval:line-1}.",
-        "{label:line-1}: {eval:line-1}. Consider {first:line-2}.",
-        "{label:line-1} scores {eval:line-1}. Consider {first:line-2}.",
-        "{label:line-2} scores {eval:line-2} and starts with {first:line-2}.",
-        "{label:line-2} scores {eval:line-2}. Its first move is {first:line-2}.",
-        "{label:line-1} scores {eval:line-1}; consider {first:line-2}.",
-        "{label:line-1} scores {eval:line-1}. Another option is {first:line-2}.",
-    ],
-)
-def test_comparison_keeps_the_supplied_candidate_when_both_are_cited(text: str) -> None:
-    facts = _board_facts("start", 3)
-    supplied = facts.lines[1].uci[:1]
-    claim = _claim(text, COMPARISON_EVIDENCE_ID, supplied)
-    result = validate_generated_explanation(
-        GeneratedExplanation(claims=(claim,)), board_slot_grounding(facts)
-    )
-    assert result.claims[0].line == supplied
-
-
-@pytest.mark.parametrize(
-    "text",
-    [
-        "{label:line-1} scores {eval:line-1} and starts with {first:line-2}.",
-        "{label:line-1} scores {eval:line-2}.",
-        "{first:line-2} scores {eval:line-1}.",
-        "{label:line-1} scores {eval:line-1}. Its first move is {first:line-2}.",
-        "{label:line-1} scores {eval:line-1}; it starts with {first:line-2}.",
-        "{label:line-1} scores {eval:line-1}. In that variation, consider {first:line-2}.",
-        "{label:line-1} scores {eval:line-1}. Consider {first:line-2} as its first move.",
-    ],
-)
-def test_score_and_move_with_a_shared_subject_need_the_same_candidate(text: str) -> None:
-    facts = _board_facts("start", 3)
-    claim = _claim(text, COMPARISON_EVIDENCE_ID, facts.lines[1].uci[:1])
-    with pytest.raises(GroundedExplanationValidationError, match="different variations"):
-        validate_generated_explanation(
-            GeneratedExplanation(claims=(claim,)), board_slot_grounding(facts)
-        )
-
-
-@pytest.mark.parametrize("combined", [True, False])
-@pytest.mark.parametrize("bridge", ["", " Look again."])
-def test_candidate_subject_carries_across_claims(combined: bool, bridge: str) -> None:
-    facts = _board_facts("start", 3)
-    first, second = facts.lines[:2]
-    ref = COMPARISON_EVIDENCE_ID if combined else first.line_id
-    opening = _claim("{label:line-1} scores {eval:line-1}." + bridge, ref, first.uci[:1])
-    context = board_slot_grounding(facts)
-    for line, words, valid in (
-        (second, "Its first move is {first:line-2}.", False),
-        (first, "Its first move is {first:line-1}.", True),
-        (second, "Another option is {first:line-2}.", True),
-        (second, "{label:line-2} starts with {first:line-2} and scores {diff:line-2}.", True),
-        (second, "{label:line-2} scores {eval:line-2} and starts with {first:line-2}.", True),
-    ):
-        ref = COMPARISON_EVIDENCE_ID if combined else line.line_id
-        following = _claim(words, ref, line.uci[:1])
-        pair = GeneratedExplanation(claims=(opening, following))
-        if valid:
-            result = validate_generated_explanation(pair, context)
-            assert [claim.line for claim in result.claims] == [first.uci[:1], line.uci[:1]]
-        else:
-            with pytest.raises(GroundedExplanationValidationError, match="different variations"):
-                validate_generated_explanation(pair, context)
-
-
-@pytest.mark.parametrize("split", [True, False])
-@pytest.mark.parametrize(
-    "annotation", ["({eval:line-2})", "{eval:line-2}", "({diff:line-2})", "({eval:line-2} pawns)"]
-)
-def test_unlabelled_score_keeps_the_preceding_named_subject(split: bool, annotation: str) -> None:
-    facts = _board_facts("start", 3)
-    first, second = facts.lines[:2]
-    score = "{label:line-1} scores {eval:line-1}. " + annotation + "."
-    context = board_slot_grounding(facts)
-    for line in (first, second):
-        move = f"Its first move is {{first:{line.line_id}}}."
-        if split:
-            claims = (
-                _claim(score, COMPARISON_EVIDENCE_ID, second.uci[:1]),
-                _claim(move, COMPARISON_EVIDENCE_ID, line.uci[:1]),
-            )
-        else:
-            claims = (_claim(f"{score} {move}", COMPARISON_EVIDENCE_ID, line.uci[:1]),)
-        generated = GeneratedExplanation(claims=claims)
-        if line is first:
-            result = validate_generated_explanation(generated, context)
-            assert all(claim.line == first.uci[:1] for claim in result.claims)
-        else:
-            with pytest.raises(GroundedExplanationValidationError, match="different variations"):
-                validate_generated_explanation(generated, context)
 
 
 @pytest.mark.parametrize(
@@ -502,8 +404,7 @@ def test_every_board_slot_renders_on_every_recorded_position(position: str) -> N
     context = board_slot_grounding(facts)
     assert context.slots is not None
     for evidence_id, slots in context.slots.by_evidence.items():
-        line = facts.lines[0].uci[:1] if evidence_id == COMPARISON_EVIDENCE_ID else ()
-        rendered = _render_each_slot(context, evidence_id, slots, line)
+        rendered = _render_each_slot(context, evidence_id, slots, ())
         assert "{" not in rendered
         for slot in slots.values():
             assert slot.value.lower() in rendered.lower()
@@ -516,25 +417,11 @@ def test_every_board_slot_renders_on_every_recorded_position(position: str) -> N
 
 
 @pytest.mark.parametrize("count", [1, 2, 4])
-def test_the_board_slot_list_names_the_comparison_lines_instead_of_repeating_them(
-    count: int,
-) -> None:
+def test_each_candidate_can_use_only_its_own_slots(count: int) -> None:
     facts = _board_facts("king_pawn", count)
     catalogue = board_slot_catalogue(facts)
-    prompt = catalogue.prompt()
-    line_ids = [line.line_id for line in facts.lines]
-    for line_id in line_ids:
-        for slot in catalogue.slots_for(line_id).values():
-            if slot.name not in catalogue.shared:
-                assert prompt.count(f"{{{slot.name}}} = ") <= 1
-    reference = f'evidence_ref "{COMPARISON_EVIDENCE_ID}"'
-    if count == 1:
-        assert reference not in prompt
-        assert COMPARISON_EVIDENCE_ID not in catalogue.by_evidence
-    else:
-        assert catalogue.combined[COMPARISON_EVIDENCE_ID] == tuple(line_ids)
-        assert f"{reference}; lines {', '.join(line_ids)}:" in prompt.splitlines()
-        # The comparison item still accepts every line's slots.
-        comparison = catalogue.slots_for(COMPARISON_EVIDENCE_ID)
-        for line_id in line_ids:
-            assert catalogue.slots_for(line_id).items() <= comparison.items()
+    assert list(catalogue.by_evidence) == [line.line_id for line in facts.lines]
+    for line in facts.lines:
+        assert all(
+            slot.group == line.line_id for slot in catalogue.slots_for(line.line_id).values()
+        )

@@ -19,8 +19,8 @@ const engineLineId = (index: number) => `line-${index + 1}`;
 
 const explanationSources = {
   template: 'Template explanation from the engine lines.',
-  narrator: 'Worded by your configured model; every claim was checked against the engine lines.',
-  mixed: 'Some claims use template wording and some use your configured model. All were checked against the engine lines.',
+  narrator: 'Your model chose the wording. Spot64 supplied the facts from the engine lines and board.',
+  mixed: 'Your model chose some wording. Other lines use the built-in wording. Spot64 supplied the facts from the engine lines and board.',
 };
 
 /** "12." before a White move, and "12…" when a line opens with Black. */
@@ -80,7 +80,7 @@ export function EnginePane({ engine, fen, onPlay, onPreview }: Props) {
     <header className="analysis-engine__header">
       <h3>Engine<span className="visually-hidden"> evaluation</span></h3>
       <p className="meta">{depth ? `Depth ${depth}` : evaluation.state === 'loading' ? 'Thinking…' : ''}</p>
-      {lines.length > 0 && <Button onClick={() => { void engine.explain(); }} disabled={explanation.state === 'loading'}>
+      {lines.length > 0 && <Button onClick={() => { onPreview(null); void engine.explain(); }} disabled={explanation.state === 'loading'}>
         {explanation.state === 'ready' ? 'Explain lines again' : 'Explain lines'}
       </Button>}
       <button type="button" className="engine-switch" role="switch" aria-checked={on} aria-label="Engine" onClick={() => { onPreview(null); engine.toggle(); }} />
@@ -131,15 +131,26 @@ export function EnginePane({ engine, fen, onPlay, onPreview }: Props) {
         {result && <>
           <ol className="analysis-line-claims" aria-label="Explanation claims">
             {claims.map((claim, index) => {
-              const rank = claim.line_id.replace('line-', '');
+              const row = result.lines.findIndex(line => line.line_id === claim.line_id);
+              if (row < 0) return null;
+              const candidate = result.lines[row];
+              const label = `Line ${candidate.rank} · ${candidate.moves[0].san}`;
               const mark = { of: result, claim: index };
-              return <li key={index}>
+              const select = () => {
+                const next = own(pinned) === index ? null : mark;
+                setPinned(next);
+                onPreview(next ? claim.moves : null);
+                if (next && claim.moves.length > 1 && !open.includes(row)) {
+                  setOpened({ of: fen, lines: [...open, row] });
+                }
+              };
+              return <li key={claim.line_id}>
                 <button type="button" className="analysis-line-claim" aria-pressed={own(pinned) === index}
-                  aria-label={`Line ${rank}: ${claim.text}`}
+                  aria-label={`${label}: ${claim.text}`}
                   onMouseEnter={() => setHovered(mark)} onMouseLeave={() => setHovered(null)}
                   onFocus={() => setHovered(mark)} onBlur={() => setHovered(null)}
-                  onClick={() => setPinned(own(pinned) === index ? null : mark)}>
-                  <span className="analysis-line-claim__line" aria-hidden="true">Line {rank}</span>
+                  onClick={select}>
+                  <span className="analysis-line-claim__line" aria-hidden="true">{label}</span>
                   <span>{claim.text}</span>
                 </button>
               </li>;
@@ -147,7 +158,7 @@ export function EnginePane({ engine, fen, onPlay, onPreview }: Props) {
           </ol>
           <p className="analysis-line-explanation__source">
             {explanationSources[result.source]}
-            {' '}Hover or select a claim to highlight the moves it cites.
+            {' '}Hover to highlight the moves. Select an explanation to preview its position.
           </p>
         </>}
       </section>}

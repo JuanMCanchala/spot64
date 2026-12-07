@@ -2,6 +2,10 @@
 
 Baseline: Spot64 main `db2419b`, 6 December 2026. This inventory follows what the player or coach sees in the shared desktop and web interface. The question is whether a Stockfish continuation is printed as the feedback. A move named to illustrate a point, a recorded game score and a line the player opens to explore are recorded separately.
 
+## One explanation per candidate
+
+The [decision on #43](https://github.com/spot64-chess/spot64/issues/43#issuecomment-7493335029) intentionally removes free-form cross-candidate prose from **Explain lines**. Stockfish supplies each candidate and its score. Spot64 checks the moves on the board and attaches one explanation, candidate label and replay prefix. The configured narrator can select an offered wording for each candidate. A missing, duplicate or unsupported choice leaves that candidate’s built-in explanation in place. A reviewed idea occupies the best candidate’s entry. Earlier benchmark records retain the original wording and measurements.
+
 ## What changed after the audit
 
 - **Analysis Board and Game Review → Explain lines** now name a candidate and describe a fact checked on the board. For example, after Tal–Johannessen 11…Nbd7 the first answer is “12.Qd4 defends the attacked knight on e5.” Selecting the claim highlights its evidence in the engine panel.
