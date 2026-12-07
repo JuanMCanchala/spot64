@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import { ApiClient, ApiRequestError, EngineUnavailableError, ensurePlayerAuthorization, getOrCreatePlayerId } from '../api/client';
 import { DEFAULT_BOT_LEVEL } from '../api/opponent';
-import type { PlaySessionRead, PositionAnalysisLine, PositionExplanationClaim, VariantName } from '../api/types';
+import type { PlaySessionRead, PositionExplanationClaim, VariantName } from '../api/types';
 import { VARIANT_NAMES } from '../variants';
 import { VariantAnalysisBoard } from './VariantAnalysisBoard';
 import { OwnedGameReview } from './OwnedGameReview';
@@ -18,7 +18,7 @@ import { EnginePane } from './EnginePane';
 import { EvaluationGraph } from './EvaluationGraph';
 import { NotationFrame, NotationPane } from './NotationPane';
 import { evaluationLabel, evaluationVerdict, finishedProbability, lineProbability } from './evaluation';
-import { useEngine } from './useEngine';
+import { evaluationError, useEngine, type Evaluation } from './useEngine';
 import { useLineKeys } from './useLineKeys';
 import { Button, Field, Panel } from './Primitives';
 import './WorkingScreens.css';
@@ -172,7 +172,7 @@ function FreeAnalysisBoard({ onPlayFromHere, hidden }: Pick<AnalysisScreenProps,
     const candidateFen = nextTree.nodes[0].fen;
     setError(null);
     setStatus('Validating FEN. The existing tree remains available.');
-    const accept = (result: { state: 'ready'; lines: PositionAnalysisLine[] } | { state: 'error'; message: ReactNode; busy: boolean }) => {
+    const accept = (result: Extract<Evaluation, { state: 'ready' | 'error' }>) => {
       selectPosition(nextTree, 0);
       engine.accept(revision.current, result);
       setStatus('Position loaded. Started a new variation tree.');
@@ -188,7 +188,7 @@ function FreeAnalysisBoard({ onPlayFromHere, hidden }: Pick<AnalysisScreenProps,
       if (loadGeneration.current !== generation) return;
       // The endpoint validates the position before any pool/search 503.
       if (caught instanceof EngineUnavailableError) {
-        accept({ state: 'error', message: errorNotice(caught, 'analyse this position'), busy: false });
+        accept(evaluationError(caught, false));
       } else if (caught instanceof ApiRequestError && caught.status === 503) {
         // A busy engine: load the position and let the board ask the engine again, as after a move.
         selectPosition(nextTree, 0);

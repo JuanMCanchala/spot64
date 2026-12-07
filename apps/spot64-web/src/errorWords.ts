@@ -1,3 +1,4 @@
+import type { EngineUnavailableError } from './api/client';
 import { NetworkError } from './api/networkError';
 
 export type StartupFailureKind = 'could_not_launch' | 'port_in_use' | 'timed_out' | 'stopped' | 'database' | 'unknown';
@@ -72,6 +73,15 @@ function recoveryAdvice(error: unknown): string {
   const code = request && 'code' in request && typeof request.code === 'string' ? request.code : null;
   if (error instanceof NetworkError) {
     return error.desktop ? 'Try again; if it keeps happening, restart Spot64.' : 'Check your connection and try again.';
+  }
+  if (code === 'engine_capability_unavailable') {
+    const capability = (request as EngineUnavailableError).capability;
+    if (capability?.kind === 'line_limit') {
+      return `Your profile requests ${capability.requested} lines. This engine supports up to ${capability.maximum}. Choose a profile within that limit.`;
+    }
+    if (capability?.kind === 'unsupported_variant') {
+      return 'Install an engine that plays this variant, such as Fairy-Stockfish, and select its profile.';
+    }
   }
   let advice: string;
   if (code === 'bot_play_unavailable' && request && 'kind' in request) {

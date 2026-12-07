@@ -17,7 +17,7 @@ from spot64.chess.analysis.models import EngineAnalysis
 from spot64.chess.games.models import Game, PlaySession
 from spot64.providers.stockfish.adapter import StockfishConfig
 from spot64.providers.stockfish.pool import PooledStockfishAdapter
-from tests.support.engines import fake_xboard_launcher
+from tests.support.engines import fake_uci_launcher, fake_xboard_launcher
 
 ENDPOINT = "/v1/analysis/position"
 
@@ -403,3 +403,27 @@ def test_engine_without_multipv_answers_capability_unavailable_not_500(
     assert detail["code"] == "engine_capability_unavailable"
     assert "MultiPV" in detail["reason"]
     assert "FakeXBoard 1" in detail["reason"]
+
+
+def test_profile_exceeding_engine_line_limit_reports_both_counts(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("FAKE_UCI_MULTIPV", "1")
+    monkeypatch.setenv("FAKE_UCI_MULTIPV_MAX", "2")
+    launcher, log = fake_uci_launcher(tmp_path, monkeypatch)
+    manager = app.state.engine_pool_manager
+    monkeypatch.setattr(manager.config, "binary_path", str(launcher))
+    assert manager.hint_limits()[2] == 4
+    response = client.post(
+        ENDPOINT,
+        headers=register(db_session, "analysis-owner"),
+        json={"player_id": "analysis-owner", "fen": chess.STARTING_FEN},
+    )
+    assert response.status_code == 503
+    detail = response.json()["detail"]
+    assert detail["code"] == "engine_capability_unavailable"
+    assert detail["reason"] == (
+        "The search requested 4 analysis lines, but NoMultiPV 1 supports at most 2 (MultiPV)"
+    )
+    assert (detail["kind"], detail["requested"], detail["maximum"]) == ("line_limit", 4, 2)
+    assert "go" not in log.read_text(encoding="utf-8").split()

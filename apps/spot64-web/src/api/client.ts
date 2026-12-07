@@ -177,16 +177,28 @@ export function errorDetailText(body: unknown, fallback: string): string {
   return fallback;
 }
 
+type EngineCapability = { kind: 'line_limit'; requested: number; maximum: number } | { kind: 'unsupported_variant' };
+
 /** The active engine cannot serve a feature (503 ``engine_capability_unavailable``): retrying never helps. */
 export class EngineUnavailableError extends ApiRequestError {
-  constructor(message: string) {
+  readonly capability?: EngineCapability;
+
+  constructor(message: string, capability?: EngineCapability) {
     super(message, 503, 'engine_capability_unavailable', 'analyse this position');
+    this.capability = capability;
   }
 }
 
-function engineUnavailable(body: unknown): boolean {
+function engineUnavailable(body: unknown, message: string): EngineUnavailableError | null {
   const detail = body !== null && typeof body === 'object' && 'detail' in body ? body.detail : null;
-  return detail !== null && typeof detail === 'object' && 'code' in detail && detail.code === 'engine_capability_unavailable';
+  if (detail === null || typeof detail !== 'object' || !('code' in detail) || detail.code !== 'engine_capability_unavailable') return null;
+  const kind = 'kind' in detail ? detail.kind : undefined;
+  if (kind === 'unsupported_variant') return new EngineUnavailableError(message, { kind });
+  if (kind === 'line_limit' && 'requested' in detail && typeof detail.requested === 'number'
+    && 'maximum' in detail && typeof detail.maximum === 'number') {
+    return new EngineUnavailableError(message, { kind, requested: detail.requested, maximum: detail.maximum });
+  }
+  return new EngineUnavailableError(message);
 }
 
 export class LessonAttemptLimitError extends ApiRequestError {
@@ -439,7 +451,10 @@ export class ApiClient {
     if (!response.ok) {
       const body: unknown = await response.json().catch(() => null);
       const detail = errorDetailText(body, response.statusText);
-      if (response.status === 503 && engineUnavailable(body)) throw new EngineUnavailableError(`Failed to analyse position: ${detail}`);
+      if (response.status === 503) {
+        const unavailable = engineUnavailable(body, `Failed to analyse position: ${detail}`);
+        if (unavailable) throw unavailable;
+      }
       throw await requestFailure(response, 'analyse this position', `Failed to analyse position: ${detail}`, body);
     }
     return await response.json() as PositionAnalysisRead;

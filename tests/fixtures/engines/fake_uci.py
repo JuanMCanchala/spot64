@@ -8,6 +8,7 @@ With FAKE_UCI_VARIANTS (comma-separated, ``chess`` first) it also declares
 ``UCI_Variant`` as a combo of those names, like Fairy-Stockfish, and plays each
 position under the variant last set. With FAKE_UCI_MULTIPV set it declares
 ``MultiPV`` and answers one line per legal move up to the value last set.
+``FAKE_UCI_MULTIPV_MAX`` sets its advertised maximum (default 500).
 """
 
 import os
@@ -41,7 +42,8 @@ with open(log_path, "a", encoding="utf-8") as log:
             send("option name Hash type spin default 16 min 1 max 1024")
             send("option name Threads type spin default 1 min 1 max 64")
             if multipv_declared:
-                send("option name MultiPV type spin default 1 min 1 max 500")
+                maximum = os.environ.get("FAKE_UCI_MULTIPV_MAX", "500")
+                send(f"option name MultiPV type spin default 1 min 1 max {maximum}")
             if variants:
                 choices = " ".join(f"var {name}" for name in variants)
                 send(f"option name UCI_Variant type combo default {variants[0]} {choices}")

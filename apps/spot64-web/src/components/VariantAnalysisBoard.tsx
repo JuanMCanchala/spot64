@@ -34,8 +34,7 @@ type Evaluation =
   | { state: 'loading' }
   | { state: 'ready'; fen: string; lines: PositionAnalysisLine[] }
   | { state: 'error'; message: ReactNode }
-  // The active engine does not play this variant: retrying never helps.
-  | { state: 'unsupported' };
+  | { state: 'unsupported'; message: ReactNode };
 
 /** The placement field Chessground reads: no pockets, no promoted-piece marks. */
 function boardFen(fen: string): string {
@@ -140,9 +139,11 @@ export function VariantAnalysisBoard({ variant }: { variant: Exclude<VariantName
         setEvaluation({ state: 'ready', fen: next.fen, lines: result.lines });
       } catch (caught) {
         if (!current()) return;
-        const message = errorNotice(caught, 'read this position');
+        const message = errorNotice(caught, positioned ? 'analyse this position' : 'read this position');
         if (positioned) {
-          setEvaluation(caught instanceof EngineUnavailableError ? { state: 'unsupported' } : { state: 'error', message });
+          setEvaluation(caught instanceof EngineUnavailableError
+            ? { state: 'unsupported', message }
+            : { state: 'error', message });
         } else {
           setPosition({ state: 'error', message });
         }
@@ -303,9 +304,9 @@ export function VariantAnalysisBoard({ variant }: { variant: Exclude<VariantName
           <p role="alert">{evaluation.message}</p>
           <Button onClick={() => setAttempt(value => value + 1)}>Retry</Button>
         </>}
-        {evaluation.state === 'unsupported' && <p role="status">Engine lines for {VARIANT_NAMES[variant]} need an engine that plays it,
-          such as Fairy-Stockfish: install one and select its engine profile, as the engines guide describes under “Chess variants”.
-          Spot64's own engines play standard chess only. You can still make moves and step through them here.</p>}
+        {evaluation.state === 'unsupported' && <p role="status">
+          {evaluation.message} You can still make moves and step through them here.
+        </p>}
         {read?.outcome && <p>The game has ended; there is nothing to analyse.</p>}
         {evaluation.state === 'ready' && <ol className="analysis-engine-lines">
           {evaluation.lines.map((line, index) => <li key={index}>
