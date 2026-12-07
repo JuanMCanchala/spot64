@@ -6,6 +6,8 @@ from dataclasses import dataclass
 import chess
 from chess import square_name as square
 
+from spot64.explanations.reviewed_guards import guards
+
 Evidence = tuple[int, str, str]
 
 
@@ -216,9 +218,9 @@ def castle_in_centre(p: Ply) -> Evidence | None:
         f"Both queens are still on the board when {p.san} takes {p.side}’s king "
         f"from {square(p.move.from_square)} to {square(p.move.to_square)}."
     )
-    other = p.after.pieces(chess.ROOK, side) & p.after.attacks(rook) & p.after.pin(side, rook)
+    other = p.after.pieces(chess.ROOK, side) & p.after.attacks(rook)
     for partner in other:
-        if rook not in p.after.pin(side, partner):
+        if not (guards(p.after, rook, partner) and guards(p.after, partner, rook)):
             continue
         return (
             p.index,

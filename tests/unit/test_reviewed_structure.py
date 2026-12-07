@@ -84,6 +84,21 @@ def test_quiet_moves_and_unassigned_group_have_no_lead() -> None:
     assert find(47, boards, -real["cp_white"]) is None
 
 
+@pytest.mark.parametrize("side", chess.COLORS)
+def test_castling_rooks_must_be_able_to_take_back_for_each_other(side: chess.Color) -> None:
+    board = chess.Board("2r1kq2/8/8/8/2b5/8/7Q/R3KR2 w Q - 0 1")
+    if side == chess.WHITE:
+        line, recapture = "e1c1 c4f1", "d1f1"
+    else:
+        board = board.mirror()
+        line, recapture = "e8c8 c5f8", "d8f8"
+    boards = snapshots(board.fen(), line)
+    assert boards[-1].is_check()
+    assert not boards[-1].is_legal(chess.Move.from_uci(recapture))
+    for length in (2, 3):
+        assert find(31, boards[:length], 100 if side else -100) is None
+
+
 def test_same_blockade_for_either_colour_only_on_a_passed_pawn() -> None:
     fen = "7k/8/6B1/8/3p4/8/8/K7 w - - 0 1"
     white = snapshots(fen, "g6d3")
