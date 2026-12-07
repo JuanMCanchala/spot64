@@ -1,0 +1,362 @@
+[
+  {
+    "group": 4,
+    "position_id": 6496,
+    "game_family": 251,
+    "game": "Spielmann, Rudolf – Tarrasch, Siegbert",
+    "fen": "r1bqkb1r/5ppp/p7/1Ppp4/3p4/1BP5/2P2PPP/R1BQ1RK1 b kq - 0 12",
+    "cp_white": -53,
+    "pv": "f8e7 f1e1 e8g8 c3c4 c8b7 b5a6 a8a6 a1a6 b7a6 c4d5 c5c4 b3a4",
+    "expected": [
+      3,
+      "Black’s bishop on f8 is the last piece between the king and the rook on h8.",
+      "12...Be7 clears the way for 13...O-O, bringing the king to g8 and the rook to f8."
+    ]
+  },
+  {
+    "group": 4,
+    "position_id": 43390,
+    "game_family": 3987,
+    "game": "Dufresne, Jean – Von Heydebrand und der Lasa, Tassilo",
+    "fen": "r6r/pQ3pp1/3kbn1p/2b1N3/4pP2/8/PPPP1qPP/RNBK3R b - - 2 17",
+    "cp_white": -111,
+    "pv": "e6g4 e5g4 f2g2 b7a6 c5b6 h1f1 f6g4 b1c3 g4h2 f1e1 g2f3 a6e2",
+    "expected": [
+      2,
+      "White’s knight on b1 blocks the rook on a1 along the back rank.",
+      "With 17...Bg4+, Black’s bishop on g4 gives check to the king on d1, and the knight on e5 takes the checking piece with 18. Nxg4."
+    ]
+  },
+  {
+    "group": 4,
+    "position_id": 26425,
+    "game_family": 2207,
+    "game": "Mongredien, Augustus – Staunton, Howard",
+    "fen": "2r1q1k1/pb1p2p1/1p2p2p/3nP3/3n2P1/2PB1rBN/P2Q1P1P/2R1K1R1 w - - 0 17",
+    "cp_white": 64,
+    "pv": "d3e4 c8c3 c1c3 f3c3 d2d4 e8c8",
+    "expected": null
+  },
+  {
+    "group": 5,
+    "position_id": 462,
+    "game_family": 14,
+    "game": "Tarrasch, Siegbert – Yates, Frederick Dewhurst",
+    "fen": "r1bq1r2/pp4pk/6np/4pp1Q/8/1BPP1N1P/P1P2PP1/R4RK1 w - - 0 19",
+    "cp_white": 108,
+    "pv": "g2g3 d8f6 f1e1 c8d7 b3d5 d7c6 c3c4 c6d5 c4d5 b7b5 e1e2 a8b8",
+    "expected": [
+      4,
+      "Black’s bishop on c8 blocks the rook on a8 along the back rank.",
+      "With 20. Rfe1, White’s rook on e1 attacks the pawn on e5 along the e-file while Black brings the bishop out with 20...Bd7."
+    ]
+  },
+  {
+    "group": 5,
+    "position_id": 4503,
+    "game_family": 154,
+    "game": "Leonhardt, Paul Saladin – Nimzowitsch, Aron",
+    "fen": "r1bq1rk1/p1p1b1np/2p3p1/3pPp2/N4P2/1P2B3/P1PQB1PP/R4RK1 b - - 3 14",
+    "cp_white": 184,
+    "pv": "g7e6 a1d1 g8g7 g2g3 g6g5 g1g2 a8b8 c2c3 g5f4 g3f4 g7h8 g2h1",
+    "expected": null
+  },
+  {
+    "group": 15,
+    "position_id": 5773,
+    "game_family": 208,
+    "game": "Von Scheve, Theodor – Tarrasch, Siegbert",
+    "fen": "2r3k1/p3bb1p/4pp2/qp1p2p1/2rP2P1/P1N1P1P1/1P1Q1P1K/R5NR w - - 0 26",
+    "cp_white": -152,
+    "pv": "g1f3 a5b6 d2e2 b6b7 a1d1 b5b4 a3b4 e7b4 d1a1 f7g6 a1a2 c4c6",
+    "expected": [
+      6,
+      "With 26...Qb6, Black brings the queen behind the pawn on b5.",
+      "When the pawn advances with 28...b4, the queen on b7 guards b4 along the file."
+    ]
+  },
+  {
+    "group": 15,
+    "position_id": 32947,
+    "game_family": 1508,
+    "game": "Morphy, Paul – Anderssen, Adolf",
+    "fen": "3r1k1r/1p2qp1p/p3b3/1p1pR1p1/3P4/1QN5/PP3PPP/4R1K1 w - - 0 18",
+    "cp_white": 166,
+    "pv": "c3e2 e7f6 e2g3 f8g8 g3h5 f6g6 b3f3 h7h6 h5f6 g8g7 e5e6 f7e6",
+    "expected": [
+      9,
+      "White moves the queen from b3 to f3 with 21. Qf3.",
+      "The queen now guards f6, where the knight gives check with 22. Nf6+."
+    ]
+  },
+  {
+    "group": 15,
+    "position_id": 44203,
+    "game_family": 4040,
+    "game": "Chigorin, Mikhail Ivanovich – Steinitz, William",
+    "fen": "r1bn1k1r/pp1p1ppp/1bpP4/4P3/Q7/NBq2N2/P4PPP/R4RK1 b - - 2 17",
+    "cp_white": 171,
+    "pv": "d8e6 b3e6 d7e6 a4h4 f7f6 a3c4 b6d8 a1c1 c3d3",
+    "expected": null
+  },
+  {
+    "group": 16,
+    "position_id": 11315,
+    "game_family": 707,
+    "game": "Schlechter, Carl – Marshall, Frank James",
+    "fen": "r2q1rk1/pppn1pp1/1b1p1n1p/8/1PQ1P2B/2N2N2/P4PPP/R4RK1 w - - 1 13",
+    "cp_white": -122,
+    "pv": "h4f6 d8f6 c3d5 f6d8 a1d1 f8e8 c4c2 c7c6 d5f4 b6c7 f1e1 a7a5",
+    "expected": [
+      9,
+      "The knight on d5 is attacking Black’s bishop on b6.",
+      "The pawn attacks back with 16...c6, and after 17. Nf4 the knight no longer attacks the bishop."
+    ]
+  },
+  {
+    "group": 16,
+    "position_id": 15438,
+    "game_family": 1218,
+    "game": "Chigorin, Mikhail Ivanovich – Gunsberg, Isidor",
+    "fen": "r4q1r/1ppn1ppk/3p3p/p2PnN2/P3P3/2N1P2R/4Q1PP/5R1K w - - 15 28",
+    "cp_white": -167,
+    "pv": "f5d4 f8d8 h1g1 d7f6 d4f3 f6g4 f3e5 g4e5 f1d1 a8b8 e2f2 h8g8",
+    "expected": [
+      8,
+      "With 30...Nfg4, Black uses the knight on g4 to guard the knight on e5.",
+      "When the knight on f3 takes on e5, the new defender takes it back with 31...Nxe5."
+    ]
+  },
+  {
+    "group": 16,
+    "position_id": 6765,
+    "game_family": 267,
+    "game": "Blackburne, Joseph Henry – Lasker, Emanuel",
+    "fen": "1r3rk1/p1p1nppp/2np1q2/2p5/4PPN1/1P3R2/P1RN2PP/3Q3K b - - 4 20",
+    "cp_white": -202,
+    "pv": "f6g6 f3g3 f7f5 g4e5 g6e6 e5c6 e7c6 e4e5 c6d4 c2c1 d6e5 c1c5",
+    "expected": null
+  },
+  {
+    "group": 21,
+    "position_id": 8505,
+    "game_family": 374,
+    "game": "Freiman, Sergey Nikolaevich – Speijer, Abraham",
+    "fen": "5rk1/1p2qb1p/r4ppQ/p1b5/7N/P1N1P3/1P3PPP/2RR2K1 b - - 3 19",
+    "cp_white": 67,
+    "pv": "a6d6 d1e1 d6d8 h4f3 f8e8 c1d1 c5b6 h6h4 d8d1 e1d1 b6c7",
+    "expected": [
+      10,
+      "With 22. Rcd1, White puts a rook on d1 facing the rook on d8 along the open d-file.",
+      "When that rook takes on d1, the other rook takes back with 24. Rxd1 and stays on the file."
+    ]
+  },
+  {
+    "group": 21,
+    "position_id": 34341,
+    "game_family": 3073,
+    "game": "Capablanca, Jose – Znosko-Borovsky, Eugene",
+    "fen": "k1r1rq2/p4p1p/2p1pp2/N1Pn4/2PQ1P2/3R2P1/P6P/2KR4 b - - 0 28",
+    "cp_white": -51,
+    "pv": "d5b4 d3d2 e6e5 d4e4 e5f4 e4f4 f8c5 a5b3 c5e5 f4e5 f6e5",
+    "expected": [
+      11,
+      "White has two rooks on the d-file, but 33...fxe5 gives Black a passed pawn on e5.",
+      "The rook on e8 guards it from behind, and no opposing pawn is ahead of it on its own file or either neighbouring file."
+    ]
+  },
+  {
+    "group": 21,
+    "position_id": 4334,
+    "game_family": 146,
+    "game": "Spielmann, Rudolf – Nimzowitsch, Aron",
+    "fen": "2r2rk1/p1q3pp/bp1bpp2/4N3/2PP4/1Q4B1/P4PPP/2R1R1K1 w - - 0 19",
+    "cp_white": 90,
+    "pv": "c4c5 f6e5 b3a3 b6c5 d4e5 d6e7 a3a6 c7c6 a6c6 c8c6 c1d1",
+    "expected": null
+  },
+  {
+    "group": 33,
+    "position_id": 29056,
+    "game_family": 2423,
+    "game": "Lasker, Emanuel – Steinitz, William",
+    "fen": "3r2k1/1p2r1pp/p3pqn1/P1P2p2/3P1P2/1B2Q3/6PP/1R1R2K1 w - - 0 30",
+    "cp_white": 197,
+    "pv": "b3c4 g6f8 b1b6 g8h8 g2g3 f6f7 e3f2 h7h6 g1g2 e7d7 f2f3",
+    "expected": [
+      3,
+      "With 30. Bc4, White moves the bishop out of the way of the rook on b1.",
+      "That rook goes through b3 to b6 with 31. Rb6, attacking the pawn on a6."
+    ]
+  },
+  {
+    "group": 33,
+    "position_id": 16597,
+    "game_family": 1294,
+    "game": "Gunsberg, Isidor – Mieses, Jacques",
+    "fen": "1r3rk1/2p2ppp/1bp5/p6P/Pq2PQP1/1P1P4/2P1N3/1K1R3R b - - 0 24",
+    "cp_white": 256,
+    "pv": "f7f6 h5h6 g7g6 d1f1 b4d6 d3d4 d6f4 f1f4 g8f7 e4e5 f7e7 e5f6",
+    "expected": null
+  },
+  {
+    "group": 35,
+    "position_id": 22704,
+    "game_family": 1908,
+    "game": "Loewenthal, Johann Jacob – Williams, Elijah",
+    "fen": "r4rk1/p3q1p1/1pbpP2p/2p5/P1P3n1/B1P4N/2Q2PPP/R3R1K1 w - - 2 20",
+    "cp_white": 97,
+    "pv": "f2f4 a8e8 c2e2 e7h4 e2d2 g7g5 d2d6 c6a8 f4g5 g4f2 d6g3 f2h3",
+    "expected": [
+      7,
+      "White moves the queen from e2 to d2 with 22. Qd2.",
+      "That opens a path along the file to the pawn on d6, which the queen takes with 23. Qxd6."
+    ]
+  },
+  {
+    "group": 35,
+    "position_id": 6784,
+    "game_family": 268,
+    "game": "Lasker, Emanuel – Nimzowitsch, Aron",
+    "fen": "2kr1b1r/pp3p2/2p1pp2/8/2nPNB1q/2P2Q2/PP5P/1K4RR w - - 4 20",
+    "cp_white": -83,
+    "pv": "b1a1 f6f5 e4g5 d8d7 g1g3 f8d6 g3h3 d6f4 h3h4 h8h4 f3e2",
+    "expected": null
+  },
+  {
+    "group": 43,
+    "position_id": 34488,
+    "game_family": 3082,
+    "game": "Alexander, F. F. L. – Thomas, George Alan",
+    "fen": "r1b2rk1/pp3ppp/2p2b2/q3p3/2BPP3/PQP2N2/5PPP/R4RK1 w - - 0 15",
+    "cp_white": 77,
+    "pv": "f1e1 h7h6 h2h3 a5c7 a1d1 a8b8 b3c2 f8e8 d4e5 f6e5 f3e5 c7e5",
+    "expected": [
+      1,
+      "Black’s bishop on c8 blocks the rook on a8 along the back rank.",
+      "With 15. Rfe1, White’s rook on e1 backs the pawn on e4 along the e-file."
+    ]
+  },
+  {
+    "group": 43,
+    "position_id": 15139,
+    "game_family": 1203,
+    "game": "Blackburne, Joseph Henry – Steinitz, William",
+    "fen": "r2q1rk1/pp2nppp/2p1b3/8/3P1Q2/BBP5/P1P3PP/R4RK1 b - - 2 15",
+    "cp_white": 122,
+    "pv": "d8d7 f4f2 h7h6 a1e1 a8e8 e1e5 e6d5 c3c4 d5e6 c2c3 f7f5 f2e2",
+    "expected": null
+  },
+  {
+    "group": 45,
+    "position_id": 1532,
+    "game_family": 47,
+    "game": "Alekhine, Alexander – Bernstein, Ossip Samuel",
+    "fen": "1r2nrk1/4bppp/p3p3/qbNpP3/1p3P2/4BB2/PPPR1QPP/R6K b - - 3 21",
+    "cp_white": 72,
+    "pv": "g7g6 a2a4 b4a3 a1a3 a5c7 e3d4 a6a5 a3c3 c7d8 d2d1 b8c8 f2e3",
+    "expected": [
+      5,
+      "With 23. Rxa3, White attacks the queen on a5 with the rook on a3.",
+      "The pawn on b2 guards a3, and Black moves the queen out of the rook’s reach with 23...Qc7."
+    ]
+  },
+  {
+    "group": 45,
+    "position_id": 40876,
+    "game_family": 3802,
+    "game": "Pollock, William Henry Kraus – Lipschuetz, Salomon",
+    "fen": "1r2nrk1/2p1bppp/2p1q3/p3p3/4P3/P1NR1Q1P/1PP2PP1/2B2RK1 w - - 4 17",
+    "cp_white": 98,
+    "pv": "f1d1 e8d6 b2b3 e6g6 f3e2 h7h5 d1e1 d6b5 c3b5 c6b5 c1b2",
+    "expected": null
+  },
+  {
+    "group": 49,
+    "position_id": 29653,
+    "game_family": 2504,
+    "game": "Herr Anderssen – J. H. Blackburne",
+    "fen": "4r1k1/pp4pp/2pq4/2b2N2/2P2P2/4p3/PPP1Q1PP/5RK1 b - - 0 22",
+    "cp_white": -130,
+    "pv": "d6f6 f5g3 f6b2 a2a4 b2a2 f4f5 a2a4 f5f6 g7f6 g3h5 g8h8 h5f6",
+    "expected": [
+      3,
+      "Black moves the queen from d6 to f6 with 22...Qf6.",
+      "That opens a path along the diagonal to the pawn on b2, which the queen takes with 23...Qxb2."
+    ]
+  },
+  {
+    "group": 49,
+    "position_id": 34492,
+    "game_family": 3082,
+    "game": "Alexander, F. F. L. – Thomas, George Alan",
+    "fen": "r4rk1/pbq2ppp/1pp2b2/3Pp3/2P1P3/PQ1B1N2/5PPP/R4RK1 w - - 1 18",
+    "cp_white": 60,
+    "pv": "b3b2 a8c8 f1c1 h7h6 a3a4 b7a6 c1d1 c7d6 a4a5 c6d5 c4d5 a6d3",
+    "expected": null
+  },
+  {
+    "group": 54,
+    "position_id": 6503,
+    "game_family": 251,
+    "game": "Spielmann, Rudolf – Tarrasch, Siegbert",
+    "fen": "1r4k1/5pp1/5b1p/3p1b2/3P1P2/2p1B2P/2P3P1/qB1RQ2K b - - 3 26",
+    "cp_white": -285,
+    "pv": "a1a5 e1g3 b8b2 d1c1 a5b4 g3e1 f5e4 e1d1 b4a4",
+    "expected": [
+      4,
+      "Black plays 27...Rb2, aiming the rook on b2 at the bishop on b1 and the pawn on c2.",
+      "White answers with 28. Rc1, putting the rook on c1 where it guards both."
+    ]
+  },
+  {
+    "group": 54,
+    "position_id": 4973,
+    "game_family": 180,
+    "game": "Thomas, George Alan – Alekhine, Alexander",
+    "fen": "6k1/p4p1p/r1r1p1p1/1p6/q2P1P1b/1QP4P/PB4P1/R4R1K b - - 13 34",
+    "cp_white": -143,
+    "pv": "a4c4 b3c4 c6c4 a2a3 h4e7 g2g3 g8g7 a1b1 h7h5 h1g2 h5h4 g3h4",
+    "expected": null
+  },
+  {
+    "group": 5,
+    "position_id": 21879,
+    "game_family": 1833,
+    "game": "Thorold – Wayte",
+    "fen": "rn3r2/p2qn1k1/2p1R2p/1p1p1P2/6p1/1QPB1pP1/PP1N3P/4R1K1 b - - 2 21",
+    "cp_white": 373,
+    "pv": "e7f5 e1e5 a7a5 d3f5 f8f5 e6e7 f5f7 e7d7 b8d7 e5e3 d7f6 g1f2",
+    "expected": null
+  },
+  {
+    "group": 33,
+    "position_id": 11450,
+    "game_family": 722,
+    "game": "Janowski, Dawid Markelowicz – Marshall, Frank James",
+    "fen": "r2q1rk1/p3bppp/2p5/2Pp4/N2Bn1b1/5N2/PPP2PPP/R2Q1RK1 b - - 3 12",
+    "cp_white": -168,
+    "pv": "e4g5 g1h1 g4f3 g2f3 g5e6 f1g1 e7f6 d4f6 d8f6 g1g3 a8d8 b2b4",
+    "expected": null
+  },
+  {
+    "group": 45,
+    "position_id": 30249,
+    "game_family": 2588,
+    "game": "L. Paulsen / Herr Riemann / Herr Schallop – J. H. Blackburne / Herr Minckwitz / Herr Schwarz",
+    "fen": "r1b2rk1/ppp2pbp/3p2p1/3P1n2/7q/2BQ4/PPP1NPPP/2KR1B1R w - - 5 13",
+    "cp_white": 51,
+    "pv": "g2g3 h4e7 e2f4 g7e5 c1b1 e5f4 g3f4 e7h4 d1e1 h4f4 e1e4 f4f2",
+    "expected": null
+  },
+  {
+    "group": 54,
+    "position_id": 3949,
+    "game_family": 126,
+    "game": "Alekhine, Alexander – Chajes, Oscar",
+    "fen": "8/rk1nr2p/2p1pqb1/1pPp1p1B/p2P1P2/P2NQ1P1/1P1K1P1R/7R b - - 41 48",
+    "cp_white": 228,
+    "pv": "g6h5 h2h5 f6g6 d2c1 d7f6 h5h6 f6g4 h6g6 g4e3 g6h6 e3c4 h6h7",
+    "expected": null
+  }
+]
