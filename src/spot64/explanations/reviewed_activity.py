@@ -5,6 +5,8 @@ from itertools import combinations
 
 import chess
 
+from spot64.explanations.reviewed_guards import guards
+
 GROUPS = frozenset({4, 5, 15, 16, 21, 33, 35, 43, 45, 49, 54})
 type Evidence = tuple[int, str, str]
 type Line = Sequence[chess.Board]
@@ -33,29 +35,6 @@ def _reach(board: chess.Board, square: chess.Square) -> chess.SquareSet:
     color = board.color_at(square)
     assert color is not None
     return board.attacks(square) & board.pin(color, square)
-
-
-def _guards(board: chess.Board, defender: int, target: int) -> bool:
-    """Can this piece take back if the side to move captures its teammate?"""
-    if target not in board.attacks(defender):
-        return False
-    captures = list(board.generate_legal_captures(to_mask=chess.BB_SQUARES[target]))
-    if board.ep_square == target + (8 if board.turn else -8):
-        captures.extend(board.generate_legal_ep())
-    if not captures:
-        if board.piece_type_at(defender) == chess.KING:
-            return not board.is_attacked_by(board.turn, target)
-        return target in _reach(board, defender)
-    for capture in captures:
-        reply = board.copy(stack=False)
-        reply.push(capture)
-        if not any(
-            reply.generate_legal_captures(
-                chess.BB_SQUARES[defender], chess.BB_SQUARES[capture.to_square]
-            )
-        ):
-            return False
-    return True
 
 
 def _new_reach(before: chess.Board, after: chess.Board) -> chess.SquareSet:
@@ -144,7 +123,7 @@ def _development(group: int, boards: Line, ply: int) -> Evidence | None:
             if not supported or group == 5:
                 return None
             pawn = next(iter(supported))
-            if not _guards(after, dest, pawn):
+            if not guards(after, dest, pawn):
                 return None
             effect = f"backs the pawn on {sq(pawn)} along the {sq(dest)[0]}-file"
     else:
@@ -200,7 +179,7 @@ def _back_wing_pawn(boards: Line, ply: int) -> Evidence | None:
                 if chess.square_file(q) != file:
                     break
             elif move.from_square == pawn:
-                if chess.square_file(move.to_square) == file and _guards(last, q, move.to_square):
+                if chess.square_file(move.to_square) == file and guards(last, q, move.to_square):
                     return (
                         end,
                         f"With {_move(boards, ply)}, {_side(side)} brings the queen "
@@ -261,7 +240,7 @@ def _queen(group: int, boards: Line, ply: int) -> Evidence | None:
                     f"which the queen takes with {_move(boards, end)}.",
                 )
             break
-        if group == 15 and target in new and target in last.checkers() and _guards(last, q, target):
+        if group == 15 and target in new and target in last.checkers() and guards(last, q, target):
             return (
                 end,
                 opening,
@@ -379,7 +358,7 @@ def _initiative(boards: Line, ply: int) -> Evidence | None:
         or after.is_check()
     ):
         return None
-    guard = next((s for s in after.attackers(before.turn, dest) if _guards(after, s, dest)), None)
+    guard = next((s for s in after.attackers(before.turn, dest) if guards(after, s, dest)), None)
     if guard is None:
         return None
     return (
@@ -417,7 +396,7 @@ def _tie_down(boards: Line, ply: int) -> Evidence | None:
             and b in previous
             or not {a, b}.intersection(_new_reach(before, after))
             or not {a, b}.issubset(_reach(after, dest))
-            or not all(_guards(reply, defence.to_square, target) for target in (a, b))
+            or not all(guards(reply, defence.to_square, target) for target in (a, b))
         ):
             continue
         return (
@@ -453,7 +432,7 @@ def _file_counterplay(boards: Line, ply: int) -> Evidence | None:
     ):
         return None
     for rook in after.pieces(chess.ROOK, side) & chess.BB_FILES[chess.square_file(pawn)]:
-        if (rook > pawn) == side or not _guards(after, rook, pawn):
+        if (rook > pawn) == side or not guards(after, rook, pawn):
             continue
         return (
             ply,
