@@ -42,7 +42,12 @@ from typing import Any
 
 from chess_lesson_spec import Diagnosis
 
-from benchmarks.narrator.build_positions import REPO_ROOT, _detectors, diagnose_candidate
+from benchmarks.narrator.build_positions import (
+    REPO_ROOT,
+    _detectors,
+    diagnose_candidate,
+    write_reproduction,
+)
 from spot64.chess.analysis.models import EngineAnalysis
 from spot64.chess.analysis.orchestration import (
     CandidatePosition,
@@ -258,7 +263,8 @@ async def build(config_path: Path) -> Path:
     ordered = [results[reference["position_id"]] for reference in references]
     positions = [record for record, _ in ordered if record is not None]
     output: Path = REPO_ROOT / spec["file"]
-    output.write_text(
+    write_reproduction(
+        output,
         json.dumps(
             {
                 "source": (
@@ -293,7 +299,6 @@ async def build(config_path: Path) -> Path:
             sort_keys=True,
         )
         + "\n",
-        encoding="utf-8",
     )
     return output
 
@@ -476,7 +481,7 @@ def report(config_path: Path) -> Path:
     ]
     output: Path = REPO_ROOT / spec["report"]
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text("\n".join(lines), encoding="utf-8")
+    write_reproduction(output, "\n".join(lines))
     return output
 
 
@@ -486,8 +491,8 @@ def main() -> None:
     parser.add_argument("--report-only", action="store_true", help="rewrite the report only")
     args = parser.parse_args()
     if not args.report_only:
-        print(f"wrote {asyncio.run(build(args.config))}")
-    print(f"wrote {report(args.config)}")
+        print(asyncio.run(build(args.config)))
+    print(report(args.config))
 
 
 if __name__ == "__main__":

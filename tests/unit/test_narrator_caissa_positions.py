@@ -1,17 +1,32 @@
 """The Caissa positions file loads in the narrator benchmark and builds facts."""
 
 import json
+import subprocess
 import tomllib
 from pathlib import Path
 
 import pytest
 
 from benchmarks.narrator import build_positions_live
+from benchmarks.narrator.build_positions import write_reproduction
 from benchmarks.narrator.run_benchmark import load_config, load_positions
 from spot64.explanations.assembly import grounding_context_for
 
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG = ROOT / "benchmarks/narrator/narrator.toml"
+
+
+def test_position_reproduction_verifies_tracked_output_without_rewriting(tmp_path: Path) -> None:
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    path = tmp_path / "positions.json"
+    write_reproduction(path, "{}\n")
+    subprocess.run(["git", "add", path.name], cwd=tmp_path, check=True)
+    before = path.stat().st_mtime_ns
+    write_reproduction(path, "{}\n")
+    with pytest.raises(SystemExit, match="stored record"):
+        write_reproduction(path, "[]\n")
+    assert path.stat().st_mtime_ns == before
+    assert path.read_bytes() == b"{}\n"
 
 
 def test_default_positions_file_is_the_recorded_stockfish_file() -> None:

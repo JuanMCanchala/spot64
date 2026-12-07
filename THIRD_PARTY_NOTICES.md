@@ -233,6 +233,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 - **Changes (2026-12-01)**: Spot64 translated the viewBox origins of board piece SVGs where needed to centre them in their squares without rescaling or changing the drawing. Each changed file carries a dated notice and retains its set's original licence.
 
 ### Wooden Staunton and the notation figurines
+- The five board diagrams in `benchmarks/narrator/voice/results/vlm/` (`P1-greedy-knight.svg`, `P2-boxed-king.svg`, `P3-back-rank.svg`, `P4-fork.svg` and `P5-shut-bishop.svg`) also embed Burnett’s piece drawings under GPL-2.0-or-later.
 - **Author of the original**: Colin M.L. Burnett (https://en.wikipedia.org/wiki/User:Cburnett).
 - **License**: GPL-2.0-or-later. Full text: `apps/spot64-web/public/pieces/GPL-2.0.txt`.
 - **Source**: the bundled cburnett set, https://github.com/lichess-org/lila/tree/47948db658a1678d14e97d41c1bcf82958e70ded/public/piece/cburnett.
@@ -306,7 +307,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 - **License**: CC0 (public-domain dedication).
 - **Source**: https://database.lichess.org/standard/lichess_db_standard_rated_2013-01.pgn.zst
 - **Published checksum**: `aa40b3671fa3cf1072eb182892cd90b0e1e003a4a5943492f64b77e7f3fd1635`, from https://database.lichess.org/standard/sha256sums.txt; the downloaded archive was verified against it.
-- **Usage**: `tests/fixtures/real_games/real_games.pgn`: first 40 error-free games in source order with both player ratings 600–1600 inclusive and at least 20 plies. No selection by detection or reference label.
+- **Usage**: `tests/fixtures/real_games/real_games.pgn`: first 40 error-free games in source order with both player ratings 600–1600 inclusive and at least 20 plies. No selection by detection or reference label. `benchmarks/narrator/positions.json` and `positions-caissa.json` hold positions from games of the same archive, and the records in `benchmarks/narrator/results/` cite those games.
 - **Recorded analysis**: `tests/fixtures/real_games/recorded.json` contains engine identity, fixed node limits, legal principal variations and the selected-PGN checksum. The additional Spot64 reference amateur game is not included in real-game precision/support.
 
 ## Lichess puzzle database

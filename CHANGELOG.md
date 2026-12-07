@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- The narrator model-choice and voice study records and reports, with their tests.
 - The factor calibration report and the Stockfish 11 comparison, with their records and tests.
 - Contributors can replay board-checked explanations for 18 coaching groups covering pawn structure, piece differences and rook play (#222).
 - Contributors can replay board-checked explanations for 14 reviewed groups covering exchanges, defence and extra material (#219).
