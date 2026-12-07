@@ -418,8 +418,15 @@ test('explains the engine lines and highlights the moves a claim cites', async (
   const opening = claims.getByRole('button', { name: `Line 1 · ${explanation.lines[0].moves[0].san}: ${first.text}` });
   await opening.click();
   await expect(opening).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('status').filter({ hasText: 'Line preview.' })).toBeVisible();
-  await engine.getByLabel('Line 2 evaluation +0.35').hover();
+  const preview = page.getByRole('status').filter({ hasText: 'Line preview.' });
+  await expect(preview).toBeVisible();
+  const otherMove = engine.getByLabel('Engine line 2').getByRole('button').first();
+  await otherMove.hover();
+  await claim.hover();
+  await expect(preview).toBeVisible();
+  await otherMove.focus();
+  await claim.focus();
+  await expect(preview).toBeVisible();
   await expect(engine.locator('[data-cited="true"]')).toHaveText(
     explanation.lines[0].moves.slice(0, first.moves.length).map(move => move.san),
   );

@@ -69,7 +69,10 @@ export function EnginePane({ engine, fen, onPlay, onPreview }: Props) {
   const claims = explanation.state === 'ready' ? explanation.result.claims : [];
   // A highlight belongs to the explanation it was made in.
   const own = (mark: typeof pinned) => mark && explanation.state === 'ready' && mark.of === explanation.result ? mark.claim : null;
-  const highlight = claims[own(hovered) ?? own(pinned) ?? -1];
+  const selected = claims[own(pinned) ?? -1];
+  // Opening a long row can put another claim under a stationary pointer.
+  const highlight = selected ?? claims[own(hovered) ?? -1];
+  const restorePreview = () => onPreview(selected?.moves ?? null);
   const cites = (index: number, move: number) =>
     highlight !== undefined && highlight.line_id === engineLineId(index) && move < highlight.moves.length;
   const result = explanation.state === 'ready' ? explanation.result : null;
@@ -96,7 +99,7 @@ export function EnginePane({ engine, fen, onPlay, onPreview }: Props) {
         <p role="alert">{evaluation.busy ? 'The engine is still busy or unavailable. ' : ''}{evaluation.message}</p>
         <Button onClick={engine.retry}>Retry</Button>
       </div>}
-      {evaluation.state === 'ready' && (lines.length ? <ol className="analysis-engine-lines" onMouseLeave={() => onPreview(null)}>
+      {evaluation.state === 'ready' && (lines.length ? <ol className="analysis-engine-lines" onMouseLeave={restorePreview}>
         {lines.map((line, index) => <li key={index}
           data-highlighted={highlight?.line_id === engineLineId(index) ? 'true' : undefined}
           data-open={open.includes(index) ? 'true' : undefined}>
@@ -114,13 +117,13 @@ export function EnginePane({ engine, fen, onPlay, onPreview }: Props) {
                   tabIndex={moveIndex === (lineStops[index] ?? 0) ? 0 : -1}
                   onMouseEnter={() => onPreview(prefix())}
                   onFocus={() => { onPreview(prefix()); setStops({ of: lines, moves: { ...lineStops, [index]: moveIndex } }); }}
-                  onBlur={() => onPreview(null)}
+                  onBlur={restorePreview}
                   onClick={() => onPlay(prefix())}><San>{move.san}</San></Button>
               </span>;
             })}
           </div>
           <button type="button" className="engine-line__open" aria-expanded={open.includes(index)} aria-label={`Show all of line ${index + 1}`}
-            onMouseEnter={() => onPreview(null)}
+            onMouseEnter={restorePreview}
             onClick={() => setOpened({ of: fen, lines: open.includes(index) ? open.filter(item => item !== index) : [...open, index] })} />
         </li>)}
       </ol> : <p className="analysis-engine__note">{endedText(fen)}</p>)}

@@ -33,7 +33,7 @@ def _schema(request: ExplanationRequest) -> dict[str, object]:
         schema["$defs"]["ExplanationClaim"]["properties"]["text"]["enum"] = list(
             request.claim_text_choices
         )
-        schema["properties"]["claims"]["maxItems"] = 1
+        schema["properties"]["claims"]["maxItems"] = request.max_selected_claims
     return cast(dict[str, object], schema)
 
 

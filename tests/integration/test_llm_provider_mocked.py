@@ -150,13 +150,20 @@ async def test_hosted_adapter_uses_strict_function_calling_and_parses_response()
             api_key="test-only-key",
             client=client,
         )
-        explanation = await adapter.generate(_request())
+        request = _request().model_copy(
+            update={
+                "claim_text_choices": ("{fact:line-1}", "{fact:line-2}"),
+                "max_selected_claims": 2,
+            }
+        )
+        explanation = await adapter.generate(request)
 
     assert observed_authorization == "Bearer test-only-key"
     tools = observed_request["tools"]
     assert isinstance(tools, list)
     function = tools[0]["function"]
     assert function["strict"] is True
+    assert function["parameters"]["properties"]["claims"]["maxItems"] == 2
     _assert_strict_schema(function["parameters"])
     assert observed_request["tool_choice"] == {
         "type": "function",

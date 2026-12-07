@@ -31,3 +31,4 @@ class ExplanationRequest(BaseModel):
     messages: tuple[LLMMessage, ...] = Field(min_length=1)
     # Board candidates and reviewed ideas offer vetted ways to express their facts.
     claim_text_choices: tuple[str, ...] = ()
+    max_selected_claims: int = Field(default=1, ge=1)

@@ -625,8 +625,9 @@ describe('AnalysisScreen', () => {
       fireEvent.click(opening);
       expect(opening).toHaveAttribute('aria-pressed', 'true');
       expect(cited()).toEqual(['e4']);
+      // A layout shift or another hovered claim cannot replace a selected citation.
       fireEvent.mouseEnter(comparison);
-      expect(cited()).toEqual(['d4', 'Nf6']);
+      expect(cited()).toEqual(['e4']);
       fireEvent.mouseLeave(comparison);
       expect(cited()).toEqual(['e4']);
       fireEvent.click(opening);

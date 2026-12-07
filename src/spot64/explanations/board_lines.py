@@ -784,6 +784,7 @@ def _candidate_request(options: CandidateOptions, voice: NarratorVoice) -> Expla
             choices.append(frame)
     return ExplanationRequest(
         claim_text_choices=tuple(choices),
+        max_selected_claims=len(options),
         messages=(
             LLMMessage(role="system", content=board_narrator_system_prompt(voice)),
             LLMMessage(role="user", content="\n".join(prompt)),

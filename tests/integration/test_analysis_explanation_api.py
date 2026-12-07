@@ -402,7 +402,9 @@ class _OllamaDouble:
         if request.url.path == "/api/tags":
             return httpx.Response(200, json={"models": [{"name": n} for n in self.installed]})
         assert request.url.path == "/api/chat"
-        self.chats.append(json.loads(request.content))
+        chat = json.loads(request.content)
+        self.chats.append(chat)
+        limit = chat["format"]["properties"]["claims"]["maxItems"]
         claims = [
             {
                 "text": f"{{fact:line-{rank}}}",
@@ -411,14 +413,15 @@ class _OllamaDouble:
                 "certainty": "observed",
                 "disclosure_level": 1,
             }
-            for rank in (1, 2, 3)
+            for rank in range(1, limit + 1)
         ]
         content = json.dumps({"claims": claims})
         return httpx.Response(200, json={"prompt_eval_count": 900, "message": {"content": content}})
 
 
+@pytest.mark.parametrize("multipv", [1, 2, 3])
 def test_the_default_narrator_request_through_the_real_app(
-    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch, multipv: int
 ) -> None:
     """Settings grant, then one explanation: model tag, think false, num_ctx 4096."""
     monkeypatch.delenv(local_ollama_module.CONTEXT_TOKENS_ENV, raising=False)
@@ -436,10 +439,11 @@ def test_the_default_narrator_request_through_the_real_app(
     )
     daemon.paths.clear()
 
-    data = client.post(ENDPOINT, headers=headers, json=body("start")).json()
+    data = client.post(ENDPOINT, headers=headers, json=body("start", multipv=multipv)).json()
     assert data["source"] == "narrator", data
     assert daemon.paths == ["/api/tags", "/api/chat"]
     [chat] = daemon.chats
+    assert chat["format"]["properties"]["claims"]["maxItems"] == len(data["lines"]) == multipv
     assert chat["model"] == DEFAULT_NARRATOR_MODEL
     assert chat["think"] is False
     assert chat["options"] == {"num_ctx": 4096}
