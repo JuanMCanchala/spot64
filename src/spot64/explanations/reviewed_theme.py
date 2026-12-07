@@ -5,7 +5,7 @@ from threading import Lock
 
 import chess
 import httpx
-from chess_lesson_spec import Explanation, ExplanationClaim
+from chess_lesson_spec import ExplanationClaim
 
 from spot64.explanations.group_lines import MoveIdea, idea_for_group
 from spot64.explanations.reviewed_groups import Assessment, assessment
@@ -77,15 +77,4 @@ async def theme_for_line(
         environment=environment,
         client=client,
         voice=voice,
-    )
-
-
-def with_theme(explanation: Explanation, claim: ExplanationClaim | None) -> Explanation:
-    if claim is None:
-        return explanation
-    return explanation.model_copy(
-        update={
-            "text": f"{claim.text}\n\n{explanation.text}",
-            "claims": [claim, *explanation.claims],
-        }
     )

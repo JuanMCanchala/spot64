@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import dataclasses
 import random
+from collections.abc import Mapping
 from typing import Any
 
 import chess
@@ -18,13 +19,13 @@ from chess_lesson_spec import Diagnosis, ExplanationClaim
 from spot64.explanations import assembly
 from spot64.explanations.assembly import resolve_explanation
 from spot64.explanations.board_lines import (
-    COMPARISON_EVIDENCE_ID,
     board_slot_catalogue,
     board_slot_grounding,
 )
 from spot64.explanations.facts import build_narrator_facts
 from spot64.explanations.slots import (
     CHESS_PROSE,
+    Slot,
     SlotCatalogue,
     lesson_slot_catalogue,
     numbered_san,
@@ -75,6 +76,53 @@ def _reason(text: str, context: GroundedExplanationContext | None = None) -> str
     return raised.value.reason
 
 
+@pytest.mark.parametrize("separator", [" ", ", then ", " followed by ", " → ", "; ", ". ", " / "])
+def test_bare_ply_slots_cannot_recreate_a_variation_in_coaching_prose(separator: str) -> None:
+    assert _reason(separator.join(("{move:L1:1}", "{move:L1:2}"))) == "unsupported_claim"
+
+
+def test_bare_moves_in_separate_claims_still_form_a_variation() -> None:
+    context, evidence_id = _context()
+    generated = GeneratedExplanation(
+        claims=tuple(_claim(f"{{move:L1:{ply}}}.", evidence_id) for ply in (1, 2))
+    )
+    with pytest.raises(GroundedExplanationValidationError, match="lists moves"):
+        validate_generated_explanation(generated, context)
+
+
+def test_a_fact_on_another_ply_does_not_explain_a_move_list() -> None:
+    assert _reason("Consider {move:L1:1}, then {move:L1:2}. Later {capture:L1:3}.") == (
+        "unsupported_claim"
+    )
+
+
+@pytest.mark.parametrize(
+    "texts",
+    [
+        ["{move:line-1:1}; in reply {move:line-1:2}; and then {move:line-1:3}."],
+        ["{first:line-1}, then {move:line-1:2}."],
+        ["{line:line-1}.", "In reply, consider {move:line-1:2}."],
+    ],
+)
+def test_board_move_lists_are_recognised_from_the_cited_plies(texts: list[str]) -> None:
+    context = board_slot_grounding(_board_facts("king_pawn", 3))
+    generated = GeneratedExplanation(claims=tuple(_claim(text, "line-1") for text in texts))
+    with pytest.raises(GroundedExplanationValidationError, match="lists moves"):
+        validate_generated_explanation(generated, context)
+
+
+def test_an_illustrative_move_can_be_followed_by_an_explained_reply() -> None:
+    context, evidence_id = _context()
+    assert context.slots is not None
+    slots = context.slots.slots_for(evidence_id)
+    reply = next(name for name in slots if name.startswith("capture:L") and name.endswith(":2"))
+    line_id = reply.split(":")[1]
+    rendered = _render(f"Consider {{move:{line_id}:1}}. In reply, {{{reply}}}.")
+    assert slots[reply].value in rendered
+    named_reply = _render(f"In {{line:{line_id}}}, consider {{move:{line_id}:2}}: {{{reply}}}.")
+    assert slots[reply].value in named_reply
+
+
 def test_the_catalogue_renders_values_from_the_facts() -> None:
     context, evidence_id = _context()
     assert context.slots is not None
@@ -87,8 +135,8 @@ def test_the_catalogue_renders_values_from_the_facts() -> None:
     assert values["eval_after"] == "-0.40 pawns"
     assert values["eval_diff"] == "8.90 pawns"
     line_values = [value for name, value in values.items() if name.startswith("line:")]
-    assert "3.Bxg5 Nf6 4.Bxf6" in line_values
-    assert "3.Nf3 Qxg2 4.Rg1" in line_values
+    assert "the continuation after 3.Bxg5" in line_values
+    assert "the continuation after 3.Nf3" in line_values
 
 
 @pytest.mark.parametrize(
@@ -127,6 +175,25 @@ def test_rendered_claims_keep_their_contract_fields() -> None:
     assert [claim.text for claim in explanation.claims] == ["You played Nf3.", "Bxg5 was stronger."]
     assert explanation.claims[0].line == ("g1f3",)
     assert explanation.claims[0].evidence_ref == evidence_id
+
+
+@pytest.mark.parametrize(
+    ("supplied", "expected"),
+    [
+        ((), ("g1f3", "g5g2")),
+        (("g1f3",), ("g1f3", "g5g2")),
+        (("g1f3", "g5g2"), ("g1f3", "g5g2")),
+        (("g1f3", "g5g2", "h1g1"), ("g1f3", "g5g2", "h1g1")),
+        (("g1f3", "g5g6"), ("g1f3", "g5g2")),
+    ],
+)
+def test_citation_reaches_the_explained_reply(
+    supplied: tuple[str, ...], expected: tuple[str, ...]
+) -> None:
+    context, evidence_id = _context()
+    claim = _claim("After {move:L2:1}, {capture:L2:2}.", evidence_id, supplied)
+    result = validate_generated_explanation(GeneratedExplanation(claims=(claim,)), context)
+    assert result.claims[0].line == expected
 
 
 @pytest.mark.parametrize(
@@ -279,6 +346,26 @@ def _pushed(board: chess.Board, move: chess.Move) -> chess.Board:
     return after
 
 
+def _render_each_slot(
+    context: GroundedExplanationContext,
+    evidence_id: str,
+    slots: Mapping[str, Slot],
+    line: tuple[str, ...] = (),
+) -> str:
+    # Every slot can render, but a single narration may not enumerate a PV.
+    by_group_and_ply: dict[tuple[str | None, int], list[str]] = {}
+    for name, slot in slots.items():
+        ply = int(name.rsplit(":", 1)[1]) if name.startswith("move:") else 1
+        by_group_and_ply.setdefault((slot.group, ply), []).append(name)
+    rendered = []
+    for names in by_group_and_ply.values():
+        text = " ".join(f"Consider {{{name}}}." for name in names)
+        assert slot_names(text) == names
+        generated = GeneratedExplanation(claims=(_claim(text, evidence_id, line),))
+        rendered.append(validate_generated_explanation(generated, context).text)
+    return " ".join(rendered)
+
+
 @pytest.mark.asyncio
 async def test_slots_render_and_the_template_floor_holds_on_3000_fuzzed_positions() -> None:
     rng = random.Random(386)
@@ -291,12 +378,8 @@ async def test_slots_render_and_the_template_floor_holds_on_3000_fuzzed_position
         facts = build_narrator_facts(diagnosis, [evidence], fen)
         catalogue = lesson_slot_catalogue(facts)
         slots = catalogue.slots_for("ev_fuzz")
-        text = " ".join(f"{{{name}}}." for name in slots)
-        assert slot_names(text) == list(slots)
         context = assembly._grounding_context(facts, [evidence], fen)
-        rendered = validate_generated_explanation(
-            GeneratedExplanation(claims=(_claim(text, "ev_fuzz"),)), context
-        ).text
+        rendered = _render_each_slot(context, "ev_fuzz", slots)
         assert "{" not in rendered and "}" not in rendered
         for slot in slots.values():
             assert slot.value
@@ -321,11 +404,7 @@ def test_every_board_slot_renders_on_every_recorded_position(position: str) -> N
     context = board_slot_grounding(facts)
     assert context.slots is not None
     for evidence_id, slots in context.slots.by_evidence.items():
-        text = " ".join(f"{{{name}}}." for name in slots)
-        line = facts.lines[0].uci[:1] if evidence_id == COMPARISON_EVIDENCE_ID else ()
-        rendered = validate_generated_explanation(
-            GeneratedExplanation(claims=(_claim(text, evidence_id, line),)), context
-        ).text
+        rendered = _render_each_slot(context, evidence_id, slots, ())
         assert "{" not in rendered
         for slot in slots.values():
             assert slot.value.lower() in rendered.lower()
@@ -338,25 +417,11 @@ def test_every_board_slot_renders_on_every_recorded_position(position: str) -> N
 
 
 @pytest.mark.parametrize("count", [1, 2, 4])
-def test_the_board_slot_list_names_the_comparison_lines_instead_of_repeating_them(
-    count: int,
-) -> None:
+def test_each_candidate_can_use_only_its_own_slots(count: int) -> None:
     facts = _board_facts("king_pawn", count)
     catalogue = board_slot_catalogue(facts)
-    prompt = catalogue.prompt()
-    line_ids = [line.line_id for line in facts.lines]
-    for line_id in line_ids:
-        for slot in catalogue.slots_for(line_id).values():
-            if slot.name not in catalogue.shared:
-                assert prompt.count(f"{{{slot.name}}} = ") <= 1
-    reference = f'evidence_ref "{COMPARISON_EVIDENCE_ID}"'
-    if count == 1:
-        assert reference not in prompt
-        assert COMPARISON_EVIDENCE_ID not in catalogue.by_evidence
-    else:
-        assert catalogue.combined[COMPARISON_EVIDENCE_ID] == tuple(line_ids)
-        assert f"{reference}; lines {', '.join(line_ids)}:" in prompt.splitlines()
-        # The comparison item still accepts every line's slots.
-        comparison = catalogue.slots_for(COMPARISON_EVIDENCE_ID)
-        for line_id in line_ids:
-            assert catalogue.slots_for(line_id).items() <= comparison.items()
+    assert list(catalogue.by_evidence) == [line.line_id for line in facts.lines]
+    for line in facts.lines:
+        assert all(
+            slot.group == line.line_id for slot in catalogue.slots_for(line.line_id).values()
+        )

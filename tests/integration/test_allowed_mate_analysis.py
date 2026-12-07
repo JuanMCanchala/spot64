@@ -102,7 +102,11 @@ async def test_source_proof_persisted_and_material_suppression(
     if expected_visible:
         lesson = lessons[0].lesson_spec
         assert lesson["diagnosis"]["primary"] == CODE
-        assert "Qb2#" in lesson["explanation"]["text"]
+        board = chess.Board(lesson["source"]["fen"])
+        for uci in lesson["explanation"]["claims"][0]["line"]:
+            board.push_uci(uci)
+        assert board.is_checkmate()
+        assert "The threat starts with" in lesson["explanation"]["text"]
         assert lesson["objective"]["instruction"] == "Find a sound move that does not allow mate."
         assert lesson["interaction"]["accepted_moves"][0]["san"] == "Rxb3+"
         assert lessons[0].verification_analysis_id == source.id

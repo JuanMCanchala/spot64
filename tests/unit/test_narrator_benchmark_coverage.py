@@ -6,7 +6,7 @@ from typing import Any
 
 import chess
 import pytest
-from chess_lesson_spec import ExplanationClaim
+from chess_lesson_spec import Diagnosis, ExplanationClaim
 
 from benchmarks.narrator.run_benchmark import (
     _claim_record,
@@ -18,6 +18,7 @@ from benchmarks.narrator.run_benchmark import (
     slot_coverage,
 )
 from spot64.explanations.assembly import grounding_context_for
+from tests.unit.test_allowed_mate import CASES, evidence_for
 
 ROOT = Path(__file__).resolve().parents[2]
 POSITIONS = ROOT / "benchmarks/narrator/positions.json"
@@ -122,3 +123,34 @@ def test_records_without_slots_keep_the_claim_text_count() -> None:
     claims = _claims("bxc5 takes the queen.")
     assert run_coverage({"claims": claims}, facts) == coverage(claims, facts)
     assert run_coverage({"claims": claims, "slots_used": []}, facts) == 0.0
+
+
+@pytest.mark.parametrize(
+    ("slot_name", "spoken_move", "expected"),
+    [("line:L6", "d1h1", 1 / 3), ("move:L6:4", "d4a7", 0), ("mate:L6:4", "d4a7", 1 / 3)],
+)
+def test_slot_coverage_excludes_unspoken_replay_moves(
+    slot_name: str, spoken_move: str, expected: float
+) -> None:
+    case = next(case for case in CASES if case["id"] == "mate_in_2")
+    board, evidence = evidence_for(case)
+    item = next(item for item in evidence if item.payload.get("blunder_type") == "allowed_mate")
+    diagnosis = Diagnosis(
+        primary="threat_processing.allowed_mate", confidence=1, evidence_refs=[item.evidence_id]
+    )
+    context = grounding_context_for(diagnosis, [item], board.fen())
+    claim = ExplanationClaim(
+        text="Consider {" + slot_name + "}.", evidence_ref=item.evidence_id, disclosure_level=1
+    )
+    record = _claim_record(claim, context, board)
+    assert context.slots is not None
+    assert context.slots.slots_for(item.evidence_id)[slot_name].citation == (
+        "d1h1",
+        "c3c2",
+        "a1a2",
+        "d4a7",
+    )
+    assert record["slots"][0]["moves"] == [spoken_move]
+    assert run_coverage({"slots_used": record["slots"]}, key_facts(item.payload)) == pytest.approx(
+        expected
+    )

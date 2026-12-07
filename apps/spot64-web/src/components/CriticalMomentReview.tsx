@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { ApiClient } from '../api/client';
 import { CoachBoard } from './CoachBoard';
+import { LessonExplanationText } from './LessonExplanationText';
 import type { LessonSpec } from '../api/types';
 import { Panel } from './Primitives';
 import { BoardWithPanel } from './Layout';
@@ -173,7 +174,7 @@ export function CriticalMomentReview({ lesson, opportunityId, sessionId, onCompl
         {(finished || step >= 6) && lesson.explanation && (
           <div className="explanation" data-testid="explanation">
             <h3>Explanation</h3>
-            <p>{lesson.explanation.text}</p>
+            <LessonExplanationText lesson={lesson} />
             {finished && <p>Accepted moves: {lesson.interaction.accepted_moves.map(move => move.san).join(', ') || 'None available'}</p>}
           </div>
         )}

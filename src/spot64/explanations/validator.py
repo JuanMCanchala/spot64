@@ -39,10 +39,12 @@ from spot64.explanations.facts import (
 )
 from spot64.explanations.slots import (
     SLOT_TOKEN,
+    Slot,
     SlotCatalogue,
     chess_words_outside_slots,
     prose_outside_slots,
     render,
+    slot_names,
 )
 from spot64.learning.evidence.composer import PIECE_VALUES, line_material_gain
 from spot64.learning.evidence.models import Evidence
@@ -139,6 +141,7 @@ def validate_generated_explanation(
 
     evidence_by_id = _evidence_by_id(context.evidence)
     claims: list[ExplanationClaim] = []
+    bare_moves: set[tuple[str, ...]] = set()
     for claim in generated.claims:
         if context.slots is not None:
             claim = _unquoted_evidence_ref(claim, evidence_by_id)
@@ -155,17 +158,42 @@ def validate_generated_explanation(
             claims.append(claim)
         else:
             text = render_slot_text(claim.text, context.slots, claim.evidence_ref)
-            update: dict[str, Any] = {"text": text}
-            if not claim.line:
-                update["line"] = slot_citation(
-                    claim.text,
-                    context.slots,
-                    claim.evidence_ref,
-                    context.verified_lines.get(claim.evidence_ref, ()),
-                )
-            claims.append(claim.model_copy(update=update))
+            slots = context.slots.slots_for(claim.evidence_ref)
+            bare_moves.update(_unexplained_moves(claim.text, slots))
+            line = slot_citation(
+                claim.text,
+                context.slots,
+                claim.evidence_ref,
+                context.verified_lines.get(claim.evidence_ref, ()),
+                claim.line,
+            )
+            claims.append(claim.model_copy(update={"text": text, "line": line}))
 
+    # One illustrative bare move per variation. A different candidate is
+    # fine, and a grounded clause can explain any further ply on the line.
+    if any(moves[:ply] in bare_moves for moves in bare_moves for ply in range(1, len(moves))):
+        raise _reject("unsupported_claim", "lists moves without explaining them")
     return Explanation(text=" ".join(claim.text for claim in claims), claims=claims)
+
+
+_MOVE_EVENTS = {"capture", "check", "mate", "threat", "promotion", "castle"}
+_BOARD_FACTS = _MOVE_EVENTS | {"outcome", "balance", "checks", "end", "factor"}
+
+
+def _unexplained_moves(text: str, slots: Mapping[str, Slot]) -> set[tuple[str, ...]]:
+    """Named moves without a verified event on the same ply in this claim."""
+    named = set()
+    explained = set()
+    for name in slot_names(text):
+        kind = name.partition(":")[0]
+        slot = slots[name]
+        if kind == "line":
+            named.add(slot.moves)
+        elif kind in {"move", "first", "played", "best"}:
+            named.add(slot.citation)
+        elif kind in _MOVE_EVENTS:
+            explained.add(slot.citation)
+    return named - explained
 
 
 def _unquoted_evidence_ref(
@@ -184,20 +212,41 @@ def slot_citation(
     catalogue: SlotCatalogue,
     evidence_id: str,
     verified: Iterable[tuple[str, ...]],
+    supplied: tuple[str, ...] = (),
 ) -> tuple[str, ...]:
-    """The line a slot claim cites when it names none.
-
-    The longest ``Slot.citation`` among the claim's slots that is a prefix of
-    a verified line of its evidence item; ``()`` when no slot belongs to a line.
-    """
+    """Replay the deepest cited fact on the supplied branch when the claim supports it."""
     slots = catalogue.slots_for(evidence_id)
     lines = tuple(verified)
-    best: tuple[str, ...] = ()
-    for match in SLOT_TOKEN.finditer(text):
-        cited = slots[match.group("name")].citation
-        if len(cited) > len(best) and any(line[: len(cited)] == cited for line in lines):
-            best = cited
-    return best
+    cited = [
+        slots[name]
+        for name in slot_names(text)
+        if slots[name].citation and any(_is_prefix(slots[name].citation, line) for line in lines)
+    ]
+    if not cited:
+        return supplied
+    proofs = [
+        slot.citation
+        for slot in cited
+        if slot.name.partition(":")[0] in _BOARD_FACTS
+        or (slot.name.startswith("move:") and len(slot.citation) > 1)
+    ]
+    if proofs:
+        deepest = max(proofs, key=len)
+        if all(_is_prefix(proof, deepest) for proof in proofs):
+            cited = [slot for slot in cited if _is_prefix(deepest, slot.citation)]
+        else:
+            # Lesson evidence can explain both the played and preferred moves.
+            cited = [slot for slot in cited if slot.citation in proofs]
+    else:
+        labels = [slot for slot in cited if slot.name.startswith("label:")]
+        cited = [slot for slot in cited if slot.moves] or labels or cited
+
+    def priority(slot: Slot) -> tuple[bool, int]:
+        same_branch = _is_prefix(supplied, slot.citation) or _is_prefix(slot.citation, supplied)
+        return same_branch, len(slot.citation)
+
+    required = max(cited, key=priority).citation
+    return supplied if _is_prefix(required, supplied) else required
 
 
 # A slot whose value already ends in pawns ("4.05 pawns", "fell by 0.65 pawns

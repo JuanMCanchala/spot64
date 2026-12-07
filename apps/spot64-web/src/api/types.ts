@@ -327,6 +327,7 @@ export interface Objective {
 
 export interface Explanation {
   text: string;
+  claims?: { text: string; line?: string[] }[];
   visualizations?: Visualization[];
 }
 

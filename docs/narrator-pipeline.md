@@ -268,10 +268,10 @@ The settings probe (`detect_local_ollama`) sends no evidence and keeps a fixed 4
 
 | Path | When | Claim text check | Returned claims |
 |---|---|---|---|
-| Slot | `context.slots` is set: lesson provider output (`_grounding_context`) and Analysis Board provider output (`board_slot_grounding`) | `render_slot_text`: every slot is listed for the cited evidence item, and the prose outside the slots holds no notation and no chess word outside the item's vocabulary (section 13) | text with every slot filled by code; a claim with an empty `line` gets the line of its slots (`slot_citation`) |
+| Slot | `context.slots` is set: lesson provider output (`_grounding_context`) | `render_slot_text`: every slot is listed for the cited evidence item, and the prose outside the slots holds no notation and no chess word outside the item's vocabulary (section 13) | text with every slot filled by code; the replay reaches the claim’s cited slots (`slot_citation`) |
 | Grammar | `context.slots` is unset: the Analysis Board template (`board_lines_grounding`), `attach_validated_explanation` callers, tests | `_validate_claim_text`, the claim grammar below | unchanged |
 
-The slot path does not run the claim grammar. On the slot path an `evidence_ref` wrapped in one pair of quotes that a model copied from the slot list is read without them when the inner ID is known (`_unquoted_evidence_ref`). A claim with an empty `line` cites the longest `Slot.citation` among its slots that is a prefix of a verified line of its evidence item (`slot_citation`); the Analysis Board links a comparison claim to a line this way. Slot-path reason codes:
+The slot path does not run the claim grammar. On the slot path an `evidence_ref` wrapped in one pair of quotes that a model copied from the slot list is read without them when the inner ID is known (`_unquoted_evidence_ref`). Each lesson retains the replay required by its grounded slots. The Analysis Board uses the candidate choices in section 12.
 
 | Reason | Raised when |
 |---|---|
@@ -314,7 +314,7 @@ On success the validator returns `Explanation(text=" ".join(claim.text …), cla
 
 ## 9. Template fallback
 
-`TemplateExplanationProvider.explain` (`templates/provider.py:236-257`) renders one template per code from the first evidence item in `diagnosis.evidence_refs` (`_matched_payload`). It returns `Explanation(text, visualizations=[])` with `claims` empty. Allowed mate prints the full mating line in SAN (`_allowed_mate_text`). The other trusted codes print `played_move` and one move or square.
+`TemplateExplanationProvider.explain` renders a template using the evidence referenced by the diagnosis. Allowed mate names the first reply and stores the legally verified continuation from the lesson position as a claim. The player can expand it in the lesson.
 
 Paths that return the template instead of LLM output:
 
@@ -362,15 +362,15 @@ flowchart TD
     LS --> BF["build_board_lines_facts<br/>board-lines-facts/1"]
     BF --> TPL["Validated line templates and optional SF11-checked lead"]
     TPL --> RUN["Resolve operator config or owner grant once"]
-    RUN -->|"provider"| GEN["Word the checked lead first, then the line details<br/>one provider, voice and deadline"]
-    GEN --> VAL["Validate each part and use its template on failure"]
+    RUN -->|"provider"| GEN["Choose wording for the reviewed idea and remaining candidates<br/>one provider, voice and deadline"]
+    GEN --> VAL["Keep one entry and its verified replay per candidate"]
     RUN -->|"no provider"| RESP["lines (White view), claims with line_id and cited UCI prefix, facts, source, fallback_reason"]
     VAL --> RESP
 ```
 
 **Search.** The endpoint reuses the free-analysis search: the interactive pool, the hint admission (no queue, 250 ms acquisition, 3 s wall deadline, at least two interactive engines) and the hint cache. With no `nodes` or `depth` the call is `analyze_hint(board)` with the default budget, so the explanation covers the lines `POST /v1/analysis/position` returned for that position, from the same cached search. `nodes` may only lower the hint node budget (`[limits.hint]` or 200 000); `depth` adds a depth limit (1 to 245) while the node and time limits still apply; both are part of the cache key. `multipv` (1 up to the hint MultiPV, default 3) selects how many of the ranked lines are explained; it does not change the search. Out-of-range values return 422 before any search; an ended position returns 409; no usable line evicts the cached search and returns 503.
 
-**Lines.** `scored_legal_lines` keeps a MultiPV entry only if it has exactly one of `score_cp`/`score_mate` and its whole PV replays legally; `/v1/analysis/position` uses the same filter. The full principal variation reported by the engine is in the facts, the verified lines and the response. The narrator receives the slot list rather than the facts document.
+**Lines.** `scored_legal_lines` keeps a MultiPV entry only if it has exactly one of `score_cp`/`score_mate` and its whole PV replays legally; `/v1/analysis/position` uses the same filter. The full principal variation reported by the engine is in the facts, the verified lines and the response. The narrator receives candidate IDs and offered wordings.
 
 **Facts** (`explanations/board_lines.py`, `schemas/board-lines-facts.schema.json`, regenerate with `uv run python -m spot64.explanations.board_lines`):
 
@@ -398,29 +398,20 @@ Evaluations are from the side to move's point of view. A line's MultiPV score (s
 
 On this machine every ply up to 8 is scored well inside the deadline. On a slower machine the deadline cuts the later plies first.
 
-**Grounding.** `board_lines_grounding` builds one `Evidence` per line (`board_multipv` with that line and its score, `best_differences_cp` with its difference to line 1) whose only verified line is the full line, and, with two or more lines, `comparison` holding every line, every score and every difference. The context FEN is the board position, so "you" in the claim grammar is the side to move. Provider output is validated against `board_slot_grounding(facts)`: the same evidence and verified lines plus `board_slot_catalogue(facts)` (section 13), so it is checked on the slot path. The template keeps the grammar path. After `validate_generated_explanation`, `claim_line_id` links each claim to a line: its `evidence_ref` when that is a line, else the line its cited UCI prefix starts; a claim linked to no line (a `comparison` claim with an empty `line`) is rejected with `missing_line`.
+**Grounding.** Each displayed candidate owns its evidence ID, score, board facts and verified move sequence. The API returns the engine lines and their explanations together. Selecting an explanation highlights its evidence and previews the position through the final cited move.
 
-**Template.** `template_board_claims` writes, from the facts only: the side to move and line 1's first move; per line, the line in numbered SAN, its score and depth, the first move's attacks on undefended pieces (up to two), whether it wins or loses material and the material balance at its end, the side to move's checks, and checkmate or stalemate at its end; per line after the first, its difference to line 1, or both scores when a mate is involved. `template_board_explanation` runs these claims through the same validator: the template is grounded by construction, and a rejection is a bug that raises instead of being shown. `tests/unit/test_board_lines.py` validates it for the 12 recorded positions at MultiPV 1 to 4.
+**Template.** `template_board_claims` names each candidate and describes one board observation. Immediate facts cite the first move. Later outcomes cite the supporting continuation. `template_board_explanation` runs these claims through the same validator: the template is grounded by construction, and a rejection is a bug that raises instead of being shown. `tests/unit/test_board_lines.py` validates it for the 12 recorded positions at MultiPV 1 to 4.
 
-**Provider.** The Board checks the best line for a reviewed weak square and prepares the template for every claim. If the line qualifies, the model first chooses a frame for the lead (section 13). This gives a small model a chance to word the idea even when its full-line response fails. The detail request uses `BOARD_NARRATOR_SYSTEM_PROMPT` and the board slot list. Lines 2 and later carry factor changes against line 1 through `{factor:KEY:line-K}` slots (section 16).
+**Provider.** The Board checks the best line for a reviewed idea from any of the 56 groups. A supported idea occupies that candidate’s entry and uses the reviewed wording choices. The remaining candidates share one request. Each offers a complete board observation, voice-specific wording and, when available, a score or mating move. Code fills the slots and attaches the replay. Free-form cross-candidate prose was intentionally removed by the [decision on #43](https://github.com/spot64-chess/spot64/issues/43#issuecomment-7493335029). Older experiments with mixed wording are historical benchmark records.
 
 Both requests use the same resolved provider, supplied operator HTTP client and chosen voice. The model budget starts after the engine checks. The lead and detail share one monotonic deadline set by `SPOT64_LOCAL_LLM_TIMEOUT_SECONDS` for a local grant or `llm.timeout_seconds` for an operator provider (both default to 180 s). Expiry cancels the active generation and prevents another dispatch. Each local chat still checks the player's grant before sending evidence.
 
-**Response source.** Each part keeps its verified template until its own generation passes validation. The first claim always retains the checked replay prefix. The API and Board report the source of the wording actually shown.
-
-| Reviewed lead | Line detail | `source` |
-| --- | --- | --- |
-| Model | Model | `narrator` |
-| Model | Template | `mixed` |
-| Template | Model | `mixed` |
-| Template | Template | `template` |
-
-Without a reviewed lead, the detail determines the source. Diagnostics count one Board attempt per explanation that uses a provider. A partial or full fallback records one reason, also returned as `fallback_reason`. If both parts fail, the detail reason takes precedence. Fully accepted wording and template-only requests without a provider return a null reason.
+**Response source.** The API emits one entry per displayed candidate, in rank order. It accepts exactly one offered wording under that candidate’s ID. Missing, duplicate and unsupported choices use the built-in explanation for that candidate. Extra IDs have no entry. The source is `narrator` if the model selected every displayed wording, `mixed` if it selected some, and `template` if it selected none. Diagnostics count one attempt per explanation and one reason for partial or complete fallback.
 
 **Admission and cancellation.** The latest explanation request from a player wins. `ExplanationCalls` (in-process state on `app.state`) keeps each player's latest request and running model-call task. On arrival, after the request checks, `claim` makes the request the player's latest and cancels the model call the player has running; cancelling it closes the provider's HTTP stream. `run` starts the model call as a task only if the request is still the latest; an older request that is still in its engine search returns 409 `A newer explanation request from this player replaced this one` without calling the model, and so does a request whose running call was cancelled. So each player has at most one model call running; other players are not affected. The engine search and the per-move scoring are not cancelled: the one 3 s request deadline bounds them. The endpoint does not rely on client disconnects: behind `IdempotencyMiddleware`, a Starlette `BaseHTTPMiddleware`, `Request.is_disconnected()` never reports one, so an abandoned call keeps running until the same player's next explanation request cancels it, or until it ends. After the provider grant is read (`read_local_explanation_provider` re-checks the grant on its own connection), the endpoint closes the request session, so no DB connection or transaction is held during the search or the generation.
 
 
-**Client.** `AnalysisScreen.tsx` shows **Explain lines** under the engine lines. On success it replaces the shown lines with the explained lines and lists the claims; hovering or focusing a claim highlights the cited prefix of its line (`data-cited`), and selecting it pins the highlight. `explainLines` passes an `AbortController` signal to `ApiClient.explainPosition`. Selecting another position, a new **Explain lines** request and unmounting abort it; an aborted request shows nothing. A response for a position the user has left is dropped.
+**Client.** Analysis Board and Game Review replace the shown engine rows with the lines from the explanation response. Every claim button names the rank and opening move. Hover or focus highlights the cited plies. Selecting the button previews the final cited position and opens a multi-move row. Selecting it again returns to the study position.
 
 ## 13. Fact slots
 
@@ -438,7 +429,7 @@ For Blackburne–Wilson (position 31208), the installed SmolLM2-360M-Instruct Q8
 
 All three continue with “After that move, no black pawn guards e6, and none can reach a square that guards it just by moving straight ahead.” Each claim cites `line-1` and the moves `g4d1 e5e6` (`19...Bxd1 20. Qe6+`).
 
-In the integrated Board check, SmolLM2 produced both voices but ended its full-line JSON inside a string. The Board kept the accepted lead, supplied template details and returned `mixed` with `provider_error`. The standalone Game Review caller also produced both voices with the same two replay moves.
+In the earlier Board benchmark, which requested both a lead and details for the best line, SmolLM2 produced both voices but ended its full-line JSON inside a string. The Board kept the accepted lead, supplied template details and returned `mixed` with `provider_error`. The standalone Game Review caller also produced both voices with the same two replay moves.
 
 To exercise the Settings grant, two voices and revocation with a real local model, set `SPOT64_TEST_REVIEWED_VOICE_MODEL` to its installed Ollama name (including the tag) and run `uv run pytest tests/integration/test_explanation_settings.py -k installed_model_words_reviewed_idea`. The test uses a disposable player and database.
 
@@ -446,7 +437,7 @@ To exercise the Settings grant, two voices and revocation with a real local mode
 
 ### Catalogue
 
-`lesson_slot_catalogue(NarratorFacts)` and `board_slot_catalogue(BoardLinesFacts)` (`board_lines.py`) build a `SlotCatalogue`: per evidence item, a map from slot name to `Slot(name, value, meaning, moves, phrase)`. `value` is rendered by code; `moves` are the UCI moves the value states (the benchmark counts coverage from them); `phrase` marks a value that starts with a word, which is capitalised at a sentence start. `source` labels a value from another module (the factor module version on factor slots); `group`, `listed` and `preview` shape the prompt only; `cite` is the line prefix a claim using the slot cites when `moves` is empty.
+`lesson_slot_catalogue(NarratorFacts)` and `board_slot_catalogue(BoardLinesFacts)` (`board_lines.py`) build a `SlotCatalogue`: per evidence item, a map from slot name to `Slot(name, value, meaning, moves, phrase)`. `value` is rendered by code; `moves` are the UCI moves the value states (the benchmark counts coverage from them); `phrase` marks a value that starts with a word, which is capitalised at a sentence start. `source` labels a value from another module (the factor module version on factor slots); `group`, `listed` and `preview` shape the prompt only; `cite` supplies the replay prefix when that differs from the moves spoken in `value`. A short line reference states the opening move and cites the complete variation.
 
 **Prompt layout.** `SlotCatalogue.prompt` lists each slot once: the position slots, then each line's slots under `Line L:` (the line value cut to `PROMPT_LINE_PLIES = 6` plies with its length, the clause slots of the first `PROMPT_CLAUSE_PLIES = 2` plies with the mover, and one note for every `{move:L:N}`), then each evidence item as `evidence_ref "ID"; lines ...:` with its own slots and `Allowed plain words: ...` (the item's vocabulary and factor names that hold a chess word). It ends with the factor module version (or `No factor slot: no cause was measured, so name no cause.`) and an example claim text built from the position's own slots. Validation accepts every slot of the catalogue, listed or not.
 
@@ -457,8 +448,8 @@ To exercise the Settings grant, two voices and revocation with a real local mode
 | `{mistake}` | mistake class name (`Missed capture`) | always (lessons) |
 | `{eval_before}`, `{eval_after}` | signed pawn units, learner's view (`+8.50 pawns`), or `mate in 2 for the learner` / `for the opponent` | the evaluation is not `unknown` |
 | `{eval_diff}` | `8.90 pawns` | `evaluation_difference_cp` is set and positive |
-| `{line:L}` | the line in numbered SAN (`3.Bxg5 Nf6 4.Bxf6`) | line `L` is in the evidence item's `line_ids` |
-| `{move:L:N}` | SAN of ply N of line L | as above |
+| `{line:L}` | a reference to the candidate (`the continuation after 3.Bxg5`) with the full line retained as evidence | line `L` is in the evidence item's `line_ids` |
+| `{move:L:N}` | SAN of ply N of line L | one bare move per variation across the explanation, including aliases such as `{first:L}`. A claim can name a later move when its event slot explains that same ply. The full line remains available for replay. |
 | `{capture:K}` | `Bxg5 captures the black queen on g5` | the move captures |
 | `{check:K}` / `{mate:K}` | `Bb5+ gives check` / `Qh4# is checkmate` | the move checks / mates |
 | `{threat:K}` | `Nd5 attacks the undefended black queen on c7 and black rook on a8` | the move's `new_threats` is not empty |
@@ -473,21 +464,7 @@ To exercise the Settings grant, two voices and revocation with a real local mode
 
 `K` is `played`, `best` or `L:N` (ply N of line L). Position slots (`played`, `best`, their clause slots, `mistake`, evaluations) are listed for every evidence item; line and evidence slots only for their own item. `{material_gain}` does not say which side gains, because the payload field does not.
 
-Analysis Board slots are scoped to the evidence item `line-K`. The `comparison` item may use the slots of every line; `SlotCatalogue.combined` names the lines instead of repeating their slots, so each line's slots appear once. The context and prompt budgets are checked by `tests/unit/test_llm_context_budget.py` and `tests/unit/test_narrator_prompt_size.py`:
-
-| Slot | Value (example) |
-|---|---|
-| `{eval}` | the position's score (line 1), side to move's view (`+0.41 pawns`, `mate in 2 for the side to move`) |
-| `{label:line-K}` | `line K` |
-| `{first:line-K}` | the first move in numbered SAN (`1.e4`) |
-| `{eval:line-K}` | the line's score |
-| `{diff:line-K}` | `0.06 pawns less than line 1` (difference set and not zero) |
-| `{outcome:line-K}` | `over line K the side to move wins 3 points of material` / `loses` / `the material balance does not change` |
-| `{balance:line-K}` | `at the end of line K the side to move is up 3 points of material` / `material is equal` |
-| `{checks:line-K}` | `the side to move gives check twice in line K` (only with checks) |
-| `{end:line-K}` | `line K ends in checkmate` / `stalemate` |
-| `{factor:KEY:line-K}` | `in line 2, king safety is 0.62 pawns worse for the side to move than in line 1` (lines 2 and later, up to 2 per line) |
-| `{line:line-K}`, `{move:line-K:N}` and the clause slots | as for lessons |
+On the Analysis Board each candidate offers its own `{fact:line-K}`, filled with a complete board-checked observation. A choice can add the candidate’s score or name its mating ply. The model receives the permitted texts and their rendered meanings. The API looks up the chosen text under its candidate ID and attaches the verified moves. The lesson prose rules below continue to apply to lesson generation.
 
 ### Prose rule set and vocabulary rule
 
@@ -554,7 +531,7 @@ The output contract is `GeneratedExplanation` claims with `text`, `evidence_ref`
 
 ### Benchmark
 
-`benchmarks/narrator/run_benchmark.py` records, per claim, `slots`: each slot name the text uses, its rendered value (`null` when not listed) and its UCI moves; each run records `slots_used` (all claims' slots in order). Coverage (played move, key move, result) of a record with `slots_used` is counted from the listed slots only (`slot_coverage`): a move counts when a used slot's moves or rendered SAN hold it; the result counts when a used slot's value names it. Records without `slots_used` use the claim-text count. `chess_token_outside_slot`, `unsupported_claim` and `negated_claim` count as false chess statements; the per-reason counts (`claim_rejection_reasons`, `fallback_reasons`) keep the claim rule's fallbacks apart from the slot-token rule.
+`benchmarks/narrator/run_benchmark.py` records, per claim, `slots`: each slot name the text uses, its rendered value (`null` when not listed) and the UCI moves the player actually reads. A move or event at a later ply records only that move. Its complete replay prefix is kept in the explanation’s citation. New mate-event records also set `stated_result` to `mate` because the rendered clause says checkmate. Each run records `slots_used` (all claims' slots in order). Coverage (played move, key move, result) of a record with `slots_used` is counted from the listed slots only (`slot_coverage`): a move counts when a used slot's moves or rendered SAN hold it; the result counts when a used slot's value or recorded `stated_result` names it. Records without `slots_used` use the claim-text count. `chess_token_outside_slot`, `unsupported_claim` and `negated_claim` count as false chess statements; the per-reason counts (`claim_rejection_reasons`, `fallback_reasons`) keep the claim rule's fallbacks apart from the slot-token rule.
 
 ## 14. Narrator voice
 

@@ -589,7 +589,7 @@ describe('AnalysisScreen', () => {
       fen: startFen,
       source: 'template',
       fallback_reason: null,
-      text: 'White to move. Line 1: 1.e4 e5. Line 2 (1.d4) scores 0.11 pawns less than line 1 for the side to move.',
+      text: '1.e4 places the pawn in the centre. After 1.d4, Nf6 develops the knight.',
       lines: [
         { line_id: 'line-1', rank: 1, score_cp: 41, mate: null, depth: 14, seldepth: 24,
           moves: [{ uci: 'e2e4', san: 'e4' }, { uci: 'e7e5', san: 'e5' }] },
@@ -597,10 +597,8 @@ describe('AnalysisScreen', () => {
           moves: [{ uci: 'd2d4', san: 'd4' }, { uci: 'g8f6', san: 'Nf6' }] },
       ],
       claims: [
-        { text: 'White to move. The engine\'s first choice is 1.e4.', evidence_ref: 'line-1', line_id: 'line-1', moves: ['e2e4'] },
-        { text: 'Line 1: 1.e4 e5.', evidence_ref: 'line-1', line_id: 'line-1', moves: ['e2e4', 'e7e5'] },
-        { text: 'Line 2 (1.d4) scores 0.11 pawns less than line 1 for the side to move.', evidence_ref: 'comparison',
-          line_id: 'line-2', moves: ['d2d4', 'g8f6'] },
+        { text: '1.e4 places the pawn in the centre.', evidence_ref: 'line-1', line_id: 'line-1', moves: ['e2e4'] },
+        { text: 'After 1.d4, Nf6 develops the knight.', evidence_ref: 'line-2', line_id: 'line-2', moves: ['d2d4', 'g8f6'] },
       ],
       facts: {},
     };
@@ -617,18 +615,19 @@ describe('AnalysisScreen', () => {
       expect(screen.getByLabelText('Line 2 evaluation +0.30')).toBeInTheDocument();
       expect(cited()).toEqual([]);
 
-      const comparison = claims.getByRole('button', { name: /^Line 2: Line 2 \(1\.d4\)/ });
+      const comparison = claims.getByRole('button', { name: /^Line 2 · d4: After 1\.d4/ });
       fireEvent.mouseEnter(comparison);
       expect(cited()).toEqual(['d4', 'Nf6']);
       fireEvent.mouseLeave(comparison);
       expect(cited()).toEqual([]);
 
-      const opening = claims.getByRole('button', { name: /^Line 1: White to move/ });
+      const opening = claims.getByRole('button', { name: /^Line 1 · e4: 1\.e4/ });
       fireEvent.click(opening);
       expect(opening).toHaveAttribute('aria-pressed', 'true');
       expect(cited()).toEqual(['e4']);
+      // A layout shift or another hovered claim cannot replace a selected citation.
       fireEvent.mouseEnter(comparison);
-      expect(cited()).toEqual(['d4', 'Nf6']);
+      expect(cited()).toEqual(['e4']);
       fireEvent.mouseLeave(comparison);
       expect(cited()).toEqual(['e4']);
       fireEvent.click(opening);
@@ -636,8 +635,8 @@ describe('AnalysisScreen', () => {
     });
 
     it.each([
-      ['narrator', /Worded by your configured model/],
-      ['mixed', /Some claims use template wording and some use your configured model/],
+      ['narrator', /Your model chose the wording/],
+      ['mixed', /Your model chose some wording/],
     ] as const)('labels %s wording', async (source, label) => {
       vi.mocked(ApiClient.explainPosition).mockResolvedValue({ ...explained, source });
       render(<AnalysisScreen />);

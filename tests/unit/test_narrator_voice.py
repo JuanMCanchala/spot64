@@ -18,7 +18,6 @@ from spot64.explanations.board_lines import (
     BOARD_NARRATOR_SYSTEM_PROMPT,
     board_lines_request,
     board_narrator_system_prompt,
-    board_slot_catalogue,
     resolve_board_lines_explanation,
     template_board_explanation,
 )
@@ -104,7 +103,8 @@ def test_each_voice_builds_a_valid_lesson_and_board_prompt(voice: NarratorVoice)
     system, slots = board_lines_request(board, voice).messages
     assert system.content == f"{BOARD_NARRATOR_SYSTEM_PROMPT}\n{voice_rules(voice)}"
     assert system.content == board_narrator_system_prompt(voice)
-    assert slots.content == board_slot_catalogue(board).prompt()
+    assert 'evidence_ref "line-1"' in slots.content
+    assert 'evidence_ref "comparison"' not in slots.content
 
 
 def test_voices_differ_only_in_the_last_line() -> None:
@@ -152,7 +152,7 @@ async def test_each_voice_rejects_a_raw_chess_claim_on_the_board(voice: Narrator
         facts, local_provider=provider, environment={}, voice=voice
     )
     assert resolved.source == "template"
-    assert resolved.fallback_reason == "chess_token_outside_slot"
+    assert resolved.fallback_reason == "unsupported_claim"
     assert resolved.explanation == template_board_explanation(facts)
     [request] = provider.requests
     assert request.messages[0].content == board_narrator_system_prompt(voice)

@@ -189,14 +189,12 @@ def estimated_prompt_tokens(request: ExplanationRequest) -> int:
 
 
 def slot_rules(names: str, example: str) -> str:
-    """The slot instructions NARRATOR_SYSTEM_PROMPT and BOARD_NARRATOR_SYSTEM_PROMPT share."""
+    """Instructions for wording a lesson from its verified slots."""
     return (
-        "Write every chess fact as a slot from the slot list: the slot name in braces, for "
-        f"example {names}. Code puts the slot's value in its place. Copy slot names exactly. "
-        "A slot value is a whole fact: add no chess fact around it.\n"
-        "- Outside slots write plain words: no moves, squares, piece names, colours, numbers "
-        "or evaluations. Use a chess word only if the slot list allows it as a plain word, "
-        "never in braces.\n"
+        f"Use exact listed slots for chess facts, e.g. {names}. Each expands to a complete "
+        "fact. Name one illustrative move per line. Use fact slots to explain later moves.\n"
+        "- Outside slots use plain words. Omit moves, squares, pieces, colours, numbers "
+        "and evaluations unless explicitly allowed as plain words.\n"
         "- Name a cause only through a {factor:...} slot. With no factor slot, name no "
         "cause.\n"
         f"- Use only slot names the slot list holds. {example}"

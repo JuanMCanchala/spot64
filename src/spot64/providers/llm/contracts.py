@@ -29,6 +29,6 @@ class ExplanationRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     messages: tuple[LLMMessage, ...] = Field(min_length=1)
-    # A reviewed lead can limit generation to vetted ways of joining its slots.
-    # Ordinary Board and lesson requests use the full claim schema.
+    # Board candidates and reviewed ideas offer vetted ways to express their facts.
     claim_text_choices: tuple[str, ...] = ()
+    max_selected_claims: int = Field(default=1, ge=1)

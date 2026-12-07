@@ -165,8 +165,8 @@ class Slot:
     ``group`` (a line ID), ``listed`` and ``preview`` shape the prompt only:
     the prompt lists a line's slots once under the line, leaves out unlisted
     slots (every ``{move:L:N}``, clauses of later plies) and shows ``preview``
-    in place of a long value. ``cite`` is the line prefix a claim using this
-    slot is linked to when ``moves`` is empty.
+    as supporting context alongside the value. ``cite`` overrides ``moves`` when
+    the replay needs a different prefix from the moves the value states.
     """
 
     name: str
@@ -183,18 +183,13 @@ class Slot:
 
     @property
     def citation(self) -> tuple[str, ...]:
-        """The line prefix a claim using this slot cites when it names none."""
+        """The verified prefix that demonstrates this slot on the board."""
         return self.cite if self.cite is not None else self.moves
 
 
 @dataclass(frozen=True)
 class SlotCatalogue:
-    """Slots per evidence item: a claim may use only its own item's slots.
-
-    ``combined`` maps an evidence item whose slots are exactly those of other
-    items (such as the Analysis Board ``comparison``) to those items; the
-    prompt names them as the item's lines instead of listing every slot again.
-    """
+    """Each evidence item owns its slots."""
 
     by_evidence: Mapping[str, Mapping[str, Slot]]
     shared: frozenset[str] = field(default_factory=frozenset)
@@ -209,7 +204,6 @@ class SlotCatalogue:
     claims: Mapping[str, ClaimFacts] = field(default_factory=dict)
     # An example claim text built from this catalogue's own slots (prompt only).
     example: str | None = None
-    combined: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
 
     def slots_for(self, evidence_id: str) -> Mapping[str, Slot]:
         return self.by_evidence.get(evidence_id, {})
@@ -268,10 +262,7 @@ class SlotCatalogue:
                 emit(slot)
         sources = sorted({s.source for _, slots in items for s in slots.values() if s.source})
         for evidence_id, slots in items:
-            if evidence_id in self.combined:
-                used = list(self.combined[evidence_id])
-            else:
-                used = [g for g in groups if any(s.group == g for s in slots.values())]
+            used = [g for g in groups if any(s.group == g for s in slots.values())]
             lines = f"; lines {', '.join(used)}" if used else ""
             out.append(f'evidence_ref "{evidence_id}"{lines}:')
             for name, slot in slots.items():
@@ -291,7 +282,8 @@ class SlotCatalogue:
 
 def _prompt_line(slot: Slot) -> str:
     meaning = f" ({slot.meaning})" if slot.meaning else ""
-    return f"{{{slot.name}}} = {slot.preview or slot.value}{meaning}"
+    context = f" [moves for reference: {slot.preview}]" if slot.preview else ""
+    return f"{{{slot.name}}} = {slot.value}{meaning}{context}"
 
 
 def render(text: str, slots: Mapping[str, Slot]) -> str:
@@ -377,43 +369,26 @@ def move_event_slots(key: str, move: MoveFacts, moves: tuple[str, ...]) -> list[
     from the line start up to and including this move.
     """
     san = move.san
+
+    def event(kind: str, value: str) -> Slot:
+        return Slot(f"{kind}:{key}", value, "", moves[-1:], cite=moves)
+
     slots = []
     if move.captures is not None:
-        slots.append(
-            Slot(
-                f"capture:{key}",
-                f"{san} captures {piece_phrase(move.captures)}",
-                "",
-                moves,
-            )
-        )
+        slots.append(event("capture", f"{san} captures {piece_phrase(move.captures)}"))
     if move.checkmate:
-        slots.append(Slot(f"mate:{key}", f"{san} is checkmate", "", moves))
+        slots.append(event("mate", f"{san} is checkmate"))
     elif move.check:
-        slots.append(Slot(f"check:{key}", f"{san} gives check", "", moves))
+        slots.append(event("check", f"{san} gives check"))
     if move.new_threats:
         targets = _joined(
             f"{threat.colour} {threat.piece} on {threat.square}" for threat in move.new_threats
         )
-        slots.append(
-            Slot(
-                f"threat:{key}",
-                f"{san} attacks the undefended {targets}",
-                "",
-                moves,
-            )
-        )
+        slots.append(event("threat", f"{san} attacks the undefended {targets}"))
     if move.promotion is not None:
-        slots.append(
-            Slot(
-                f"promotion:{key}",
-                f"{san} promotes to a {move.promotion}",
-                "",
-                moves,
-            )
-        )
+        slots.append(event("promotion", f"{san} promotes to a {move.promotion}"))
     if move.castling is not None:
-        slots.append(Slot(f"castle:{key}", f"{san} castles {move.castling}", "", moves))
+        slots.append(event("castle", f"{san} castles {move.castling}"))
     return slots
 
 
@@ -431,15 +406,34 @@ def line_slots(
     clause slots of the first ``PROMPT_CLAUSE_PLIES`` plies; every slot is valid.
     """
     full = tuple(uci)
-    value = numbered_san(board, full)
-    preview = None
+    value = f"the continuation after {numbered_san(board, full[:1])}"
+    preview = numbered_san(board, full[:PROMPT_LINE_PLIES])
     if len(full) > PROMPT_LINE_PLIES:
-        preview = f"{numbered_san(board, full[:PROMPT_LINE_PLIES])} ... ({len(full)} moves)"
-    slots = [Slot(f"line:{line_id}", value, "", full, group=line_id, preview=preview)]
+        preview += f" ... ({len(full)} moves)"
+    slots = [
+        Slot(
+            f"line:{line_id}",
+            value,
+            "",
+            full[:1],
+            phrase=True,
+            group=line_id,
+            preview=preview,
+            cite=full,
+        )
+    ]
     for move in moves:
         prefix = full[: move.ply]
         slots.append(
-            Slot(f"move:{line_id}:{move.ply}", move.san, "", prefix, group=line_id, listed=False)
+            Slot(
+                f"move:{line_id}:{move.ply}",
+                move.san,
+                "",
+                prefix[-1:],
+                group=line_id,
+                listed=False,
+                cite=prefix,
+            )
         )
         who = (mover_words or {}).get(move.mover, "")
         slots += [

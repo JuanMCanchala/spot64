@@ -47,6 +47,13 @@ describe('owned move-by-move review', () => {
       mover: move.color === 'b' ? 'black' : 'white', is_owner_move: move.color === 'b',
     }));
     vi.mocked(ApiClient.getGameReview).mockResolvedValue(review);
+    const line = { rank: 1, line_id: 'line-1', score_cp: 10, mate: null, depth: 1, seldepth: 1,
+      moves: [{ san: recapture.san, uci: recapture.lan }] };
+    vi.spyOn(ApiClient, 'analyzePosition').mockResolvedValue({ variant: 'chess', fen: capture.after, lines: [line] });
+    vi.spyOn(ApiClient, 'explainPosition').mockResolvedValue({
+      fen: capture.after, source: 'template', fallback_reason: null, text: 'White takes back.', facts: {}, lines: [line],
+      claims: [{ line_id: line.line_id, evidence_ref: line.line_id, moves: [recapture.lan], text: 'White takes back.' }],
+    });
     const explain = vi.spyOn(ApiClient, 'explainReviewMove').mockResolvedValue({
       review_id: 'review-1', source_fen: fen,
       played: { analysis_id: 'after', explanation: 'White takes back.', moves: [
@@ -64,6 +71,25 @@ describe('owned move-by-move review', () => {
     fireEvent.click(await screen.findByTestId('review-move-1'));
     expect(explain).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Explain my move' }));
+    const played = await screen.findByRole('group', { name: 'You played' });
+    const preferred = screen.getByRole('group', { name: 'The engine preferred' });
+    expect(within(played).getByText('White takes back.')).toBeVisible();
+    expect(played.querySelector('details')!.open).toBe(false);
+    expect(preferred.querySelector('details')!.open).toBe(false);
+    fireEvent.click(within(played).getByText('Show moves on the board'));
+    fireEvent.click(within(preferred).getByText('Show moves on the board'));
+    fireEvent.click(screen.getByRole('switch', { name: 'Engine' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Explain lines' }));
+    const claim = await screen.findByRole('button', { name: /^Line 1 · Kxf2/ });
+    fireEvent.click(claim);
+    expect(claim).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByTestId('review-move-1'));
+    expect(claim).toHaveAttribute('aria-pressed', 'false');
+    expect(boards.get('review-board')!.set).toHaveBeenLastCalledWith(expect.objectContaining({ fen: capture.after }));
+    fireEvent.click(claim);
+    expect(boards.get('review-board')!.set).toHaveBeenLastCalledWith(expect.objectContaining({ fen: recapture.after }));
+    fireEvent.click(within(preferred).getByRole('button', { name: 'Show 10… Qe4+' }));
+    expect(claim).toHaveAttribute('aria-pressed', 'false');
     for (const [name, expectedFen, side, label] of [
       ['Before your move', fen, 'black', 'Before your move'],
       ['Show 11. Kxf2', recapture.after, 'black', 'Preview after 11. Kxf2'],

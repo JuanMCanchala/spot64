@@ -28,10 +28,8 @@ from spot64.api.app import app
 from spot64.api.models import Player, PlayerCredential, issue_player_token
 from spot64.chess.analysis.models import EngineAnalysis
 from spot64.explanations.board_lines import (
-    COMPARISON_EVIDENCE_ID,
     BoardLinesFacts,
     board_lines_grounding,
-    board_slot_catalogue,
 )
 from spot64.explanations.settings import OPERATOR_LLM_CONFIG, OwnerExplanationSettings
 from spot64.explanations.validator import validate_generated_explanation
@@ -163,7 +161,8 @@ def test_template_explains_three_grounded_lines_for_any_position(
         line = next(line for line in data["lines"] if line["line_id"] == claim["line_id"])
         uci = [move["uci"] for move in line["moves"]]
         assert claim["moves"] and uci[: len(claim["moves"])] == claim["moves"]
-    assert sum(claim["evidence_ref"] == COMPARISON_EVIDENCE_ID for claim in data["claims"]) == 2
+    assert len(data["claims"]) == len(data["lines"])
+    assert all("at depth" not in claim["text"] for claim in data["claims"])
     analyze.assert_awaited_once_with(chess.Board(POSITIONS[name]["fen"]), nodes=None, depth=None)
 
 
@@ -189,47 +188,134 @@ def test_black_to_move_scores_are_white_view_and_facts_are_side_to_move_view(
     data = client.post(ENDPOINT, headers=headers, json=body("italian_black")).json()
     assert data["lines"][0]["score_cp"] == -53
     assert data["facts"]["lines"][0]["evaluation"]["centipawns"] == 53
-    assert data["claims"][0]["text"].startswith("Black to move.")
+    first_move = data["lines"][0]["moves"][0]["san"]
+    assert f"8...{first_move}" in data["claims"][0]["text"]
 
 
-def test_grounded_provider_wording_is_returned_with_its_line_links(
-    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("entries", "selected"),
+    [
+        ([(2, "own"), (1, "own"), (3, "own")], {1, 2, 3}),
+        ([(2, "own"), (9, "own")], {2}),
+        ([(1, "own"), (1, "own"), (2, "own")], {2}),
+        ([(1, "foreign"), (2, "own"), (3, "pronoun")], {2}),
+        ([(1, "mixed"), (2, "pronoun")], set()),
+    ],
+)
+def test_each_displayed_candidate_has_one_verified_claim(
+    client: TestClient,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    entries: list[tuple[int, str]],
+    selected: set[int],
 ) -> None:
     headers = register(db_session)
-    monkeypatch.setattr(app.state.engine_pool_manager, "analyze_hint", recorded("start"))
-    provider = _Provider(
-        (
-            ExplanationClaim(
-                text="The engine's first choice is {first:line-1}, scored {eval:line-1}.",
-                evidence_ref="line-1",
-                line=("e2e4",),
-                disclosure_level=1,
-            ),
-            ExplanationClaim(
-                text="{first:line-3} scores {diff:line-3}.",
-                evidence_ref=COMPARISON_EVIDENCE_ID,
-                line=("d2d4",),
-                disclosure_level=1,
-            ),
-        )
-    )
+    analyze = recorded("start")
+    monkeypatch.setattr(app.state.engine_pool_manager, "analyze_hint", analyze)
+    baseline = client.post(ENDPOINT, headers=headers, json=body("start")).json()
+    analyze.reset_mock()
+    prefix = "Look at the position after the move. "
+    claims = []
+    for rank, kind in entries:
+        ref = f"line-{rank}"
+        texts = {
+            "own": prefix + "{fact:" + ref + "}",
+            "foreign": "{fact:line-2}",
+            "mixed": "{eval:line-1}. {fact:line-2}",
+            "pronoun": "Its first move is {first:line-2}.",
+        }
+        claims.append(ExplanationClaim(text=texts[kind], evidence_ref=ref, disclosure_level=1))
+    provider = _Provider(tuple(claims))
     monkeypatch.setattr(endpoint_module, "read_local_explanation_provider", _grant(provider))
-    data = client.post(ENDPOINT, headers=headers, json=body("start")).json()
-    assert data["source"] == "narrator"
-    assert data["fallback_reason"] is None
-    # Code fills every slot.
-    assert data["text"] == (
-        "The engine's first choice is 1.e4, scored +0.41 pawns. "
-        "1.d4 scores 0.11 pawns less than line 1."
+    response = client.post(ENDPOINT, headers=headers, json=body("start"))
+    assert response.status_code == 200
+    data = response.json()
+    assert data["source"] == (
+        "narrator" if len(selected) == 3 else "mixed" if selected else "template"
     )
-    assert [(claim["line_id"], claim["moves"]) for claim in data["claims"]] == [
-        ("line-1", ["e2e4"]),
-        ("line-3", ["d2d4"]),
+    assert [claim["line_id"] for claim in data["claims"]] == [
+        line["line_id"] for line in data["lines"]
     ]
+    for index, (claim, original) in enumerate(
+        zip(data["claims"], baseline["claims"], strict=True), start=1
+    ):
+        assert claim == {
+            **original,
+            "text": (prefix if index in selected else "") + original["text"],
+        }
     [request] = provider.requests
-    # The model gets the slot list only; the response keeps the facts.
-    facts = BoardLinesFacts.model_validate(data["facts"])
-    assert request.messages[1].content == board_slot_catalogue(facts).prompt()
+    assert "comparison" not in request.messages[1].content
+    analyze.assert_awaited_once()
+
+
+@pytest.mark.parametrize("name", ["start", "italian_black"])
+def test_narrated_pawn_score_matches_its_white_view_row(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    headers = register(db_session)
+    monkeypatch.setattr(app.state.engine_pool_manager, "analyze_hint", recorded(name))
+    choices = tuple(
+        ExplanationClaim(
+            text=f"{{fact:line-{i}}} The engine scores this candidate at {{eval:line-{i}}}.",
+            evidence_ref=f"line-{i}",
+            disclosure_level=1,
+        )
+        for i in range(1, 4)
+    )
+    monkeypatch.setattr(
+        endpoint_module, "read_local_explanation_provider", _grant(_Provider(choices))
+    )
+    data = client.post(ENDPOINT, headers=headers, json=body(name)).json()
+    assert data["source"] == "narrator"
+    for line, claim in zip(data["lines"], data["claims"], strict=True):
+        assert claim["line_id"] == line["line_id"]
+        assert claim["text"].endswith(f"{line['score_cp'] / 100:+.2f} pawns for White.")
+
+
+@pytest.mark.parametrize("multipv", [1, 2])
+def test_narrated_mate_replays_to_the_terminal_position(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch, multipv: int
+) -> None:
+    fen = "8/k1p5/8/2K5/8/8/8/1Q6 w - - 0 1"
+    pv = ["c5c6", "a7a6", "b1a1"]
+    engine = app.state.engine_pool_manager
+    analysis = EngineAnalysis(
+        raw_result=[
+            {"pv": pv, "score_mate": 2},
+            {"pv": ["b1b2", "c7c6", "c5c6", "a7a6", "b2b6"], "score_mate": 3},
+        ]
+    )
+    monkeypatch.setattr(engine, "analyze_hint", AsyncMock(return_value=analysis))
+    monkeypatch.setattr(
+        engine,
+        "analyze_hint_positions",
+        AsyncMock(side_effect=lambda boards, **_: [None] * len(boards)),
+    )
+    claim = ExplanationClaim(
+        text="In {line:line-1}, {mate:line-1:3}.", evidence_ref="line-1", disclosure_level=1
+    )
+    provider = _Provider((claim,))
+    monkeypatch.setattr(endpoint_module, "read_local_explanation_provider", _grant(provider))
+    response = client.post(
+        ENDPOINT,
+        headers=register(db_session),
+        json={"player_id": PLAYER, "fen": fen, "multipv": multipv},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data["claims"]) == len(data["lines"]) == multipv
+    assert data["source"] == ("narrator" if multipv == 1 else "mixed")
+    assert data["claims"][0] == {
+        "evidence_ref": "line-1",
+        "line_id": "line-1",
+        "moves": pv,
+        "text": "In the continuation after 1.Kc6, Qa1# is checkmate.",
+    }
+    board = chess.Board(fen)
+    for uci in data["claims"][0]["moves"]:
+        board.push_uci(uci)
+    assert board.is_checkmate()
+    assert len(provider.requests) == 1
 
 
 @pytest.mark.parametrize(
@@ -244,7 +330,7 @@ def test_grounded_provider_wording_is_returned_with_its_line_links(
                     disclosure_level=1,
                 ),
             ),
-            "chess_token_outside_slot",
+            "unsupported_claim",
         ),
         (
             # No chess word, but material is level on the starting position.
@@ -266,17 +352,17 @@ def test_grounded_provider_wording_is_returned_with_its_line_links(
                     disclosure_level=1,
                 ),
             ),
-            "chess_token_outside_slot",
+            "unsupported_claim",
         ),
         (
             (
                 ExplanationClaim(
                     text="The lines are close.",
-                    evidence_ref=COMPARISON_EVIDENCE_ID,
+                    evidence_ref="comparison",
                     disclosure_level=1,
                 ),
             ),
-            "missing_line",
+            "unsupported_claim",
         ),
         (None, "provider_error"),
     ],
@@ -340,20 +426,26 @@ class _OllamaDouble:
         if request.url.path == "/api/tags":
             return httpx.Response(200, json={"models": [{"name": n} for n in self.installed]})
         assert request.url.path == "/api/chat"
-        self.chats.append(json.loads(request.content))
-        claim = {
-            "text": "The engine's first choice is {first:line-1}, scored {eval:line-1}.",
-            "evidence_ref": "line-1",
-            "line": ["e2e4"],
-            "certainty": "observed",
-            "disclosure_level": 1,
-        }
-        content = json.dumps({"claims": [claim]})
+        chat = json.loads(request.content)
+        self.chats.append(chat)
+        limit = chat["format"]["properties"]["claims"]["maxItems"]
+        claims = [
+            {
+                "text": f"{{fact:line-{rank}}}",
+                "evidence_ref": f"line-{rank}",
+                "line": [],
+                "certainty": "observed",
+                "disclosure_level": 1,
+            }
+            for rank in range(1, limit + 1)
+        ]
+        content = json.dumps({"claims": claims})
         return httpx.Response(200, json={"prompt_eval_count": 900, "message": {"content": content}})
 
 
+@pytest.mark.parametrize("multipv", [1, 2, 3])
 def test_the_default_narrator_request_through_the_real_app(
-    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch, multipv: int
 ) -> None:
     """Settings grant, then one explanation: model tag, think false, num_ctx 4096."""
     monkeypatch.delenv(local_ollama_module.CONTEXT_TOKENS_ENV, raising=False)
@@ -371,10 +463,11 @@ def test_the_default_narrator_request_through_the_real_app(
     )
     daemon.paths.clear()
 
-    data = client.post(ENDPOINT, headers=headers, json=body("start")).json()
+    data = client.post(ENDPOINT, headers=headers, json=body("start", multipv=multipv)).json()
     assert data["source"] == "narrator", data
     assert daemon.paths == ["/api/tags", "/api/chat"]
     [chat] = daemon.chats
+    assert chat["format"]["properties"]["claims"]["maxItems"] == len(data["lines"]) == multipv
     assert chat["model"] == DEFAULT_NARRATOR_MODEL
     assert chat["think"] is False
     assert chat["options"] == {"num_ctx": 4096}

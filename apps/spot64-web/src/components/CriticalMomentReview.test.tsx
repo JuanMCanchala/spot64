@@ -36,7 +36,7 @@ const mockLesson: LessonSpec = {
     { level: 1, kind: 'prompt', text: 'Hint 1' },
     { level: 2, kind: 'prompt', text: 'Hint 2', visualizations: [{ command: 'highlight', description: 'square' }] }
   ],
-  explanation: { text: 'The explanation text' },
+  explanation: { text: "Protect your king. The engine's mating line is: Kc2 Ka2 Qa7#." },
   verification: { status: 'ok', engine: 'e', engine_binary_digest: 'd', nodes: 1, multipv: 1, verified_at: 'now' },
   mastery: { skill_key: 'key', delta: 0.1 }
 };
@@ -79,7 +79,11 @@ describe('CriticalMomentReview', () => {
     // Step 5 -> skips because we only have 2 hints. Wait, length is 2. hintIndex=0. length - 2 = 0. So 0 < 0 is false.
     // So it should go to step 6 (Answer) showing hint 2.
     expect(screen.getByTestId('hint-1').textContent).toContain('Hint 2');
-    expect(screen.getByTestId('explanation').textContent).toContain('The explanation text');
+    expect(screen.getByText('Protect your king. The threat starts with Kc2.')).toBeVisible();
+    const disclosure = screen.getByText('Show continuation');
+    expect(disclosure.closest('details')!.open).toBe(false);
+    fireEvent.click(disclosure);
+    expect(screen.getByText('Kc2 Ka2 Qa7#')).toBeVisible();
 
     // Step 6 -> 7
     fireEvent.click(screen.getByTestId('replay-btn'));

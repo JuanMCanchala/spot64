@@ -2,7 +2,7 @@
   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
   "source": "template",
   "fallback_reason": null,
-  "text": "White to move. The engine's first choice is 1.e4. Line 1: 1.e4 e5. The engine scores line 1 +0.41 for the side to move at depth 14. Over line 1 the material balance does not change. At its end material is equal. Line 2: 1.Nf3 d5 2.d4 e6 3.c4 Nf6 4.Nc3 Bb4 5.Qa4+ Nc6 6.e3 O-O 7.Bd2 a5 8.a3 Bxc3 9.Bxc3. The engine scores line 2 +0.35 for the side to move at depth 13. Over line 2 the material balance does not change. At its end material is equal. In line 2 the side to move gives check once. Line 3: 1.d4 Nf6 2.c4 e6 3.Nc3 d5 4.cxd5 exd5 5.Bf4 c5 6.e3 cxd4 7.Qxd4 Nc6 8.Bb5. The engine scores line 3 +0.30 for the side to move at depth 13. Over line 3 the material balance does not change. At its end material is equal. Line 2 (1.Nf3) scores 0.06 pawns less than line 1 for the side to move. Line 3 (1.d4) scores 0.11 pawns less than line 1 for the side to move.",
+  "text": "1.e4 places the pawn in the centre. 1.Nf3 lets the knight attack a new square in the centre. 1.d4 places the pawn in the centre.",
   "lines": [
     {
       "line_id": "line-1",
@@ -173,7 +173,7 @@
   ],
   "claims": [
     {
-      "text": "White to move. The engine's first choice is 1.e4.",
+      "text": "1.e4 places the pawn in the centre.",
       "evidence_ref": "line-1",
       "line_id": "line-1",
       "moves": [
@@ -181,238 +181,19 @@
       ]
     },
     {
-      "text": "Line 1: 1.e4 e5.",
-      "evidence_ref": "line-1",
-      "line_id": "line-1",
-      "moves": [
-        "e2e4",
-        "e7e5"
-      ]
-    },
-    {
-      "text": "The engine scores line 1 +0.41 for the side to move at depth 14.",
-      "evidence_ref": "line-1",
-      "line_id": "line-1",
-      "moves": [
-        "e2e4",
-        "e7e5"
-      ]
-    },
-    {
-      "text": "Over line 1 the material balance does not change. At its end material is equal.",
-      "evidence_ref": "line-1",
-      "line_id": "line-1",
-      "moves": [
-        "e2e4",
-        "e7e5"
-      ]
-    },
-    {
-      "text": "Line 2: 1.Nf3 d5 2.d4 e6 3.c4 Nf6 4.Nc3 Bb4 5.Qa4+ Nc6 6.e3 O-O 7.Bd2 a5 8.a3 Bxc3 9.Bxc3.",
+      "text": "1.Nf3 lets the knight attack a new square in the centre.",
       "evidence_ref": "line-2",
       "line_id": "line-2",
       "moves": [
-        "g1f3",
-        "d7d5",
-        "d2d4",
-        "e7e6",
-        "c2c4",
-        "g8f6",
-        "b1c3",
-        "f8b4",
-        "d1a4",
-        "b8c6",
-        "e2e3",
-        "e8g8",
-        "c1d2",
-        "a7a5",
-        "a2a3",
-        "b4c3",
-        "d2c3"
+        "g1f3"
       ]
     },
     {
-      "text": "The engine scores line 2 +0.35 for the side to move at depth 13.",
-      "evidence_ref": "line-2",
-      "line_id": "line-2",
-      "moves": [
-        "g1f3",
-        "d7d5",
-        "d2d4",
-        "e7e6",
-        "c2c4",
-        "g8f6",
-        "b1c3",
-        "f8b4",
-        "d1a4",
-        "b8c6",
-        "e2e3",
-        "e8g8",
-        "c1d2",
-        "a7a5",
-        "a2a3",
-        "b4c3",
-        "d2c3"
-      ]
-    },
-    {
-      "text": "Over line 2 the material balance does not change. At its end material is equal.",
-      "evidence_ref": "line-2",
-      "line_id": "line-2",
-      "moves": [
-        "g1f3",
-        "d7d5",
-        "d2d4",
-        "e7e6",
-        "c2c4",
-        "g8f6",
-        "b1c3",
-        "f8b4",
-        "d1a4",
-        "b8c6",
-        "e2e3",
-        "e8g8",
-        "c1d2",
-        "a7a5",
-        "a2a3",
-        "b4c3",
-        "d2c3"
-      ]
-    },
-    {
-      "text": "In line 2 the side to move gives check once.",
-      "evidence_ref": "line-2",
-      "line_id": "line-2",
-      "moves": [
-        "g1f3",
-        "d7d5",
-        "d2d4",
-        "e7e6",
-        "c2c4",
-        "g8f6",
-        "b1c3",
-        "f8b4",
-        "d1a4",
-        "b8c6",
-        "e2e3",
-        "e8g8",
-        "c1d2",
-        "a7a5",
-        "a2a3",
-        "b4c3",
-        "d2c3"
-      ]
-    },
-    {
-      "text": "Line 3: 1.d4 Nf6 2.c4 e6 3.Nc3 d5 4.cxd5 exd5 5.Bf4 c5 6.e3 cxd4 7.Qxd4 Nc6 8.Bb5.",
+      "text": "1.d4 places the pawn in the centre.",
       "evidence_ref": "line-3",
       "line_id": "line-3",
       "moves": [
-        "d2d4",
-        "g8f6",
-        "c2c4",
-        "e7e6",
-        "b1c3",
-        "d7d5",
-        "c4d5",
-        "e6d5",
-        "c1f4",
-        "c7c5",
-        "e2e3",
-        "c5d4",
-        "d1d4",
-        "b8c6",
-        "f1b5"
-      ]
-    },
-    {
-      "text": "The engine scores line 3 +0.30 for the side to move at depth 13.",
-      "evidence_ref": "line-3",
-      "line_id": "line-3",
-      "moves": [
-        "d2d4",
-        "g8f6",
-        "c2c4",
-        "e7e6",
-        "b1c3",
-        "d7d5",
-        "c4d5",
-        "e6d5",
-        "c1f4",
-        "c7c5",
-        "e2e3",
-        "c5d4",
-        "d1d4",
-        "b8c6",
-        "f1b5"
-      ]
-    },
-    {
-      "text": "Over line 3 the material balance does not change. At its end material is equal.",
-      "evidence_ref": "line-3",
-      "line_id": "line-3",
-      "moves": [
-        "d2d4",
-        "g8f6",
-        "c2c4",
-        "e7e6",
-        "b1c3",
-        "d7d5",
-        "c4d5",
-        "e6d5",
-        "c1f4",
-        "c7c5",
-        "e2e3",
-        "c5d4",
-        "d1d4",
-        "b8c6",
-        "f1b5"
-      ]
-    },
-    {
-      "text": "Line 2 (1.Nf3) scores 0.06 pawns less than line 1 for the side to move.",
-      "evidence_ref": "comparison",
-      "line_id": "line-2",
-      "moves": [
-        "g1f3",
-        "d7d5",
-        "d2d4",
-        "e7e6",
-        "c2c4",
-        "g8f6",
-        "b1c3",
-        "f8b4",
-        "d1a4",
-        "b8c6",
-        "e2e3",
-        "e8g8",
-        "c1d2",
-        "a7a5",
-        "a2a3",
-        "b4c3",
-        "d2c3"
-      ]
-    },
-    {
-      "text": "Line 3 (1.d4) scores 0.11 pawns less than line 1 for the side to move.",
-      "evidence_ref": "comparison",
-      "line_id": "line-3",
-      "moves": [
-        "d2d4",
-        "g8f6",
-        "c2c4",
-        "e7e6",
-        "b1c3",
-        "d7d5",
-        "c4d5",
-        "e6d5",
-        "c1f4",
-        "c7c5",
-        "e2e3",
-        "c5d4",
-        "d1d4",
-        "b8c6",
-        "f1b5"
+        "d2d4"
       ]
     }
   ],

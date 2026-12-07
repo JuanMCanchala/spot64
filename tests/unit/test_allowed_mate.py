@@ -20,7 +20,11 @@ from spot64.learning.diagnosis.arbitration import arbitrate_diagnoses
 from spot64.learning.diagnosis.detectors.registration import register_seeded_detectors
 from spot64.learning.diagnosis.models import DiagnosisCandidate, LearningOpportunity, PlayerContext
 from spot64.learning.diagnosis.trust import TRUSTED_CODES
-from spot64.learning.evidence.composer import compose_candidate_evidence, mating_line_san
+from spot64.learning.evidence.composer import (
+    allowed_mate_line,
+    compose_candidate_evidence,
+    mating_line_san,
+)
 from spot64.learning.evidence.models import Evidence
 from spot64.learning.exercises.exact_replay import generate_exact_replay_exercise
 from spot64.learning.exercises.sound_moves import sound_moves
@@ -173,7 +177,10 @@ async def test_grounded_explanation_and_sound_lesson(case: dict[str, Any]) -> No
     payload = next(item.payload for item in evidence if item.evidence_id in candidate.evidence_ids)
     text = _allowed_mate_text(payload, CODE)
     assert f"forced mate in {case['expected_mate']}" in text
-    assert "#" in text
+    mating_moves = allowed_mate_line(payload)
+    assert mating_moves and f"The threat starts with {mating_moves[0]}." in text
+    if len(mating_moves) > 1:
+        assert " ".join(mating_moves) not in text
     source = EngineAnalysis(raw_result=deepcopy(case["source"]))
     accepted = sound_moves(board, source, avoid_mate=True)
     assert chess.Move.from_uci(case["move"]) not in accepted
@@ -200,6 +207,30 @@ async def test_grounded_explanation_and_sound_lesson(case: dict[str, Any]) -> No
     if CODE not in TRUSTED_CODES:
         with pytest.raises(ExplanationTemplateError, match="Untrusted"):
             await TemplateExplanationProvider().explain(diagnosis, evidence)
+
+
+@pytest.mark.asyncio
+async def test_mating_continuation_with_and_without_the_original_board() -> None:
+    _, evidence = evidence_for(CASES[1])
+    proof = next(item for item in evidence if item.payload.get("blunder_type") == "allowed_mate")
+    diagnosis = Diagnosis(primary=CODE, confidence=1.0, evidence_refs=[proof.evidence_id])
+    provider = TemplateExplanationProvider()
+    modern = await provider.explain(diagnosis, evidence)
+    board = chess.Board(proof.payload["before_fen"])
+    for move in modern.claims[0].line:
+        board.push_uci(move)
+    assert board.is_checkmate()
+
+    proof.payload["before_fen"] = chess.STARTING_FEN
+    with pytest.raises(ExplanationTemplateError):
+        await provider.explain(diagnosis, evidence)
+
+    del proof.payload["before_fen"]
+    legacy = await provider.explain(diagnosis, evidence)
+    line = allowed_mate_line(proof.payload)
+    assert line and len(line) == 3
+    assert f"The engine's mating line is: {' '.join(line)}." in legacy.text
+    assert not legacy.claims
 
 
 @pytest.mark.parametrize(

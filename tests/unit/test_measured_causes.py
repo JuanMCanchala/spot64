@@ -85,7 +85,7 @@ async def test_hanging_explanation_replays_line_instead_of_trusting_flags() -> N
         await TemplateExplanationProvider().explain(diagnosis, [evidence])
     evidence.payload = {**payload, "proving_line": ["f6e4", "d3e4"]}
     explanation = await TemplateExplanationProvider().explain(diagnosis, [evidence])
-    assert "net of exchanges" in explanation.text
+    assert "take your queen on e4" in explanation.text
 
 
 def test_deep_output_cannot_change_fast_detector_signals() -> None:
