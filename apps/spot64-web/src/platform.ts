@@ -45,11 +45,25 @@ async function connect(command: 'desktop_connection' | 'restart_server'): Promis
   }
 }
 
-/** Call before mounting screens: their first request must already have the port and token. */
-export async function initializeDesktop(): Promise<void> {
+async function checkDesktopBoard(): Promise<void> {
+  const deadline = performance.now() + 10_000;
+  let bounds: DOMRect | undefined;
+  do {
+    await new Promise(resolve => setTimeout(resolve, 100));
+    bounds = document.querySelector('cg-board')?.getBoundingClientRect();
+    if (bounds && bounds.width >= 8 && Math.abs(bounds.width - bounds.height) <= 1) return;
+  } while (performance.now() < deadline);
+  throw new Error(`Expected a square chessboard in the desktop window, got ${bounds?.width ?? 0} × ${bounds?.height ?? 0}`);
+}
+
+/** Mount only after the shell connection and any smoke-test player are ready. */
+export async function initializeDesktop(mount: () => void = () => {}): Promise<void> {
   if (!isDesktop()) return;
   await connect('desktop_connection');
-  if (!connection?.smoke) return;
+  if (!connection?.smoke) {
+    mount();
+    return;
+  }
 
   // This is a real page-origin HTTP round trip, not a Rust HTTP proxy or readiness probe.
   const path = '/v1/players';
@@ -90,6 +104,8 @@ export async function initializeDesktop(): Promise<void> {
       await createActivePlayer('Desktop board smoke');
       window.history.replaceState({}, '', '/analysis');
     }
+    mount();
+    if (connection.smoke_board) await checkDesktopBoard();
     await invoke('smoke_complete', { origin, path, status: response.status });
   } catch (error) {
     const reason = String(error).replaceAll(connection.token, '[redacted]');
