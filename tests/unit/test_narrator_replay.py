@@ -17,6 +17,17 @@ from benchmarks.narrator import replay_grounding
 from benchmarks.narrator.replay_grounding import ISSUE_EXAMPLE, WRONG_SIDE, replay
 
 
+def test_checked_out_archive_matches_the_port_manifest() -> None:
+    root = replay_grounding.ROOT
+    manifest = (root / "benchmarks/narrator/PORTED.md").read_text(encoding="utf-8")
+    rows = [line for line in manifest.splitlines() if line.startswith("| `benchmarks/")]
+    assert rows
+    for row in rows:
+        name, before, here = (cell.strip().strip("`") for cell in row.strip("|").split("|"))
+        expected = before if here == "the same" else here
+        assert hashlib.sha256((root / name).read_bytes()).hexdigest() == expected, name
+
+
 def test_the_replay_rejects_only_the_classified_true_rejections() -> None:
     result = replay()
     assert result.accepted_before == 5966
