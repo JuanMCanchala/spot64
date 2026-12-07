@@ -46,11 +46,23 @@ def _blockade(p: Ply, blockers: tuple[int, ...]) -> Evidence | None:
     ):
         return None
     assert piece is not None
+    name = chess.piece_name(piece)
+    observation = (
+        f"With {p.san}, {p.side}’s {name} steps in front of "
+        f"{p.opponent}’s passed pawn on {square(pawn)}."
+    )
+    reply = p.following()
+    if reply and reply.move.from_square == pawn and reply.before.is_capture(reply.move):
+        return (
+            reply.index,
+            observation,
+            f"The {name} blocks the straight push to {square(dest)}, but the pawn advances "
+            f"by capturing on {square(reply.move.to_square)} with {reply.san}.",
+        )
     return (
         p.index,
-        f"With {p.san}, {p.side}’s {chess.piece_name(piece)} steps in front of "
-        f"{p.opponent}’s passed pawn on {square(pawn)}.",
-        f"The pawn needs {square(dest)} to advance, and a pawn can only capture diagonally.",
+        observation,
+        f"The pawn cannot move straight to {square(dest)} while the {name} stands there.",
     )
 
 
@@ -133,7 +145,7 @@ def _advance(p: Ply, *, require_support: bool, favoured: chess.Color) -> Evidenc
             reply.index,
             obs,
             f"{reply.san} puts {p.opponent}’s {chess.piece_name(blocker.piece_type)} "
-            f"on {square(next_square)}, blocking the pawn’s next step.",
+            f"on {square(next_square)}, blocking the pawn’s straight push.",
         )
     if side != favoured:
         return None

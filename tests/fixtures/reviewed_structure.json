@@ -10,7 +10,7 @@
     "expected": [
       3,
       "With 11...Bd6, Black’s bishop steps in front of White’s passed pawn on d5.",
-      "The pawn needs d6 to advance, and a pawn can only capture diagonally."
+      "The pawn cannot move straight to d6 while the bishop stands there."
     ]
   },
   {
@@ -186,7 +186,7 @@
     "expected": [
       5,
       "With 28...e3+, Black advances a passed pawn to e3 under the protection of the rook on e8.",
-      "29. Ke2 puts White’s king on e2, blocking the pawn’s next step."
+      "29. Ke2 puts White’s king on e2, blocking the pawn’s straight push."
     ]
   },
   {
@@ -296,7 +296,7 @@
     "expected": [
       2,
       "With 34. Kd4, White’s king steps in front of Black’s passed pawn on d5.",
-      "The pawn needs d4 to advance, and a pawn can only capture diagonally."
+      "The pawn cannot move straight to d4 while the king stands there."
     ]
   },
   {
@@ -310,7 +310,7 @@
     "expected": [
       2,
       "With 40. Ba4, White’s bishop steps in front of Black’s passed pawn on a5.",
-      "The pawn needs a4 to advance, and a pawn can only capture diagonally."
+      "The pawn cannot move straight to a4 while the bishop stands there."
     ]
   },
   {
@@ -506,7 +506,7 @@
     "expected": [
       12,
       "With 29...Ne6, Black’s knight steps in front of White’s passed pawn on e5.",
-      "The pawn needs e6 to advance, and a pawn can only capture diagonally."
+      "The pawn cannot move straight to e6 while the knight stands there."
     ]
   },
   {

@@ -1,6 +1,9 @@
 """Real group members and look-alikes for the board-checked structure readings."""
 
+import hashlib
 import json
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 from typing import TypedDict
 
@@ -8,6 +11,7 @@ import chess
 import pytest
 
 from spot64.explanations.reviewed_structure import GROUPS, find
+from tests.fixtures import replay_reviewed_structure as archive
 
 
 class Example(TypedDict):
@@ -86,12 +90,12 @@ def test_same_blockade_for_either_colour_only_on_a_passed_pawn() -> None:
     assert find(8, white, 50) == (
         1,
         "With 1. Bd3, White’s bishop steps in front of Black’s passed pawn on d4.",
-        "The pawn needs d3 to advance, and a pawn can only capture diagonally.",
+        "The pawn cannot move straight to d3 while the bishop stands there.",
     )
     assert find(8, black, -50) == (
         1,
         "With 1...Bd6, Black’s bishop steps in front of White’s passed pawn on d5.",
-        "The pawn needs d6 to advance, and a pawn can only capture diagonally.",
+        "The pawn cannot move straight to d6 while the bishop stands there.",
     )
     assert find(8, white, -50) is None
     neighbour = snapshots("7k/8/6B1/8/3p4/2P5/8/K7 w - - 0 1", "g6d3")
@@ -107,9 +111,87 @@ def test_only_the_first_twelve_plies_are_displayed() -> None:
     assert find(8, boards[1:], 100) is not None
 
 
+@pytest.mark.parametrize("group", [8, 26, 50])
+def test_blockaded_pawn_advances_by_capturing(group: int) -> None:
+    boards = snapshots("7k/8/6B1/8/3p4/2N5/8/K7 w - - 0 1", "g6d3 d4c3")
+    assert find(group, boards, 100) == (
+        2,
+        "With 1. Bd3, White’s bishop steps in front of Black’s passed pawn on d4.",
+        "The bishop blocks the straight push to d3, but the pawn advances "
+        "by capturing on c3 with 1...dxc3.",
+    )
+    assert find(group, boards[:2], 100) == (
+        1,
+        "With 1. Bd3, White’s bishop steps in front of Black’s passed pawn on d4.",
+        "The pawn cannot move straight to d3 while the bishop stands there.",
+    )
+
+
+def test_king_blocks_only_the_push_in_archive_position_29246() -> None:
+    # A group 53 look-alike for the group 26 king blockade.
+    boards = snapshots(
+        "b1k4r/p7/P5pp/1Bp2p2/3b2q1/2Q2PB1/1PP3KP/4R3 w - - 4 28",
+        "c3d3 f5f4 e1e7 c8b8 b5c4 a8f3 d3f3 g4f3 g2f3 f4g3",
+    )
+    assert find(26, boards, 123) == (
+        10,
+        "With 32. Kxf3, White’s king steps in front of Black’s passed pawn on f4.",
+        "The king blocks the straight push to f3, but the pawn advances "
+        "by capturing on g3 with 32...fxg3.",
+    )
+
+
 def test_seventh_rank_capture_with_queens_is_not_a_rook_ending() -> None:
     case = next(r for r in CASES if r["group"] == 12 and r["expected"])
     boards = snapshots(case["fen"], case["pv"])[:6]
     assert boards[-1].queens
     assert find(12, boards, case["cp_white"]) is not None
     assert find(22, boards, case["cp_white"]) is None
+
+
+@pytest.mark.parametrize("changed", [archive.ASSIGNMENTS, archive.SPLIT, archive.PACKET])
+def test_replay_rejects_changed_csv_or_packet(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, changed: str
+) -> None:
+    # Position 144 has no fixture. Moving it out of group 23 used to lose one miss.
+    for name, original, edited in [
+        (archive.ASSIGNMENTS, "position_id,component\n144,23\n", "position_id,component\n144,27\n"),
+        (archive.SPLIT, "game_id,group\n1,2\n", "game_id,group\n1,3\n"),
+        (
+            archive.PACKET,
+            "Book annotation</b> · Position 144",
+            "Book annotation</b> · Position 145",
+        ),
+    ]:
+        monkeypatch.setitem(
+            archive.INPUT_SHA256, name, hashlib.sha256(original.encode()).hexdigest()
+        )
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes((edited if name == changed else original).encode())
+    with pytest.raises(ValueError, match=f"{Path(changed).name}: expected SHA-256"):
+        archive.replay(tmp_path)
+
+
+def test_replay_rejects_a_committed_registry_change_still_in_wal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in (archive.ASSIGNMENTS, archive.SPLIT, archive.PACKET):
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"")
+        monkeypatch.setitem(archive.INPUT_SHA256, name, hashlib.sha256(b"").hexdigest())
+    path = tmp_path / archive.REGISTRY
+    with closing(sqlite3.connect(path)) as writer:
+        writer.execute("PRAGMA journal_mode=WAL")
+        writer.execute("CREATE TABLE engine_settings(config TEXT)")
+        writer.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        original_file = path.read_bytes()
+        monkeypatch.setitem(
+            archive.INPUT_SHA256, archive.REGISTRY, hashlib.sha256(writer.serialize()).hexdigest()
+        )
+        writer.execute("INSERT INTO engine_settings VALUES ('{}')")
+        writer.commit()
+        assert path.read_bytes() == original_file
+        with pytest.raises(ValueError, match="registry.sqlite: expected SHA-256"):
+            archive.replay(tmp_path)
