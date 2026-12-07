@@ -15,7 +15,8 @@ from spot64.chess.games.models import Game
 from spot64.chess.positions.models import Position
 from spot64.explanations.assembly import run_with_explanation_provider
 from spot64.explanations.board_lines import ScoredLine, scored_legal_lines
-from spot64.explanations.reviewed_theme import reviewed_idea_for_line
+from spot64.explanations.group_lines import MoveIdea
+from spot64.explanations.reviewed_theme import assess_reviewed_position, idea_for_assessed_line
 from spot64.explanations.reviewed_voice import generate_reviewed_claim, reviewed_claim
 from spot64.explanations.validator import GroundedExplanationValidationError
 from spot64.explanations.voice import NarratorVoice
@@ -190,13 +191,22 @@ def _branch_read(fen: str, branch: Branch, claim: ExplanationClaim | None) -> Re
 async def _review_claims(
     comparison: ReviewComparison, local_provider: LLMExplanationProvider | None
 ) -> dict[Branch, ExplanationClaim]:
-    # Finish both engine checks before starting the shared narrator deadline.
-    ideas: dict[Branch, WeakSquare] = {}
-    for branch in (comparison.played, comparison.preferred):
-        if branch is not None and branch.score_cp is not None:
-            idea = await reviewed_idea_for_line(comparison.fen, branch.moves, branch.score_cp)
-            if idea is not None:
-                ideas[branch] = idea
+    # Both branches start on the same board. Classify it once, then check
+    # each branch using only its own score and moves.
+    scored = [
+        (branch, branch.score_cp)
+        for branch in (comparison.played, comparison.preferred)
+        if branch is not None and branch.score_cp is not None and abs(branch.score_cp) >= 50
+    ]
+    if not scored:
+        return {}
+    board = chess.Board(comparison.fen)
+    assessment = await assess_reviewed_position(board)
+    ideas: dict[Branch, WeakSquare | MoveIdea] = {}
+    for branch, score in scored:
+        idea = idea_for_assessed_line(board, branch.moves, score, assessment)
+        if idea is not None:
+            ideas[branch] = idea
     if not ideas:
         return {}
     templates = {

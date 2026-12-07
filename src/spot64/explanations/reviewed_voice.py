@@ -1,4 +1,4 @@
-"""Word one board-checked weak-square idea without changing its replay or meaning."""
+"""Word a board-checked idea while preserving its evidence and replay."""
 
 from collections.abc import Mapping
 from typing import Protocol
@@ -7,6 +7,7 @@ import httpx
 from chess_lesson_spec import ExplanationClaim
 
 from spot64.explanations.assembly import run_with_explanation_provider
+from spot64.explanations.group_lines import MoveIdea
 from spot64.explanations.slots import Slot, SlotCatalogue
 from spot64.explanations.validator import GroundedExplanationValidationError, render_slot_text
 from spot64.explanations.voice import NarratorVoice, with_voice
@@ -61,34 +62,51 @@ _FRAMES: dict[NarratorVoice, tuple[str, ...]] = {
 }
 
 
-def reviewed_claim(idea: ReviewedWeakSquare, evidence_ref: str) -> ExplanationClaim:
+_MOVE_FRAMES: dict[NarratorVoice, tuple[str, ...]] = {
+    "coach": (
+        "{observation} What does that change? {consequence}",
+        "Look at the move. {observation} {consequence}",
+    ),
+    "terse": ("{observation} {consequence}", "{observation}\n{consequence}"),
+    "playful": (
+        "Spot the idea? {observation} {consequence}",
+        "{observation} Now follow the pieces. {consequence}",
+    ),
+}
+
+
+def reviewed_claim(idea: ReviewedWeakSquare | MoveIdea, evidence_ref: str) -> ExplanationClaim:
     return ExplanationClaim(
         text=idea.explanation(), evidence_ref=evidence_ref, line=idea.line, disclosure_level=1
     )
 
 
 async def generate_reviewed_claim(
-    idea: ReviewedWeakSquare,
+    idea: ReviewedWeakSquare | MoveIdea,
     evidence_ref: str,
     provider: LLMExplanationProvider,
     voice: NarratorVoice,
 ) -> ExplanationClaim:
     """Use the selected provider and voice. Only a checked frame can replace the lead."""
-    values = {
-        "actor": f"{idea.side}’s {idea.piece} on {idea.origin}",
-        "entry": f"the {idea.colour} square {idea.square}",
-        "move": idea.move,
-        "effect": idea.consequence,
-        "cover": (
-            f"After that move, no {idea.defender.lower()} pawn guards {idea.square}, "
-            "and none can reach a square that guards it just by moving straight ahead."
-        ),
-    }
+    if isinstance(idea, MoveIdea):
+        values = {"observation": idea.observation, "consequence": idea.consequence}
+        frames = _MOVE_FRAMES[voice]
+    else:
+        values = {
+            "actor": f"{idea.side}’s {idea.piece} on {idea.origin}",
+            "entry": f"the {idea.colour} square {idea.square}",
+            "move": idea.move,
+            "effect": idea.consequence,
+            "cover": (
+                f"After that move, no {idea.defender.lower()} pawn guards {idea.square}, "
+                "and none can reach a square that guards it just by moving straight ahead."
+            ),
+        }
+        frames = _FRAMES[voice]
     # The model cites one prompt-local item. The caller owns the actual
     # evidence ID and replay moves, including the plies before the entry.
     ref = "idea"
     slots = SlotCatalogue({ref: {name: Slot(name, value, "") for name, value in values.items()}})
-    frames = _FRAMES[voice]
     prompt = (
         'Return one claim with evidence_ref "idea", line [], certainty "observed", '
         "disclosure_level 1. Choose one of the two texts below and copy it exactly, "
@@ -126,7 +144,7 @@ async def generate_reviewed_claim(
 
 
 async def voice_reviewed_idea(
-    idea: ReviewedWeakSquare,
+    idea: ReviewedWeakSquare | MoveIdea,
     evidence_ref: str,
     *,
     local_provider: LLMExplanationProvider | None = None,

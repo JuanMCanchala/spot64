@@ -269,7 +269,7 @@ async def test_stalled_local_chat_returns_the_verified_template_without_a_second
         (_DISPLAYED, 24, 346, 1),  # similar advantage, different group
         (_DISPLAYED, 25, -346, 1),  # engines favour opposite sides
         (_DISPLAYED, None, None, 1),  # SF11 unavailable
-        (["g4d1"], 25, 346, 0),  # supported root, but no entry in the displayed line
+        (["g4d1"], 25, 346, 1),  # supported root, but no entry in the displayed line
     ],
 )
 async def test_unsupported_theme_keeps_the_whole_factual_explanation(

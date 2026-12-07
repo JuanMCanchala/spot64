@@ -5,7 +5,8 @@ import chess
 import pytest
 from chess_lesson_spec import ExplanationClaim
 
-from spot64.explanations.reviewed_voice import voice_reviewed_idea
+from spot64.explanations.group_lines import MoveIdea
+from spot64.explanations.reviewed_voice import generate_reviewed_claim, voice_reviewed_idea
 from spot64.explanations.settings import LocalNarratorProvider
 from spot64.explanations.voice import NARRATOR_VOICES, NarratorVoice
 from spot64.providers.llm import ExplanationRequest, GeneratedExplanation, LLMProviderError
@@ -48,6 +49,22 @@ class ChooseWording:
                 ),
             )
         )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("voice", NARRATOR_VOICES)
+@pytest.mark.parametrize("index", [0, 1])
+async def test_each_voice_keeps_the_two_verified_facts_and_the_cited_moves(
+    voice: NarratorVoice, index: int
+) -> None:
+    idea = MoveIdea(
+        "White advances the passed pawn from e5 to e6.",
+        "The rook on e1 still protects the pawn along the open squares behind it.",
+        ("e5e6",),
+    )
+    claim = await generate_reviewed_claim(idea, "played", ChooseWording(index), voice)
+    assert idea.observation in claim.text and idea.consequence in claim.text
+    assert claim.line == idea.line and claim.evidence_ref == "played"
 
 
 @pytest.mark.asyncio
