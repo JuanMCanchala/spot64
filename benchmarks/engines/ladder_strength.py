@@ -469,8 +469,6 @@ def main(argv: list[str] | None = None) -> int:
         "--level", type=int, action="append", help="Run only this level (repeatable)"
     )
     args = parser.parse_args(argv)
-    if args.resume is not None:
-        refuse_stored(args.resume, args.resume.with_suffix(".md"))
     if args.summarise is not None:
         summary = args.summarise.with_suffix(".md")
         refuse_stored(summary)
@@ -487,16 +485,20 @@ def main(argv: list[str] | None = None) -> int:
     config.results_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
     results = args.resume or config.results_dir / f"ladder_strength_{stamp}.jsonl"
+    summary = results.with_suffix(".md")
+    log_path = config.results_dir / f"ladder_strength_{stamp}.log"
+    refuse_stored(results, summary, log_path)
+    if not manifest_path(results).exists():
+        refuse_stored(manifest_path(results))
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(message)s",
         handlers=[
             logging.StreamHandler(sys.stdout),
-            logging.FileHandler(config.results_dir / f"ladder_strength_{stamp}.log"),
+            logging.FileHandler(log_path),
         ],
     )
     asyncio.run(run_levels(config, levels, results))
-    summary = results.with_suffix(".md")
     summary.write_text(summarise(results), encoding="utf-8")
     LOG.info("Results: %s; summary: %s", results, summary)
     return 0

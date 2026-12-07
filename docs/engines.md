@@ -289,6 +289,7 @@ These results were recorded before the project moved to this repository; the com
 Run 3c32f49e7444, commit 2b640f76e914, profile
 `config/engines/linux/arasan.toml`; the full record is
 `benchmarks/engines/results/ladder_strength_20261127_231952.md`.
+[Rebuild the summary from the stored games](../benchmarks/engines/PORTED.md).
 
 | Level | `UCI_Elo` sent | Anchor | W-D-L | Score | Estimated Elo vs Stockfish (95%) |
 | --- | --- | --- | --- | --- | --- |
@@ -443,9 +444,11 @@ Measured on 2026-11-25 (`benchmarks/engines/results/results_20261125_224843.json
 | Obsidian dev-16.15 | GPL-3.0 | yes | yes | no | none | 2-18-4 / 1-4-20 / 2-5-3 / 25-25-1 / 1-22-18 | 4 | 17 / not reported |
 | Koivisto 9.2 | GPL-3.0 | yes | **no** | no | none | 17 / 17 / 27 / 33 / 1 | 17 | 19 / 27 |
 
-Re-run: `uv run python -m benchmarks.engines.compare_engines benchmarks/engines/engines.toml`
-(`--resume <results.jsonl>` continues an interrupted run and appends to that file. The benchmark tools refuse a file that git tracks; work on a copy.) Engines whose binary
-is missing are recorded as "not installed".
+Start a new comparison with `uv run python -m benchmarks.engines.compare_engines benchmarks/engines/engines.toml`.
+The configuration names Windows executables. Missing binaries are recorded as
+"not installed". Use `--resume <results.jsonl>` only for an interrupted run
+with the same configuration and binaries. The benchmark refuses to append to
+a tracked file.
 
 ## Engine compatibility set
 
@@ -874,12 +877,11 @@ Stockfish 18 through the same probe (`variants_probe_20261128_002924.jsonl`,
 commit `ee61d81`, profile `config/engines/compat/linux/stockfish-18.toml`):
 every position is `not declared` ("Stockfish 18 declares no UCI_Variant option") and no search starts.
 
-Re-run:
+For a new measurement with the current code and installed engines:
 
 ```
 taskset -c 32-39 uv run python -m benchmarks.engines.variants_probe benchmarks/engines/variants_probe_linux.toml
 uv run python -m benchmarks.engines.variants_probe benchmarks/engines/variants_probe_linux_stockfish.toml
-uv run python -m benchmarks.engines.variants_probe --summarise RESULTS.jsonl
 ```
 
 A run writes `variants_probe_<UTC stamp>.jsonl`, its `.manifest.json` and a
@@ -892,7 +894,8 @@ digest over them and every position, and the python-chess version. Its digest,
 manifest and records alone and re-checks every PV's legality from the
 recorded FEN and moves. `tests/unit/test_variants_probe.py` covers the
 `not declared` path and the legality check with a scripted UCI engine
-(`tests/fixtures/engines/fake_variant_uci.py`).
+(`tests/fixtures/engines/fake_variant_uci.py`). To replay the archived summaries,
+follow the [copy and summarise commands](../benchmarks/engines/PORTED.md).
 
 ### What Spot64 lacks for variants
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 
@@ -12,14 +13,17 @@ def refuse_stored(*paths: Path) -> None:
         real = path.resolve()
         if real.is_file() and real.stat().st_nlink > 1:
             raise SystemExit(f"{path} has multiple hard links. Work on a copy.")
-        tracked = real.parent.is_dir() and (
-            subprocess.run(
-                ["git", "ls-files", "--error-unmatch", "--", real.name],
-                cwd=real.parent,
-                capture_output=True,
-                check=False,
-            ).returncode
-            == 0
-        )
-        if tracked:
-            raise SystemExit(f"{path} is a stored record (tracked by git). Work on a copy.")
+        if not real.parent.is_dir():
+            continue
+        entries = subprocess.run(
+            ["git", "ls-files", "-z", "--", f":(icase,literal){real.name}"],
+            cwd=real.parent,
+            capture_output=True,
+            check=False,
+        ).stdout
+        for name in os.fsdecode(entries).split("\0"):
+            if not name:
+                continue
+            entry = real.parent / name
+            if name == real.name or (entry.exists() and real.exists() and entry.samefile(real)):
+                raise SystemExit(f"{path} is a stored record (tracked by git). Work on a copy.")

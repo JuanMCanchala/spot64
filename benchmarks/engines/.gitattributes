@@ -1,0 +1,5 @@
+# Keep the bytes listed in PORTED.md on every checkout.
+results/.gitignore text eol=lf
+results/*.jsonl text eol=lf
+results/*.manifest.json text eol=lf
+results/*.md text eol=lf

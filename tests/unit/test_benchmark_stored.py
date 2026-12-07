@@ -39,3 +39,21 @@ def test_an_untracked_hard_link_cannot_modify_a_tracked_file(repo: Path) -> None
     alias.hardlink_to(repo / "stored.jsonl")
     with pytest.raises(SystemExit, match="hard links"):
         refuse_stored(alias)
+
+
+def test_case_variant_uses_the_underlying_file(repo: Path) -> None:
+    variant = repo / "STORED.jsonl"
+    if variant.exists():
+        with pytest.raises(SystemExit, match="stored record"):
+            refuse_stored(variant)
+    else:
+        variant.write_text("{}\n")
+        refuse_stored(variant)
+
+
+def test_git_pathspec_characters_in_filenames_are_literal(repo: Path) -> None:
+    tracked = repo / "record[1].md"
+    tracked.touch()
+    subprocess.run(["git", "add", "--", tracked.name], cwd=repo, check=True)
+    with pytest.raises(SystemExit, match="stored record"):
+        refuse_stored(tracked)

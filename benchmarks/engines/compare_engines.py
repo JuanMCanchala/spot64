@@ -217,18 +217,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("config", type=Path)
     parser.add_argument("--resume", type=Path, help="Existing results JSONL to continue")
     args = parser.parse_args(argv)
-    if args.resume is not None:
-        refuse_stored(args.resume, args.resume.with_suffix(".md"))
     config = load_config(args.config)
     config.results_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
     results = args.resume or config.results_dir / f"results_{stamp}.jsonl"
+    summary = results.with_suffix(".md")
+    log_path = config.results_dir / f"compare_engines_{stamp}.log"
+    refuse_stored(results, summary, log_path)
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(message)s",
         handlers=[
             logging.StreamHandler(sys.stdout),
-            logging.FileHandler(config.results_dir / f"compare_engines_{stamp}.log"),
+            logging.FileHandler(log_path),
         ],
     )
     done = done_keys(results)
@@ -238,7 +239,6 @@ def main(argv: list[str] | None = None) -> int:
             await run_engine(entry, config, results, done)
 
     asyncio.run(run_all())
-    summary = results.with_suffix(".md")
     summary.write_text(summarise(results, config), encoding="utf-8")
     LOG.info("Results: %s; summary: %s", results, summary)
     return 0

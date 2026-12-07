@@ -669,6 +669,7 @@ def main(argv: list[str] | None = None) -> int:
         config.results_dir.mkdir(parents=True, exist_ok=True)
         stamp = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
         results = config.results_dir / f"variants_probe_{stamp}.jsonl"
+        refuse_stored(results, manifest_path(results), results.with_suffix(".md"))
         asyncio.run(run_probe(config, results))
     summary = results.with_suffix(".md")
     summary.write_text(summarise(results), encoding="utf-8")

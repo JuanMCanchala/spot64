@@ -2,6 +2,28 @@
 
 These records were made before the project moved to this repository. The commits, file digests and branches they name belong to the earlier repository, so they are not in this history and may differ from the files here. No measurement changed. A changed digest below means edits of these kinds only: the project's name, paths, ticket references, and one sentence that the edits had broken. The notes name `~/.local/opt/engines/MANIFEST.md`, a file on the recording machine that is not in this repository; `benchmarks/engines/linux-builds.md` lists the builds. "This branch" and "the runner branch" in the notes are branches of the earlier repository.
 
+Git checks out the files in the table with LF line endings so their on-disk
+SHA-256 matches on Windows and Linux. The raw JSONL records and manifests
+keep the names used at measurement time. In particular, the Linux runs used
+`SCAN64_ENGINE_POOL_BATCH_CONCURRENCY` in the earlier repository. The
+hand-written notes use its current name, `SPOT64_ENGINE_POOL_BATCH_CONCURRENCY`.
+
+To rebuild a historical ladder or variants summary without starting an engine,
+copy the JSONL **and its matching manifest** to a scratch directory. Keep both
+filenames. From the repository root, for example:
+
+```sh
+scratch=$(mktemp -d)
+records=benchmarks/engines/results
+cp "$records/ladder_strength_20261127_231952.jsonl" "$records/ladder_strength_20261127_231952.manifest.json" "$scratch/"
+uv run python -m benchmarks.engines.ladder_strength --summarise "$scratch/ladder_strength_20261127_231952.jsonl"
+cp "$records/variants_probe_20261128_002851.jsonl" "$records/variants_probe_20261128_002851.manifest.json" "$scratch/"
+uv run python -m benchmarks.engines.variants_probe --summarise "$scratch/variants_probe_20261128_002851.jsonl"
+```
+
+Each command writes a Markdown summary next to the copy. Use the same steps
+with `variants_probe_20261128_002924` for the Stockfish control.
+
 Limits of these records:
 
 - `compat_20261127_150931`, `compat_20261127_172455` and `compat_20261127_201411` record no commit, dirty flag, profile digest or binary digest.
