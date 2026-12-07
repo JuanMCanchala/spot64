@@ -458,7 +458,7 @@ To exercise the Settings grant, two voices and revocation with a real local mode
 | `{eval_before}`, `{eval_after}` | signed pawn units, learner's view (`+8.50 pawns`), or `mate in 2 for the learner` / `for the opponent` | the evaluation is not `unknown` |
 | `{eval_diff}` | `8.90 pawns` | `evaluation_difference_cp` is set and positive |
 | `{line:L}` | a reference to the candidate (`the continuation after 3.Bxg5`) with the full line retained as evidence | line `L` is in the evidence item's `line_ids` |
-| `{move:L:N}` | SAN of ply N of line L | one bare move per variation across the explanation, including aliases such as `{first:L}`. Event slots can explain later plies and the line remains available for replay. |
+| `{move:L:N}` | SAN of ply N of line L | one bare move per variation across the explanation, including aliases such as `{first:L}`. A claim can name a later move when its event slot explains that same ply. The full line remains available for replay. |
 | `{capture:K}` | `Bxg5 captures the black queen on g5` | the move captures |
 | `{check:K}` / `{mate:K}` | `Bb5+ gives check` / `Qh4# is checkmate` | the move checks / mates |
 | `{threat:K}` | `Nd5 attacks the undefended black queen on c7 and black rook on a8` | the move's `new_threats` is not empty |

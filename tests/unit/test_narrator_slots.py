@@ -91,6 +91,12 @@ def test_bare_moves_in_separate_claims_still_form_a_variation() -> None:
         validate_generated_explanation(generated, context)
 
 
+def test_a_fact_on_another_ply_does_not_explain_a_move_list() -> None:
+    assert _reason("Consider {move:L1:1}, then {move:L1:2}. Later {capture:L1:3}.") == (
+        "unsupported_claim"
+    )
+
+
 @pytest.mark.parametrize(
     "texts",
     [
@@ -114,6 +120,8 @@ def test_an_illustrative_move_can_be_followed_by_an_explained_reply() -> None:
     line_id = reply.split(":")[1]
     rendered = _render(f"Consider {{move:{line_id}:1}}. In reply, {{{reply}}}.")
     assert slots[reply].value in rendered
+    named_reply = _render(f"In {{line:{line_id}}}, consider {{move:{line_id}:2}}: {{{reply}}}.")
+    assert slots[reply].value in named_reply
 
 
 def test_the_catalogue_renders_values_from_the_facts() -> None:

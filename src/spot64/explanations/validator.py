@@ -39,6 +39,7 @@ from spot64.explanations.facts import (
 )
 from spot64.explanations.slots import (
     SLOT_TOKEN,
+    Slot,
     SlotCatalogue,
     chess_words_outside_slots,
     prose_outside_slots,
@@ -157,14 +158,9 @@ def validate_generated_explanation(
             claims.append(claim)
         else:
             text = render_slot_text(claim.text, context.slots, claim.evidence_ref)
-            slots = context.slots.slots_for(claim.evidence_ref)
-            for name in slot_names(claim.text):
-                kind = name.partition(":")[0]
-                if kind in {"move", "first", "played", "best"}:
-                    bare_moves.add(slots[name].moves)
-                elif kind == "line":
-                    # The line reference names only its first move in prose.
-                    bare_moves.add(slots[name].moves[:1])
+            bare_moves.update(
+                _unexplained_moves(claim.text, context.slots.slots_for(claim.evidence_ref))
+            )
             update: dict[str, Any] = {"text": text}
             if not claim.line:
                 update["line"] = slot_citation(
@@ -180,6 +176,23 @@ def validate_generated_explanation(
     if any(moves[:ply] in bare_moves for moves in bare_moves for ply in range(1, len(moves))):
         raise _reject("unsupported_claim", "lists moves without explaining them")
     return Explanation(text=" ".join(claim.text for claim in claims), claims=claims)
+
+
+def _unexplained_moves(text: str, slots: Mapping[str, Slot]) -> set[tuple[str, ...]]:
+    """Named moves without a verified event on the same ply in this claim."""
+    named = set()
+    explained = set()
+    for name in slot_names(text):
+        kind = name.partition(":")[0]
+        moves = slots[name].moves
+        if kind in {"move", "first", "played", "best"}:
+            named.add(moves)
+        elif kind == "line":
+            # The line reference names only its first move in prose.
+            named.add(moves[:1])
+        elif kind in {"capture", "check", "mate", "threat", "promotion", "castle"}:
+            explained.add(moves)
+    return named - explained
 
 
 def _unquoted_evidence_ref(
