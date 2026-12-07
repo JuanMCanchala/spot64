@@ -572,6 +572,20 @@ def test_comparisons_replay_the_mate_they_explain() -> None:
             result = validate_generated_explanation(GeneratedExplanation(claims=(claim,)), context)
             assert result.claims[0].line == tuple(mate)
 
+    equivalent = "In the continuation after {first:line-1}, {mate:line-1:3}."
+    for words in (event, equivalent):
+        claim = _claim(f"{score} {words}", COMPARISON_EVIDENCE_ID, tuple(other[:1]))
+        result = validate_generated_explanation(GeneratedExplanation(claims=(claim,)), context)
+        assert result.claims[0].line == tuple(mate)
+        assert result.claims[0].text.endswith("In the continuation after 1.Kc6, Qa1# is checkmate.")
+
+    # The last sentence sets the subject even when the claim replays the earlier mate.
+    following = _claim("It ends when {mate:line-1:3}.", COMPARISON_EVIDENCE_ID, tuple(mate))
+    for preceding in (score, f"{event} {score}"):
+        prior = _claim(preceding, COMPARISON_EVIDENCE_ID, tuple(other[:1]))
+        with pytest.raises(GroundedExplanationValidationError, match="different variations"):
+            validate_generated_explanation(GeneratedExplanation(claims=(prior, following)), context)
+
 
 @pytest.mark.parametrize("position", sorted(POSITIONS))
 def test_comparison_slot_types_agree_with_the_named_candidate(position: str) -> None:

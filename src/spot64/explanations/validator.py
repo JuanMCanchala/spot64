@@ -142,6 +142,7 @@ def validate_generated_explanation(
     evidence_by_id = _evidence_by_id(context.evidence)
     claims: list[ExplanationClaim] = []
     bare_moves: set[tuple[str, ...]] = set()
+    previous_candidate: str | None = None
     for claim in generated.claims:
         if context.slots is not None:
             claim = _unquoted_evidence_ref(claim, evidence_by_id)
@@ -158,9 +159,8 @@ def validate_generated_explanation(
             claims.append(claim)
         else:
             text = render_slot_text(claim.text, context.slots, claim.evidence_ref)
-            bare_moves.update(
-                _unexplained_moves(claim.text, context.slots.slots_for(claim.evidence_ref))
-            )
+            slots = context.slots.slots_for(claim.evidence_ref)
+            bare_moves.update(_unexplained_moves(claim.text, slots))
             line = slot_citation(
                 claim.text,
                 context.slots,
@@ -168,6 +168,8 @@ def validate_generated_explanation(
                 context.verified_lines.get(claim.evidence_ref, ()),
                 claim.line,
             )
+            if context.slots.combined:
+                previous_candidate = _board_subject(claim.text, slots, previous_candidate)
             claims.append(claim.model_copy(update={"text": text, "line": line}))
 
     # One illustrative bare move per variation. A different candidate is
@@ -191,13 +193,45 @@ _SCORE_STATEMENT = re.compile(
 # with another candidate's score, arbitrary prose may refer back to that
 # candidate even across a full stop ("Its first move is ...").
 _INDEPENDENT_BOARD_STATEMENT = re.compile(
-    r"(?:consider\s+)?\{(?:first|move|line)\}"
+    r"(?:(?:consider|try|another\s+option\s+is|an\s+alternative\s+is)\s+)?\{(?:first|move|line)\}"
     r"|\{(?:first|move|label)\}\s+scores\s+\{(?:eval|diff)\}"
-    r"|\{label\}\s+starts\s+with\s+\{(?:first|move)\}"
-    r"|(?:in\s+\{(?:line|label)\}\s*,\s*)?"
+    r"|\{label\}\s+starts\s+with\s+\{(?:first|move)\}(?:\s+and\s+scores\s+\{(?:eval|diff)\})?"
+    r"|(?:(?:in\s+(?:\{(?:line|label)\}|the\s+continuation\s+after\s+\{(?:first|move)\})"
+    r"|after\s+\{(?:first|move)\})\s*,\s*)?"
     r"\{(?:capture|check|mate|threat|promotion|castle|outcome|balance|checks|end|factor)\}",
     re.IGNORECASE,
 )
+
+
+def _board_statements(text: str) -> list[str]:
+    return [part.strip() for part in re.split(r"[.!?;]", text) if part.strip()]
+
+
+def _names_own_subject(statement: str) -> bool:
+    shape = SLOT_TOKEN.sub(lambda m: "{" + m["name"].partition(":")[0] + "}", statement)
+    return _INDEPENDENT_BOARD_STATEMENT.fullmatch(shape) is not None
+
+
+def _board_subject(text: str, slots: Mapping[str, Slot], previous: str | None) -> str | None:
+    """Follow the subject in display order, even when the provider starts a new claim."""
+    for statement in _board_statements(text):
+        candidates = {
+            slots[name].citation[0] for name in slot_names(statement) if slots[name].citation
+        }
+        if not candidates:
+            continue
+        if len(candidates) > 1:
+            raise _reject("unsupported_claim", "one statement names different variations")
+        # A transition needs an explicit new subject. The citation check
+        # separately requires the facts in each claim to fit its replay.
+        if (
+            previous
+            and previous not in candidates
+            and not (_SCORE_STATEMENT.fullmatch(statement) or _names_own_subject(statement))
+        ):
+            raise _reject("unsupported_claim", "subject refers to different variations")
+        (previous,) = candidates
+    return previous
 
 
 def _comparison_replay_names(text: str) -> set[str]:
@@ -205,16 +239,12 @@ def _comparison_replay_names(text: str) -> set[str]:
     score_names: set[str] = set()
     board_names: set[str] = set()
     independent = True
-    for part in re.split(r"[.!?;]", text):
-        statement = part.strip()
-        if not statement:
-            continue
+    for statement in _board_statements(text):
         if _SCORE_STATEMENT.fullmatch(statement):
             score_names.update(slot_names(statement))
         else:
             board_names.update(slot_names(statement))
-            shape = SLOT_TOKEN.sub(lambda m: "{" + m["name"].partition(":")[0] + "}", statement)
-            if not _INDEPENDENT_BOARD_STATEMENT.fullmatch(shape):
+            if not _names_own_subject(statement):
                 independent = False
     return board_names if independent else board_names | score_names
 

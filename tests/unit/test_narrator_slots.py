@@ -207,6 +207,7 @@ def test_citation_reaches_the_explained_reply(
         "{label:line-2} scores {eval:line-2} and starts with {first:line-2}.",
         "{label:line-2} scores {eval:line-2}. Its first move is {first:line-2}.",
         "{label:line-1} scores {eval:line-1}; consider {first:line-2}.",
+        "{label:line-1} scores {eval:line-1}. Another option is {first:line-2}.",
     ],
 )
 def test_comparison_keeps_the_supplied_candidate_when_both_are_cited(text: str) -> None:
@@ -238,6 +239,31 @@ def test_score_and_move_with_a_shared_subject_need_the_same_candidate(text: str)
         validate_generated_explanation(
             GeneratedExplanation(claims=(claim,)), board_slot_grounding(facts)
         )
+
+
+@pytest.mark.parametrize("combined", [True, False])
+@pytest.mark.parametrize("bridge", ["", " Look again."])
+def test_candidate_subject_carries_across_claims(combined: bool, bridge: str) -> None:
+    facts = _board_facts("start", 3)
+    first, second = facts.lines[:2]
+    ref = COMPARISON_EVIDENCE_ID if combined else first.line_id
+    opening = _claim("{label:line-1} scores {eval:line-1}." + bridge, ref, first.uci[:1])
+    context = board_slot_grounding(facts)
+    for line, words, valid in (
+        (second, "Its first move is {first:line-2}.", False),
+        (first, "Its first move is {first:line-1}.", True),
+        (second, "Another option is {first:line-2}.", True),
+        (second, "{label:line-2} starts with {first:line-2} and scores {diff:line-2}.", True),
+    ):
+        ref = COMPARISON_EVIDENCE_ID if combined else line.line_id
+        following = _claim(words, ref, line.uci[:1])
+        pair = GeneratedExplanation(claims=(opening, following))
+        if valid:
+            result = validate_generated_explanation(pair, context)
+            assert [claim.line for claim in result.claims] == [first.uci[:1], line.uci[:1]]
+        else:
+            with pytest.raises(GroundedExplanationValidationError, match="different variations"):
+                validate_generated_explanation(pair, context)
 
 
 @pytest.mark.parametrize(
