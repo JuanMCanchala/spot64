@@ -53,15 +53,15 @@ describe('desktop failure screen', () => {
     expect(screen.getByText('Application connected')).toBeInTheDocument();
   });
 
-  it('copies both the raw message and the log path on request', async () => {
+  it('copies the database diagnosis with the process status and log path', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
     try {
-      render(<DesktopHost initialError={stopped} />);
+      render(<DesktopHost initialError={{ kind: 'database', message: 'The server stopped during start: signal: 9 (SIGKILL)', logPath: '/tmp/spot64 test/logs/server.log' }} />);
       fireEvent.click(screen.getByText('Technical details'));
       await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Copy' })); });
-      expect(writeText).toHaveBeenCalledWith('Process exited\nLog file: /tmp/spot64/server.log');
+      expect(writeText).toHaveBeenCalledWith('Start-up failure: database\nThe server stopped during start: signal: 9 (SIGKILL)\nLog file: /tmp/spot64 test/logs/server.log');
       expect(screen.getByRole('status')).toHaveTextContent('Technical details copied.');
     } finally {
       if (original) Object.defineProperty(navigator, 'clipboard', original);

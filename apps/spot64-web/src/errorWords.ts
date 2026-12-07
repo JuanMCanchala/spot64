@@ -41,7 +41,7 @@ export function startupFailure(error: unknown): StartupFailure {
 }
 
 export function startupDetails(failure: StartupFailure): string {
-  return `${failure.message}\n${failure.logPath ? `Log file: ${failure.logPath}` : 'Log location unavailable'}`;
+  return `Start-up failure: ${failure.kind}\n${failure.message}\n${failure.logPath ? `Log file: ${failure.logPath}` : 'Log location unavailable'}`;
 }
 
 const codeAdvice: Record<string, string> = {
