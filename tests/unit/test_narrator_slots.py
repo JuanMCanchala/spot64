@@ -372,12 +372,12 @@ def _render_each_slot(
     line: tuple[str, ...] = (),
 ) -> str:
     # Every slot can render, but a single narration may not enumerate a PV.
-    by_ply: dict[int, list[str]] = {}
-    for name in slots:
+    by_group_and_ply: dict[tuple[str | None, int], list[str]] = {}
+    for name, slot in slots.items():
         ply = int(name.rsplit(":", 1)[1]) if name.startswith("move:") else 1
-        by_ply.setdefault(ply, []).append(name)
+        by_group_and_ply.setdefault((slot.group, ply), []).append(name)
     rendered = []
-    for names in by_ply.values():
+    for names in by_group_and_ply.values():
         text = " ".join(f"Consider {{{name}}}." for name in names)
         assert slot_names(text) == names
         generated = GeneratedExplanation(claims=(_claim(text, evidence_id, line),))

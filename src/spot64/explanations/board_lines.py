@@ -538,6 +538,10 @@ def _points(value: int) -> str:
 
 def _board_line_slots(board: chess.Board, line: BoardLineFacts) -> list[Slot]:
     lid, k = line.line_id, line.rank
+
+    def outcome_slot(kind: str, value: str) -> Slot:
+        return Slot(f"{kind}:{lid}", value, "", phrase=True, cite=line.uci)
+
     slots = [
         Slot(f"label:{lid}", f"line {k}", "", phrase=True),
         Slot(
@@ -566,7 +570,7 @@ def _board_line_slots(board: chess.Board, line: BoardLineFacts) -> list[Slot]:
         change = f"over line {k} the side to move loses {_points(-outcome.material_change)}"
     else:
         change = f"over line {k} the material balance does not change"
-    slots.append(Slot(f"outcome:{lid}", change, "", line.uci, phrase=True))
+    slots.append(outcome_slot("outcome", change))
     advantage = outcome.material_at_end.learner_advantage
     if advantage == 0:
         balance = f"at the end of line {k} material is equal"
@@ -575,23 +579,15 @@ def _board_line_slots(board: chess.Board, line: BoardLineFacts) -> list[Slot]:
         balance = (
             f"at the end of line {k} the side to move is {direction} {_points(abs(advantage))}"
         )
-    slots.append(Slot(f"balance:{lid}", balance, "", line.uci, phrase=True))
+    slots.append(outcome_slot("balance", balance))
     if outcome.checks_by_side_to_move:
         n = outcome.checks_by_side_to_move
         times = "once" if n == 1 else f"{n} times"
-        slots.append(
-            Slot(
-                f"checks:{lid}",
-                f"the side to move gives check {times} in line {k}",
-                "",
-                line.uci,
-                phrase=True,
-            )
-        )
+        slots.append(outcome_slot("checks", f"the side to move gives check {times} in line {k}"))
     if outcome.ends_in_checkmate:
-        slots.append(Slot(f"end:{lid}", f"line {k} ends in checkmate", "", line.uci, phrase=True))
+        slots.append(outcome_slot("end", f"line {k} ends in checkmate"))
     elif outcome.ends_in_stalemate:
-        slots.append(Slot(f"end:{lid}", f"line {k} ends in stalemate", "", line.uci, phrase=True))
+        slots.append(outcome_slot("end", f"line {k} ends in stalemate"))
     slots += factor_slots(
         line.factors,
         side=SIDE_TO_MOVE,
@@ -600,7 +596,7 @@ def _board_line_slots(board: chess.Board, line: BoardLineFacts) -> list[Slot]:
         lead=f"in line {k}, ",
     )
     # Every slot of the line is listed under the line and links a claim to it.
-    slots = [replace(slot, group=lid, cite=None if slot.moves else line.uci[:1]) for slot in slots]
+    slots = [replace(slot, group=lid, cite=slot.citation or line.uci[:1]) for slot in slots]
     slots += line_slots(lid, board, line.uci, line.moves, mover_words=_BOARD_MOVERS)
     return slots
 

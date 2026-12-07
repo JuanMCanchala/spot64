@@ -24,6 +24,7 @@ from spot64.explanations.board_lines import (
     board_lines_request,
     board_narrator_system_prompt,
     board_slot_catalogue,
+    board_slot_grounding,
     build_board_lines_facts,
     claim_line_id,
     numbered_san,
@@ -527,6 +528,28 @@ def test_mate_in_two_takes_priority_over_an_attacked_pawn() -> None:
     (claim,) = template_board_explanation(facts).claims
     assert "checkmate" in claim.text
     assert claim.line == tuple(pv)
+
+
+def test_comparisons_replay_the_mate_they_explain() -> None:
+    board = chess.Board("8/k1p5/8/2K5/8/8/8/1Q6 w - - 0 1")
+    mate = ["c5c6", "a7a6", "b1a1"]
+    other = ["b1b2", "c7c6", "c5c6", "a7a6", "b2b6"]
+    analysis = EngineAnalysis(
+        raw_result=[{"pv": mate, "score_mate": 2}, {"pv": other, "score_mate": 3}]
+    )
+    facts = build_board_lines_facts(board, scored_legal_lines(board, analysis))
+    context = board_slot_grounding(facts)
+    event = "In {line:line-1}, {mate:line-1:3}."
+    score = "{label:line-2}: {eval:line-2}."
+    for text in (f"{event} {score}", f"{score} {event}"):
+        claim = _claim(text, COMPARISON_EVIDENCE_ID, tuple(other[:1]))
+        result = validate_generated_explanation(GeneratedExplanation(claims=(claim,)), context)
+        assert result.claims[0].line == tuple(mate)
+        assert claim_line_id(result.claims[0], facts) == "line-1"
+
+    both_mates = _claim("{mate:line-1:3}. {mate:line-2:5}.", COMPARISON_EVIDENCE_ID, ())
+    with pytest.raises(GroundedExplanationValidationError, match="different variations"):
+        validate_generated_explanation(GeneratedExplanation(claims=(both_mates,)), context)
 
 
 @pytest.mark.parametrize("piece", ["queen", "rook", "bishop", "knight"])

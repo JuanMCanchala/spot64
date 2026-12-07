@@ -591,14 +591,17 @@ def _claim_slots(claim: Any, context: GroundedExplanationContext) -> list[dict[s
     records = []
     for name in slot_names(claim.text):
         slot = listed.get(name)
-        records.append(
-            {
-                "evidence_ref": claim.evidence_ref,
-                "name": name,
-                "value": slot.value if slot is not None else None,
-                "moves": list(slot.moves) if slot is not None else [],
-            }
-        )
+        record = {
+            "evidence_ref": claim.evidence_ref,
+            "name": name,
+            "value": slot.value if slot is not None else None,
+            "moves": list(slot.moves) if slot is not None else [],
+        }
+        # A mate clause explicitly states checkmate. Older raw records retain
+        # their original text-based result classification.
+        if slot is not None and name.startswith("mate:"):
+            record["stated_result"] = "mate"
+        records.append(record)
     return records
 
 
@@ -971,7 +974,8 @@ def slot_coverage(slots: Sequence[dict[str, Any]], facts: KeyFacts) -> float:
     stated = (
         _states_move(facts.played, text, moves),
         _states_move(facts.key_move, text, moves),
-        any(re.search(rf"\b{re.escape(word)}", lowered) for word in facts.result),
+        any(slot.get("stated_result") in facts.result for slot in listed)
+        or any(re.search(rf"\b{re.escape(word)}", lowered) for word in facts.result),
     )
     return sum(stated) / len(stated)
 

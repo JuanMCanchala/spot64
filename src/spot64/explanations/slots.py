@@ -378,43 +378,26 @@ def move_event_slots(key: str, move: MoveFacts, moves: tuple[str, ...]) -> list[
     from the line start up to and including this move.
     """
     san = move.san
+
+    def event(kind: str, value: str) -> Slot:
+        return Slot(f"{kind}:{key}", value, "", moves[-1:], cite=moves)
+
     slots = []
     if move.captures is not None:
-        slots.append(
-            Slot(
-                f"capture:{key}",
-                f"{san} captures {piece_phrase(move.captures)}",
-                "",
-                moves,
-            )
-        )
+        slots.append(event("capture", f"{san} captures {piece_phrase(move.captures)}"))
     if move.checkmate:
-        slots.append(Slot(f"mate:{key}", f"{san} is checkmate", "", moves))
+        slots.append(event("mate", f"{san} is checkmate"))
     elif move.check:
-        slots.append(Slot(f"check:{key}", f"{san} gives check", "", moves))
+        slots.append(event("check", f"{san} gives check"))
     if move.new_threats:
         targets = _joined(
             f"{threat.colour} {threat.piece} on {threat.square}" for threat in move.new_threats
         )
-        slots.append(
-            Slot(
-                f"threat:{key}",
-                f"{san} attacks the undefended {targets}",
-                "",
-                moves,
-            )
-        )
+        slots.append(event("threat", f"{san} attacks the undefended {targets}"))
     if move.promotion is not None:
-        slots.append(
-            Slot(
-                f"promotion:{key}",
-                f"{san} promotes to a {move.promotion}",
-                "",
-                moves,
-            )
-        )
+        slots.append(event("promotion", f"{san} promotes to a {move.promotion}"))
     if move.castling is not None:
-        slots.append(Slot(f"castle:{key}", f"{san} castles {move.castling}", "", moves))
+        slots.append(event("castle", f"{san} castles {move.castling}"))
     return slots
 
 
@@ -451,7 +434,15 @@ def line_slots(
     for move in moves:
         prefix = full[: move.ply]
         slots.append(
-            Slot(f"move:{line_id}:{move.ply}", move.san, "", prefix, group=line_id, listed=False)
+            Slot(
+                f"move:{line_id}:{move.ply}",
+                move.san,
+                "",
+                prefix[-1:],
+                group=line_id,
+                listed=False,
+                cite=prefix,
+            )
         )
         who = (mover_words or {}).get(move.mover, "")
         slots += [

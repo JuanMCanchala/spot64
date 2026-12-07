@@ -177,17 +177,23 @@ def validate_generated_explanation(
     return Explanation(text=" ".join(claim.text for claim in claims), claims=claims)
 
 
+_MOVE_EVENTS = {"capture", "check", "mate", "threat", "promotion", "castle"}
+_BOARD_FACTS = _MOVE_EVENTS | {"outcome", "balance", "checks", "end", "factor"}
+
+
 def _unexplained_moves(text: str, slots: Mapping[str, Slot]) -> set[tuple[str, ...]]:
     """Named moves without a verified event on the same ply in this claim."""
     named = set()
     explained = set()
     for name in slot_names(text):
         kind = name.partition(":")[0]
-        moves = slots[name].moves
-        if kind in {"move", "first", "played", "best", "line"}:
-            named.add(moves)
-        elif kind in {"capture", "check", "mate", "threat", "promotion", "castle"}:
-            explained.add(moves)
+        slot = slots[name]
+        if kind == "line":
+            named.add(slot.moves)
+        elif kind in {"move", "first", "played", "best"}:
+            named.add(slot.citation)
+        elif kind in _MOVE_EVENTS:
+            explained.add(slot.citation)
     return named - explained
 
 
@@ -219,16 +225,36 @@ def slot_citation(
     ]
     if not cited:
         return supplied
-    # A shared opening move cannot by itself justify switching away from a
-    # later cited event. Keep the deepest witness on each distinct variation.
-    ancestors = {slot.citation[:ply] for slot in cited for ply in range(1, len(slot.citation))}
-    witnesses = (slot for slot in cited if slot.citation not in ancestors)
+    # Scores and labels supply context. The replay must demonstrate the
+    # board facts and individual later plies the claim actually describes.
+    proofs = [
+        slot.citation
+        for slot in cited
+        if slot.name.partition(":")[0] in _BOARD_FACTS
+        or (slot.name.startswith("move:") and len(slot.citation) > 1)
+    ]
+    if proofs:
+        deepest = max(proofs, key=len)
+        if all(_is_prefix(proof, deepest) for proof in proofs):
+            cited = [slot for slot in cited if _is_prefix(deepest, slot.citation)]
+        elif evidence_id in catalogue.combined:
+            # The engine pane links a comparison claim to exactly one candidate.
+            raise _reject(
+                "unsupported_claim", "one replay cannot demonstrate facts on different variations"
+            )
+        else:
+            # Lesson evidence can explain both the played and preferred moves.
+            cited = [slot for slot in cited if slot.citation in proofs]
+    else:
+        # In a comparison, prefer the candidate named in the prose over a
+        # candidate whose evaluation is mentioned only as a reference.
+        cited = [slot for slot in cited if slot.moves] or cited
 
-    def priority(slot: Slot) -> tuple[bool, int, bool]:
+    def priority(slot: Slot) -> tuple[bool, int]:
         same_branch = _is_prefix(supplied, slot.citation) or _is_prefix(slot.citation, supplied)
-        return same_branch, len(slot.citation), bool(slot.moves)
+        return same_branch, len(slot.citation)
 
-    required = max(witnesses, key=priority).citation
+    required = max(cited, key=priority).citation
     return supplied if _is_prefix(required, supplied) else required
 
 
