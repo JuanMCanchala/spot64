@@ -412,7 +412,7 @@ test('explains the engine lines and highlights the moves a claim cites', async (
   const opening = claims.getByRole('button', { name: `Line 1: ${first.text}` });
   await opening.click();
   await expect(opening).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('heading', { name: 'Analysis Board' }).hover();
+  await engine.getByLabel('Line 2 evaluation +0.35').hover();
   await expect(engine.locator('[data-cited="true"]')).toHaveText(
     explanation.lines[0].moves.slice(0, first.moves.length).map(move => move.san),
   );

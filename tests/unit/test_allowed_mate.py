@@ -209,6 +209,30 @@ async def test_grounded_explanation_and_sound_lesson(case: dict[str, Any]) -> No
             await TemplateExplanationProvider().explain(diagnosis, evidence)
 
 
+@pytest.mark.asyncio
+async def test_mating_continuation_with_and_without_the_original_board() -> None:
+    _, evidence = evidence_for(CASES[1])
+    proof = next(item for item in evidence if item.payload.get("blunder_type") == "allowed_mate")
+    diagnosis = Diagnosis(primary=CODE, confidence=1.0, evidence_refs=[proof.evidence_id])
+    provider = TemplateExplanationProvider()
+    modern = await provider.explain(diagnosis, evidence)
+    board = chess.Board(proof.payload["before_fen"])
+    for move in modern.claims[0].line:
+        board.push_uci(move)
+    assert board.is_checkmate()
+
+    proof.payload["before_fen"] = chess.STARTING_FEN
+    with pytest.raises(ExplanationTemplateError):
+        await provider.explain(diagnosis, evidence)
+
+    del proof.payload["before_fen"]
+    legacy = await provider.explain(diagnosis, evidence)
+    line = allowed_mate_line(proof.payload)
+    assert line and len(line) == 3
+    assert f"The engine's mating line is: {' '.join(line)}." in legacy.text
+    assert not legacy.claims
+
+
 @pytest.mark.parametrize(
     "bad_line,bad_mate", [(["b3b4"], 1), (["b3b2"], 2), (["not-a-move"], 1), (["b3b2"], 4), ([], 1)]
 )

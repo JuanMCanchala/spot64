@@ -99,9 +99,15 @@ def _allowed_mate_text(payload: Mapping[str, Any], code: str) -> str:
     line = allowed_mate_line(payload)
     if line is None:
         raise ExplanationTemplateError("The engine line does not prove the claimed checkmate")
+    # Older evidence can prove mate from the reply position alone. Keep its
+    # verified SAN continuation in the form the lesson reader already opens.
+    if payload.get("before_fen") is None:
+        threat = f"The engine's mating line is: {' '.join(line)}."
+    else:
+        threat = f"The threat starts with {line[0]}."
     return (
         f"After {played_move}, you allow the opponent a forced mate in {mate_in}. "
-        f"The threat starts with {line[0]}. Look for a move that keeps your king safe."
+        f"{threat} Look for a move that keeps your king safe."
     )
 
 
@@ -252,9 +258,17 @@ class TemplateExplanationProvider:
         matched = _matched_evidence(diagnosis, evidence)
         payload = matched.payload
         text = render(payload, diagnosis.primary)
-        if diagnosis.primary == "threat_processing.allowed_mate":
-            before = chess.Board(payload["before_fen"])
-            played = before.parse_san(payload["played_move"])
+        if (
+            diagnosis.primary == "threat_processing.allowed_mate"
+            and payload.get("before_fen") is not None
+        ):
+            try:
+                before = chess.Board(payload["before_fen"])
+                played = before.push_san(payload["played_move"])
+            except ValueError as error:
+                raise ExplanationTemplateError("The played move cannot be replayed") from error
+            if before != chess.Board(payload["after_fen"]):
+                raise ExplanationTemplateError("The played move does not reach the mating line")
             claim = ExplanationClaim(
                 text=text,
                 evidence_ref=matched.evidence_id,
