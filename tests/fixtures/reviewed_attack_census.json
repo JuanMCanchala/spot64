@@ -1,0 +1,33 @@
+{
+  "config_sha256": "74890847be2ef5633291e3898cff621ea129b67dd9d563f7fb9c25e446522c90",
+  "inputs_sha256": {
+    "registry.sqlite": "3242e77fb699e83d71da99d83551682f99f12d43d6286e8e30138d85e6607f75",
+    "coach-experiment-v1/game_split.csv": "41690f370e9bfcc5ccbad8bbc8e4b471c161403f8cfed50a42631b17824b8294",
+    "factor-clusters-v1/signed-score-patterns/half-pawn/big-cluster/four-tests/explore-56/assignments.csv": "c3778db9d755a48ac521432d7bf7d47f6644532bd6d8070245d127c75369e2c1"
+  },
+  "engine": {
+    "name": "Stockfish 11 64 POPCNT",
+    "sha256": "4d3ae69a83fe356e9a20e33bbbebbec839e7f122e9048d4a182c0a21f1049474",
+    "depth": 12,
+    "threads": 1,
+    "hash_mib": 16,
+    "multipv": 1,
+    "fresh_hash": true,
+    "contempt": 0,
+    "python_chess": "1.11.2"
+  },
+  "positive_positions": {
+    "2": [6779, 29947],
+    "6": [40074],
+    "7": [7828],
+    "9": [1463, 16681, 19050, 29064, 41971, 44662],
+    "20": [27270],
+    "32": [10511, 20774],
+    "37": [9735],
+    "38": [14001],
+    "40": [35331, 36543],
+    "44": [2061, 13502, 21403, 31459, 40608, 44246],
+    "51": [2535, 2683, 2684, 2693, 7180, 7181, 7290, 8732, 9285, 12882, 13768, 23295, 26792, 26839, 30535, 30894, 37464, 40693, 43443],
+    "52": [42779]
+  }
+}
