@@ -554,6 +554,8 @@ def test_comparisons_replay_the_mate_they_explain() -> None:
 
     for text in (
         "In {line:line-2}, {mate:line-1:3}.",
+        "{label:line-2} scores {eval:line-2} and ends when {mate:line-1:3}.",
+        "{label:line-2} ({eval:line-2}) ends when {mate:line-1:3}.",
         "In {label:line-2}, {mate:line-1:3}. {label:line-2}: {eval:line-2}.",
         "{mate:line-1:3}. Consider {line:line-2}.",
         "Consider {first:line-2}. {outcome:line-1}.",
@@ -562,6 +564,12 @@ def test_comparisons_replay_the_mate_they_explain() -> None:
         claim = _claim(text, COMPARISON_EVIDENCE_ID, tuple(other[:1]))
         with pytest.raises(GroundedExplanationValidationError, match="different variations"):
             validate_generated_explanation(GeneratedExplanation(claims=(claim,)), context)
+
+    for score_text in ("{label:line-2} ({eval:line-2}).", "{label:line-2} scores {eval:line-2}."):
+        for text in (f"{score_text} {event}", f"{event} {score_text}"):
+            claim = _claim(text, COMPARISON_EVIDENCE_ID, tuple(other[:1]))
+            result = validate_generated_explanation(GeneratedExplanation(claims=(claim,)), context)
+            assert result.claims[0].line == tuple(mate)
 
 
 @pytest.mark.parametrize("position", sorted(POSITIONS))

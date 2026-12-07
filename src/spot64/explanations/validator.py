@@ -179,11 +179,11 @@ def validate_generated_explanation(
 
 _MOVE_EVENTS = {"capture", "check", "mate", "threat", "promotion", "castle"}
 _BOARD_FACTS = _MOVE_EVENTS | {"outcome", "balance", "checks", "end", "factor"}
-# "Line 2: +0.3" is a score annotation. A separate occurrence of "Line 2"
-# still names that variation even when its score is quoted elsewhere.
-_LABELED_SCORE = re.compile(
-    r"\{\s*label:(?P<line>[\w-]+)\s*\}\s*(?:(?:scores|is scored at|is)\s+|[:=]\s*)?"
-    r"(?P<score>\{\s*(?:eval|diff):(?P=line)\s*\})",
+# Match an entire score annotation in the unrendered template. Anything else
+# in the statement can give the label or score a role in the board assertion.
+_SCORE_STATEMENT = re.compile(
+    r"(?:\{\s*label:(?P<line>[\w-]+)\s*\}\s*(?:(?:scores|is scored at|is)\s+|[:=]\s*)?)?"
+    r"(?P<paren>\()?\s*\{\s*(?:eval|diff):(?(line)(?P=line)|[\w-]+)\s*\}\s*(?(paren)\))",
     re.IGNORECASE,
 )
 
@@ -236,12 +236,13 @@ def slot_citation(
     if comparison:
         # An engine comparison has one clickable variation. Only a candidate's
         # score and the label identifying that score can refer elsewhere.
-        named = set(slot_names(_LABELED_SCORE.sub(r"\g<score>", text)))
-        proofs = [
-            slot.citation
-            for slot in cited
-            if slot.name in named and not slot.name.startswith(("eval:", "diff:"))
-        ]
+        named = {
+            name
+            for statement in re.split(r"[.!?;]", text)
+            if not _SCORE_STATEMENT.fullmatch(statement.strip())
+            for name in slot_names(statement)
+        }
+        proofs = [slot.citation for slot in cited if slot.name in named]
     else:
         proofs = [
             slot.citation
