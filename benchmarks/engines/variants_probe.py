@@ -54,6 +54,7 @@ import chess
 import chess.engine
 import chess.variant
 
+from benchmarks.stored import refuse_stored
 from spot64.providers.engine.config import EngineConfig, EngineProfile, load_engine_profile
 from spot64.providers.engine.uci import line_from_info, startup_options
 from spot64.providers.stockfish.identity import engine_identity
@@ -660,6 +661,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.summarise is not None:
         results = args.summarise
+        refuse_stored(results.with_suffix(".md"))
     else:
         if args.config is None:
             parser.error("config is required unless --summarise is given")
@@ -667,9 +669,10 @@ def main(argv: list[str] | None = None) -> int:
         config.results_dir.mkdir(parents=True, exist_ok=True)
         stamp = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
         results = config.results_dir / f"variants_probe_{stamp}.jsonl"
+        refuse_stored(results, manifest_path(results), results.with_suffix(".md"))
         asyncio.run(run_probe(config, results))
     summary = results.with_suffix(".md")
-    summary.write_text(summarise(results), encoding="utf-8")
+    summary.write_text(summarise(results), encoding="utf-8", newline="\n")
     print(f"Results: {shown(results)}; summary: {shown(summary)}")
     return 0
 
