@@ -529,6 +529,19 @@ def test_mate_in_two_takes_priority_over_an_attacked_pawn() -> None:
     assert claim.line == tuple(pv)
 
 
+@pytest.mark.parametrize("piece", ["queen", "rook", "bishop", "knight"])
+def test_promotion_names_the_piece_that_replaces_the_pawn(piece: str) -> None:
+    board = chess.Board("8/P7/7k/8/7q/8/8/6K1 w - - 0 1")
+    uci = "a7a8" + chess.piece_symbol(chess.PIECE_NAMES.index(piece))
+    analysis = EngineAnalysis(raw_result=[{"pv": [uci], "score_cp": 0}])
+    facts = build_board_lines_facts(board, scored_legal_lines(board, analysis))
+    (claim,) = template_board_explanation(facts).claims
+    assert claim.text == f"1.{board.san(board.parse_uci(uci))} promotes the pawn to a {piece}."
+    assert claim.line == (uci,)
+    board.push_uci(uci)
+    assert chess.piece_name(board.piece_type_at(chess.A8)) == piece
+
+
 def test_unfinished_exchange_does_not_turn_into_a_material_loss_lesson() -> None:
     board = chess.Board()
     pv = "e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 d2d4 e5d4".split()

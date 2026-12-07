@@ -705,6 +705,8 @@ def _line_claim(board: chess.Board, line: BoardLineFacts) -> ExplanationClaim:
     elif outcome.ends_in_stalemate:
         text = f"The continuation after {first} ends in stalemate."
         witness = line.uci
+    elif move.promotion:
+        text = f"{first} promotes the pawn to a {move.promotion}."
     elif outcome.first_move_threats:
         target = outcome.first_move_threats[0]
         text = f"{first} attacks the undefended {target.piece} on {target.square}."

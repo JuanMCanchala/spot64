@@ -43,6 +43,7 @@ from spot64.explanations.slots import (
     chess_words_outside_slots,
     prose_outside_slots,
     render,
+    slot_names,
 )
 from spot64.learning.evidence.composer import PIECE_VALUES, line_material_gain
 from spot64.learning.evidence.models import Evidence
@@ -139,6 +140,7 @@ def validate_generated_explanation(
 
     evidence_by_id = _evidence_by_id(context.evidence)
     claims: list[ExplanationClaim] = []
+    bare_moves: set[tuple[str, ...]] = set()
     for claim in generated.claims:
         if context.slots is not None:
             claim = _unquoted_evidence_ref(claim, evidence_by_id)
@@ -155,6 +157,14 @@ def validate_generated_explanation(
             claims.append(claim)
         else:
             text = render_slot_text(claim.text, context.slots, claim.evidence_ref)
+            slots = context.slots.slots_for(claim.evidence_ref)
+            for name in slot_names(claim.text):
+                kind = name.partition(":")[0]
+                if kind in {"move", "first", "played", "best"}:
+                    bare_moves.add(slots[name].moves)
+                elif kind == "line":
+                    # The line reference names only its first move in prose.
+                    bare_moves.add(slots[name].moves[:1])
             update: dict[str, Any] = {"text": text}
             if not claim.line:
                 update["line"] = slot_citation(
@@ -165,17 +175,10 @@ def validate_generated_explanation(
                 )
             claims.append(claim.model_copy(update=update))
 
-    if context.slots is not None:
-        # The UI presents consecutive claims together. Their boundary is not
-        # an explanation of why the next move follows.
-        wording = " ".join(claim.text for claim in generated.claims)
-        if re.search(
-            r"\{\s*move:([\w-]+):\d+\s*\}[^\w{}]*(?:(?:then|followed by|and)\b[^\w{}]*)?"
-            r"\{\s*move:\1:\d+\s*\}",
-            wording,
-            re.IGNORECASE,
-        ):
-            raise _reject("unsupported_claim", "lists moves without explaining them")
+    # One illustrative bare move per variation. A different candidate is
+    # fine, and a grounded clause can explain any further ply on the line.
+    if any(moves[:ply] in bare_moves for moves in bare_moves for ply in range(1, len(moves))):
+        raise _reject("unsupported_claim", "lists moves without explaining them")
     return Explanation(text=" ".join(claim.text for claim in claims), claims=claims)
 
 

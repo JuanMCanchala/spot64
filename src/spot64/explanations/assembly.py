@@ -192,7 +192,7 @@ def slot_rules(names: str, example: str) -> str:
     """The slot instructions NARRATOR_SYSTEM_PROMPT and BOARD_NARRATOR_SYSTEM_PROMPT share."""
     return (
         f"Use exact listed slots for chess facts, e.g. {names}. Each expands to a complete "
-        "fact. Explain the idea and cite an illustrative move. The player can open the line.\n"
+        "fact. Name one illustrative move per line. Use fact slots to explain later moves.\n"
         "- Outside slots use plain words. Omit moves, squares, pieces, colours, numbers "
         "and evaluations unless explicitly allowed as plain words.\n"
         "- Name a cause only through a {factor:...} slot. With no factor slot, name no "

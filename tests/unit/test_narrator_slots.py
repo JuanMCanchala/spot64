@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import dataclasses
 import random
+from collections.abc import Mapping
 from typing import Any
 
 import chess
@@ -25,6 +26,7 @@ from spot64.explanations.board_lines import (
 from spot64.explanations.facts import build_narrator_facts
 from spot64.explanations.slots import (
     CHESS_PROSE,
+    Slot,
     SlotCatalogue,
     lesson_slot_catalogue,
     numbered_san,
@@ -87,6 +89,31 @@ def test_bare_moves_in_separate_claims_still_form_a_variation() -> None:
     )
     with pytest.raises(GroundedExplanationValidationError, match="lists moves"):
         validate_generated_explanation(generated, context)
+
+
+@pytest.mark.parametrize(
+    "texts",
+    [
+        ["{move:line-1:1}; in reply {move:line-1:2}; and then {move:line-1:3}."],
+        ["{first:line-1}, then {move:line-1:2}."],
+        ["{line:line-1}.", "In reply, consider {move:line-1:2}."],
+    ],
+)
+def test_board_move_lists_are_recognised_from_the_cited_plies(texts: list[str]) -> None:
+    context = board_slot_grounding(_board_facts("king_pawn", 3))
+    generated = GeneratedExplanation(claims=tuple(_claim(text, "line-1") for text in texts))
+    with pytest.raises(GroundedExplanationValidationError, match="lists moves"):
+        validate_generated_explanation(generated, context)
+
+
+def test_an_illustrative_move_can_be_followed_by_an_explained_reply() -> None:
+    context, evidence_id = _context()
+    assert context.slots is not None
+    slots = context.slots.slots_for(evidence_id)
+    reply = next(name for name in slots if name.startswith("capture:L") and name.endswith(":2"))
+    line_id = reply.split(":")[1]
+    rendered = _render(f"Consider {{move:{line_id}:1}}. In reply, {{{reply}}}.")
+    assert slots[reply].value in rendered
 
 
 def test_the_catalogue_renders_values_from_the_facts() -> None:
@@ -293,6 +320,26 @@ def _pushed(board: chess.Board, move: chess.Move) -> chess.Board:
     return after
 
 
+def _render_each_slot(
+    context: GroundedExplanationContext,
+    evidence_id: str,
+    slots: Mapping[str, Slot],
+    line: tuple[str, ...] = (),
+) -> str:
+    # Every slot can render, but a single narration may not enumerate a PV.
+    by_ply: dict[int, list[str]] = {}
+    for name in slots:
+        ply = int(name.rsplit(":", 1)[1]) if name.startswith("move:") else 1
+        by_ply.setdefault(ply, []).append(name)
+    rendered = []
+    for names in by_ply.values():
+        text = " ".join(f"Consider {{{name}}}." for name in names)
+        assert slot_names(text) == names
+        generated = GeneratedExplanation(claims=(_claim(text, evidence_id, line),))
+        rendered.append(validate_generated_explanation(generated, context).text)
+    return " ".join(rendered)
+
+
 @pytest.mark.asyncio
 async def test_slots_render_and_the_template_floor_holds_on_3000_fuzzed_positions() -> None:
     rng = random.Random(386)
@@ -305,12 +352,8 @@ async def test_slots_render_and_the_template_floor_holds_on_3000_fuzzed_position
         facts = build_narrator_facts(diagnosis, [evidence], fen)
         catalogue = lesson_slot_catalogue(facts)
         slots = catalogue.slots_for("ev_fuzz")
-        text = " ".join(f"Consider {{{name}}}." for name in slots)
-        assert slot_names(text) == list(slots)
         context = assembly._grounding_context(facts, [evidence], fen)
-        rendered = validate_generated_explanation(
-            GeneratedExplanation(claims=(_claim(text, "ev_fuzz"),)), context
-        ).text
+        rendered = _render_each_slot(context, "ev_fuzz", slots)
         assert "{" not in rendered and "}" not in rendered
         for slot in slots.values():
             assert slot.value
@@ -335,11 +378,8 @@ def test_every_board_slot_renders_on_every_recorded_position(position: str) -> N
     context = board_slot_grounding(facts)
     assert context.slots is not None
     for evidence_id, slots in context.slots.by_evidence.items():
-        text = " ".join(f"Consider {{{name}}}." for name in slots)
         line = facts.lines[0].uci[:1] if evidence_id == COMPARISON_EVIDENCE_ID else ()
-        rendered = validate_generated_explanation(
-            GeneratedExplanation(claims=(_claim(text, evidence_id, line),)), context
-        ).text
+        rendered = _render_each_slot(context, evidence_id, slots, line)
         assert "{" not in rendered
         for slot in slots.values():
             assert slot.value.lower() in rendered.lower()
