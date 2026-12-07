@@ -149,6 +149,50 @@ def test_seventh_rank_capture_with_queens_is_not_a_rook_ending() -> None:
     assert find(22, boards, case["cp_white"]) is None
 
 
+@pytest.mark.parametrize("group", [19, 24])
+@pytest.mark.parametrize("side", [chess.WHITE, chess.BLACK], ids=["white", "black"])
+@pytest.mark.parametrize("can_recapture", [False, True], ids=["discovered-check", "bishop-check"])
+def test_passed_pawn_support_after_a_checking_capture(
+    group: int, side: chess.Color, can_recapture: bool
+) -> None:
+    # On h1 the king is checked by the h8-rook. On c5 only the bishop checks it.
+    fen = (
+        "k6r/8/8/2KP4/8/8/7b/3R4 w - - 0 1"
+        if can_recapture
+        else "k6r/8/8/3P4/8/8/7b/3R3K w - - 0 1"
+    )
+    if side == chess.WHITE:
+        boards = snapshots(fen, "d5d6 h2d6")
+        rook, dest, checking_rook = "d1", "d6", "h8"
+        player, opponent, push, capture = "White", "Black", "1. d6", "1...Bxd6+"
+    else:
+        boards = snapshots(chess.Board(fen).mirror().fen(), "d4d3 h7d3")
+        rook, dest, checking_rook = "d8", "d3", "h1"
+        player, opponent, push, capture = "Black", "White", "1...d3", "2. Bxd3+"
+    recapture = chess.Move.from_uci(rook + dest)
+    checker = dest if can_recapture else checking_rook
+    assert boards[-1].checkers() == chess.SquareSet([chess.parse_square(checker)])
+    assert boards[-1].is_pseudo_legal(recapture)
+    assert boards[-1].is_legal(recapture) == can_recapture
+
+    result = find(group, boards, 100 if side else -100)
+    advance = f"With {push}, {player} advances a passed pawn to {dest}"
+    if can_recapture:
+        assert result == (
+            2,
+            f"{advance} under the protection of the rook on {rook}.",
+            f"{opponent} stops that pawn with {capture}, using the bishop "
+            f"from {'h2' if side else 'h7'} to take it.",
+        )
+    else:
+        assert result == (
+            2,
+            f"{advance}.",
+            f"{opponent} takes it with {capture}, and the rook on {rook} "
+            f"cannot take back without leaving {player}’s king in check.",
+        )
+
+
 @pytest.mark.parametrize("changed", [archive.ASSIGNMENTS, archive.SPLIT, archive.PACKET])
 def test_replay_rejects_changed_csv_or_packet(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, changed: str

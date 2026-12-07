@@ -126,17 +126,28 @@ def _advance(p: Ply, *, require_support: bool, favoured: chess.Color) -> Evidenc
         f"{p.san} brings {p.side}’s pawn to {square(dest)}, with no enemy pawn ahead "
         "on its file or either neighbouring file."
     )
+    reply = p.following()
     if require_support:
+        advance = f"With {p.san}, {p.side} advances a passed pawn to {square(dest)}"
         guard = guards[0]
+        if reply and reply.move.to_square == dest:
+            for candidate in guards:
+                if reply.after.is_legal(chess.Move(candidate, dest)):
+                    guard = candidate
+                    break
+            else:
+                name = "pawn" if guard in support_pawns else "rook"
+                return (
+                    reply.index,
+                    f"{advance}.",
+                    f"{p.opponent} takes it with {reply.san}, and the {name} on {square(guard)} "
+                    f"cannot take back without leaving {p.side}’s king in check.",
+                )
         name = "pawn" if guard in support_pawns else "rook"
-        obs = (
-            f"With {p.san}, {p.side} advances a passed pawn to {square(dest)} "
-            f"under the protection of the {name} on {square(guard)}."
-        )
+        obs = f"{advance} under the protection of the {name} on {square(guard)}."
     finish = _pawn_finish(p, favoured)
     if finish:
         return finish[0], obs, finish[1]
-    reply = p.following()
     next_square = dest + (8 if side else -8)
     if reply and reply.move.to_square == next_square:
         blocker = reply.after.piece_at(next_square)
