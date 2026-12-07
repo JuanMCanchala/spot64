@@ -65,13 +65,16 @@ def _pawn_grab(line: Sequence[Ply], side: bool) -> Lead | None:
         or retreat.src != take.dst
         or not chase.starts_attack(take.dst)
         or retreat.victim
+        or retreat.after.is_check()
         or chase.after.is_attacked_by(side, retreat.dst)
     ):
         return None
+    answer = f"the {take.name} moves to {square(retreat.dst)}"
+    if retreat.attacks(chase.dst):
+        answer = f"from {square(retreat.dst)} the {take.name} attacks the {chase.name} in return"
     return (
         f"{take.side}’s {take.name} takes the pawn on {square(take.dst)} with {take.san}.",
-        f"{chase.side} gains time by attacking it with the {chase.name} ({chase.san}), "
-        f"and the {take.name} moves again, this time to {square(retreat.dst)}.",
+        f"{chase.side}’s {chase.name} attacks the {take.name} with {chase.san}, and {answer}.",
     )
 
 
@@ -206,6 +209,17 @@ def _two_targets(line: Sequence[Ply], side: bool) -> Lead | None:
     )
 
 
+def _fork_recapture(capture: Ply, following: chess.Board) -> str | None:
+    move = following.peek()
+    if move.to_square != capture.dst:
+        return None
+    piece = capture.after.piece_at(move.from_square)
+    assert piece is not None
+    back = Ply(capture.after, following, move, piece)
+    name = chess.piece_name(piece.piece_type)
+    return f"{back.side}’s {name} takes the {capture.name} back with {back.san}."
+
+
 def _exposed_king(line: Sequence[Ply], side: bool) -> Lead | None:
     if len(line) < 3:
         return None
@@ -313,17 +327,22 @@ GROUPS = frozenset(_DETECTORS)
 
 
 def find(group: int, boards: Sequence[chess.Board], cp_white: int) -> tuple[int, str, str] | None:
-    """Return the first complete observation in the displayed legal line."""
+    """Return the observation and the last displayed ply its wording needs."""
     detect = _DETECTORS.get(group)
     if detect is None or not cp_white:
         return None
     line: list[Ply] = []
-    for before, after in zip(boards[:12], boards[1:13]):
+    displayed = boards[:13]
+    for before, after in zip(displayed, displayed[1:]):
         move = after.peek()
         piece = before.piece_at(move.from_square)
         assert piece is not None
         line.append(Ply(before, after, move, piece))
         lead = detect(line, cp_white > 0)
         if lead:
+            next_ply = len(line) + 1
+            if group == 38 and next_ply < len(displayed):
+                if back := _fork_recapture(line[-1], displayed[next_ply]):
+                    return next_ply, lead[0], f"{lead[1].removesuffix('.')} before {back}"
             return len(line), *lead
     return None

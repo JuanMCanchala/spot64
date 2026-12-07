@@ -12,7 +12,7 @@
     "expected": [
       4,
       "Black’s queen takes the pawn on b2 with Qxb2.",
-      "White gains time by attacking it with the rook (Rfb1), and the queen moves again, this time to c2."
+      "White’s rook attacks the queen with Rfb1, and from c2 the queen attacks the rook in return."
     ]
   },
   {
@@ -140,7 +140,7 @@
     "expected": [
       3,
       "White’s king on g1 has pawns on f2 and g2 in front of it.",
-      "The other king is still in the centre on e8, where Re1+ lets the rook check it from e1."
+      "The other king is on e8, where White’s rook checks it from e1 with Re1+."
     ]
   },
   {
@@ -212,7 +212,7 @@
     "expected": [
       5,
       "Black castles (O-O), taking the king from e8 to g8 behind its pawns.",
-      "White can still gain time with h3, attacking the bishop on g4 and sending it to h5."
+      "White attacks the bishop on g4 with h3, and the bishop moves to h5."
     ]
   },
   {
@@ -238,9 +238,9 @@
     "cp_white": -72,
     "pv": "e1g1 e4g3 e2f2 g3f1 g1f1 d8g5 b3d4 e8e3 b1d2 g5e5 d2f3 e5e7",
     "expected": [
-      4,
+      5,
       "Ng3 puts Black’s knight on g3, attacking both the queen on e2 and the rook on f1.",
-      "When the queen moves to f2, the knight takes the rook with Nxf1."
+      "When the queen moves to f2, the knight takes the rook with Nxf1 before White’s king takes the knight back with Kxf1."
     ]
   },
   {

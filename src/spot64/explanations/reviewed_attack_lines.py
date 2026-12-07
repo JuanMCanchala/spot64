@@ -93,8 +93,8 @@ def sheltered_check(line: Sequence[Ply], side: bool) -> Lead | None:
     return (
         f"{check.side}’s king on {square(own)} has pawns on {square(pawns[0])} "
         f"and {square(pawns[1])} in front of it.",
-        f"The other king is still in the centre on {square(king)}, where {check.san} "
-        f"lets the {check.name} check it from {square(check.dst)}.",
+        f"The other king is on {square(king)}, where {check.side}’s {check.name} "
+        f"checks it from {square(check.dst)} with {check.san}.",
     )
 
 
@@ -115,8 +115,8 @@ def castle(line: Sequence[Ply], side: bool) -> Lead | None:
     return (
         f"{tuck.side} castles ({tuck.san}), taking the king from {square(tuck.src)} "
         f"to {square(tuck.dst)} behind its pawns.",
-        f"{attack.side} can still gain time with {attack.san}, attacking the {reply.name} "
-        f"on {square(reply.src)} and sending it to {square(reply.dst)}.",
+        f"{attack.side} attacks the {reply.name} on {square(reply.src)} with {attack.san}, "
+        f"and the {reply.name} moves to {square(reply.dst)}.",
     )
 
 
