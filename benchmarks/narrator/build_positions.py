@@ -34,6 +34,7 @@ from typing import Any
 
 import chess
 
+from benchmarks.stored import refuse_stored
 from spot64.chess.analysis.models import EngineAnalysis
 from spot64.chess.analysis.orchestration import (
     CandidatePosition,
@@ -187,6 +188,14 @@ async def _corpus_positions(
     return found
 
 
+def write_reproduction(path: Path, text: str) -> None:
+    """An exact rebuild verifies the stored file without opening it for writing."""
+    if path.is_file() and path.read_text(encoding="utf-8") == text:
+        return
+    refuse_stored(path)
+    path.write_text(text, encoding="utf-8")
+
+
 async def build(config_path: Path) -> Path:
     with config_path.open("rb") as stream:
         raw = tomllib.load(stream)
@@ -217,7 +226,8 @@ async def build(config_path: Path) -> Path:
             f"Only {len(selected)} trusted diagnoses found; need {count} "
             f"(per code {dict(per_code)})"
         )
-    output.write_text(
+    write_reproduction(
+        output,
         json.dumps(
             {
                 "source": "recorded real-game corpora, Spot64 diagnosis pipeline",
@@ -229,7 +239,6 @@ async def build(config_path: Path) -> Path:
             sort_keys=True,
         )
         + "\n",
-        encoding="utf-8",
     )
     return output
 
@@ -239,7 +248,7 @@ def main() -> None:
     parser.add_argument("config", type=Path)
     args = parser.parse_args()
     output = asyncio.run(build(args.config))
-    print(f"wrote {output}")
+    print(output)
 
 
 if __name__ == "__main__":

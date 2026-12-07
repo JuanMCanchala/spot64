@@ -1242,6 +1242,7 @@ def _ollama_versions(config: BenchConfig) -> str:
 async def run(
     config: BenchConfig, sink: Path, selected: Sequence[ModelEntry], limit: int | None
 ) -> None:
+    refuse_stored(sink)
     positions = load_positions(config.positions_file)[:limit]
     identity = pipeline_identity(config)
     if sink.exists():

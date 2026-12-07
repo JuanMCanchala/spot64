@@ -6,6 +6,10 @@ The positions in these records come from Lichess games (the January 2013 rated s
 
 Eight runs files name a positions set with digest `a515d7fd...`, which is not in this repository. The replay skips seven of them and does not read the eighth, which is in `cpu/`. The summaries of the first-pipeline runs (`145813`, `162415`, `211804` and `cpu/`) cannot be rebuilt with `narrator_v1.toml` and the runner here: it stops with an `AttributeError`, because the grounding function takes other arguments now. With `narrator.toml` the first two and the `cpu/` summary differ from the stored ones.
 
+To reproduce a model-choice summary, copy its `runs_*.jsonl` into a fresh directory and pass the copy to `--summarize`. The runner writes the JSON and Markdown beside the copy. For the voice study, run `python -m benchmarks.narrator.voice summarise` to print the tables. Give `blind --stored` a fresh judge directory and a key path outside it.
+
+The position builders compare their generated text with the configured positions file or Caissa report. An equal result leaves the file untouched. If the text differs from a tracked file, the builder stops. To keep a different result, copy the TOML and set the relevant output paths to new files: `[positions].file` for the recorded builder, or `[positions.live].file` and `[positions.live].report` for the live builder.
+
 | File | SHA-256 before | SHA-256 here |
 | --- | --- | --- |
 | `benchmarks/narrator/results/cpu/runs_20261126_170614.jsonl` | `518e2d75c9cdaa4a36378d79eea671124e44ad51635ce9e7b56a5f82a2ef7ea0` | `5f64f67a55c62c9733a759737aa39230d155c9ccb18096d34749549fe48324ea` |

@@ -10,6 +10,8 @@ def refuse_stored(*paths: Path) -> None:
     """Stop when a file a tool would write or append to is tracked by git."""
     for path in paths:
         real = path.resolve()
+        if real.is_file() and real.stat().st_nlink > 1:
+            raise SystemExit(f"{path} has multiple hard links. Work on a copy.")
         tracked = real.parent.is_dir() and (
             subprocess.run(
                 ["git", "ls-files", "--error-unmatch", "--", real.name],

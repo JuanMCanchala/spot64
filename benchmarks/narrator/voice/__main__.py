@@ -19,6 +19,7 @@ from pathlib import Path
 
 from benchmarks.narrator.voice import blind, pipeline
 from benchmarks.narrator.voice.summarise import summarise, write_doc
+from benchmarks.stored import refuse_stored
 
 # Every field a record may carry that tells its arm apart; the key keeps those a record has.
 KEY_FIELDS = ("run", "test", "variant", "style", "model", "cell", "own", "n")
@@ -38,14 +39,16 @@ def inside(path: Path, folder: Path) -> bool:
 
 
 def refuse_results(path: Path) -> None:
-    if inside(path, blind.RESULTS):
-        raise SystemExit(f"{path} is inside {blind.RESULTS}: stored measurements are immutable")
+    for folder in (blind.RESULTS, blind.RESULTS.parents[1] / "results"):
+        if inside(path, folder):
+            raise SystemExit(f"{path} is inside {folder}: stored measurements are immutable")
 
 
 def cmd_run(args: argparse.Namespace) -> None:
     """Open ``--out`` only once the first record exists, so a failed start leaves no file."""
     out = Path(args.out)
     refuse_results(out)
+    refuse_stored(out)
     if out.exists() and not args.force:
         raise SystemExit(f"{out} exists (use another name, or --force to replace it)")
     client = pipeline.Client(args.url, args.model, parse_options(args.options))
@@ -77,11 +80,14 @@ def write_set(items: list[list[dict]], key: dict, out: Path, key_out: Path, name
     refuse_results(key_out)
     if inside(key_out, out):
         raise SystemExit(f"--key-out {key_out} is inside {out}: the judge would see the key")
+    paths = [out / f"{name}{h if len(items) > 1 else ''}-items.json" for h in range(len(items))]
+    for path in paths:
+        refuse_results(path)
+    refuse_stored(*paths, key_out)
     out.mkdir(parents=True, exist_ok=True)
     key_out.parent.mkdir(parents=True, exist_ok=True)
-    for h, half in enumerate(items):
-        suffix = str(h) if len(items) > 1 else ""
-        (out / f"{name}{suffix}-items.json").write_text(json.dumps(half, indent=1))
+    for path, half in zip(paths, items, strict=True):
+        path.write_text(json.dumps(half, indent=1))
     key_out.write_text(json.dumps(key, indent=1))
     print(f"{sum(len(i) for i in items)} items in {len(items)} set(s) in {out}; key in {key_out}")
 
@@ -121,12 +127,14 @@ def cmd_blind(args: argparse.Namespace) -> None:
 def cmd_summarise(args: argparse.Namespace) -> None:
     if args.doc:
         doc = Path(args.doc)
+        refuse_results(doc)
         doc.write_text(write_doc(doc.read_text(encoding="utf-8")), encoding="utf-8")
         print(f"tables written to {doc}")
         return
     text = summarise()
     if args.out:
         refuse_results(Path(args.out))
+        refuse_stored(Path(args.out))
         Path(args.out).write_text(text, encoding="utf-8")
     else:
         print(text)

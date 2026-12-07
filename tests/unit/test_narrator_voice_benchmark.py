@@ -291,6 +291,26 @@ def test_cli_writes_nothing_into_results(tmp_path: Path) -> None:
     assert not (RESULTS / "run8" / "new.jsonl").exists()
 
 
+def test_voice_summary_refuses_either_record_directory(tmp_path: Path) -> None:
+    for folder in (RESULTS, RESULTS.parents[1] / "results"):
+        link = tmp_path / folder.parent.name
+        link.symlink_to(folder, target_is_directory=True)
+        for option in ("--out", "--doc"):
+            with pytest.raises(SystemExit, match="stored measurements are immutable"):
+                main(["summarise", option, str(link / "example.md")])
+
+
+def test_blind_checks_each_output_before_writing_the_first_half(tmp_path: Path) -> None:
+    judge = tmp_path / "judge"
+    judge.mkdir()
+    key = tmp_path / "key.json"
+    (judge / "blindm1-items.json").symlink_to(RESULTS / "run8-models" / "blindm1-items.json")
+    with pytest.raises(SystemExit, match="stored measurements are immutable"):
+        main(["blind", "--stored", "run8-models", "--out", str(judge), "--key-out", str(key)])
+    assert not (judge / "blindm0-items.json").exists()
+    assert not key.exists()
+
+
 def scripted_run(
     monkeypatch: pytest.MonkeyPatch, args: list[str], out: Path, stop_after: int | None = None
 ) -> None:

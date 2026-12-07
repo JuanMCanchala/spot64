@@ -32,3 +32,10 @@ def test_a_link_to_a_tracked_file_is_refused(repo: Path) -> None:
 
 def test_untracked_and_missing_files_pass(repo: Path, tmp_path: Path) -> None:
     refuse_stored(repo / "new.jsonl", repo / "missing.md", tmp_path / "no" / "folder.md")
+
+
+def test_an_untracked_hard_link_cannot_modify_a_tracked_file(repo: Path) -> None:
+    alias = repo / "scratch.jsonl"
+    alias.hardlink_to(repo / "stored.jsonl")
+    with pytest.raises(SystemExit, match="hard links"):
+        refuse_stored(alias)
