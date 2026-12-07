@@ -30,6 +30,7 @@ from spot64.learning.evaluation.deep_reference import (
     reference_labels,
     trust_holdout_reference_labels,
 )
+from spot64.learning.evaluation.lichess_themes import wilson
 from spot64.learning.evaluation.motif_holdout_protocol import CODES as MOTIF_HOLDOUT_CODES
 from spot64.learning.evaluation.motif_holdout_protocol import (
     MeasurementIdentity,
@@ -128,12 +129,21 @@ class Score:
         return self.tp + self.fp
 
     @property
-    def precision(self) -> float:
-        return self.tp / self.support if self.support else 0.0
+    def precision(self) -> float | None:
+        return self.tp / self.support if self.support else None
+
+    @property
+    def gate_verdict(self) -> str:
+        precision = self.precision
+        if precision is None or self.support < 10:
+            return "insufficient support"
+        if precision >= 0.80:
+            return "pass"
+        return "below precision threshold"
 
     @property
     def trusted(self) -> bool:
-        return self.precision >= 0.80 and self.support >= 10
+        return self.gate_verdict == "pass"
 
 
 def check_scores(scores: dict[str, Score], trusted: frozenset[str]) -> bool:
@@ -323,11 +333,17 @@ def main() -> None:
         ),
     ):
         print(name)
-        print("skill code                              precision support TP FP FN trusted")
+        print(
+            f"{'Mistake type':40} {'TP':>3} {'FP':>3} {'FN':>3} Support   Precision"
+            f" {'95% Wilson CI':>15}   Trust gate"
+        )
         for code, score in measured.items():
+            precision = "unavailable" if score.precision is None else f"{score.precision:.3f}"
+            bounds = wilson(score.tp, score.support)
+            interval = "unavailable" if bounds is None else f"[{bounds[0]:.3f}, {bounds[1]:.3f}]"
             print(
-                f"{code:40} {score.precision:.3f} {score.support:7} "
-                f"{score.tp:3} {score.fp:3} {score.fn:3} {'yes' if score.trusted else 'no'}"
+                f"{code:40} {score.tp:3} {score.fp:3} {score.fn:3} {score.support:7} "
+                f"{precision:>11} {interval:>15}   {score.gate_verdict}"
             )
     if args.check:
         from spot64.learning.diagnosis.trust import TRUSTED_CODES

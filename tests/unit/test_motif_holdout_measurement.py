@@ -13,6 +13,22 @@ from spot64.learning.evaluation import motif_holdout_protocol, real_games
 from spot64.learning.evaluation.motif_reference import reference_labels
 
 
+def test_recorded_report_shows_uncertainty_for_sparse_motifs(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr("sys.argv", ["real_games", "--check"])
+    real_games.main()
+    _, motif = capsys.readouterr().out.split("motif holdout\n")
+    header, *rows, gate = (" ".join(line.split()) for line in motif.splitlines())
+    assert header == "Mistake type TP FP FN Support Precision 95% Wilson CI Trust gate"
+    assert rows == [
+        "tactics.back_rank 0 0 0 0 unavailable unavailable insufficient support",
+        "tactics.discovered_attack 0 0 0 0 unavailable unavailable insufficient support",
+        "tactics.skewer 1 0 1 1 1.000 [0.207, 1.000] insufficient support",
+    ]
+    assert gate.startswith("PASS:")
+
+
 @pytest.mark.asyncio
 async def test_single_measured_holdout_replays_without_engine_or_history(
     monkeypatch: pytest.MonkeyPatch,
