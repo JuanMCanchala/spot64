@@ -305,6 +305,7 @@ def test_build_only_copies_pinned_inputs_from_a_dirty_cache(
         if args[0] == make and "build" in args:
             source = Path(args[2])
             sidecar = source.parent.name == "Stockfish-sf_11"
+            assert ("SOURCE_DATE_EPOCH=1579308277" in args) == sidecar
             expected_arch = arch
             if sidecar:
                 expected_arch = "general-64" if system == "darwin" else "x86-64"

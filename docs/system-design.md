@@ -8,7 +8,7 @@ The normal source entry point, `uv run spot64-cli serve`, serves the built React
 
 The React shell loads screens on demand. In browsers, the service worker caches requested scripts so visited screens can reload offline. Analysis and desktop puzzle-import progress use authenticated streaming HTTP; the desktop updater pushes status through native events. Browsers do not run the updater.
 
-The Dockerfile builds the client, pinned Stockfish 18, Caissa 2.0 and Arasan 26.1, runs as a non-root user, and starts the same command on `0.0.0.0:8001` with `--no-browser`. Its database is `/data/spot64.db`; preserve the `/data` volume.
+The Dockerfile builds the client and four pinned engines. It bundles Stockfish 18, Caissa 2.0 and Arasan 26.1 for analysis and play, plus classical Stockfish 11 for coaching. The container runs as a non-root user and starts the same command on `0.0.0.0:8001` with `--no-browser`. Its database is `/data/spot64.db`. Preserve the `/data` volume.
 
 The desktop app (macOS arm64, Windows x64, Linux x64) uses a Tauri 2 system-webview window containing that same React client. `scripts/build-server.py` freezes `spot64.desktop_server` through the one-folder `spot64-server.spec`, builds the three pinned engines for the target and verifies their supplied networks. Tauri packages the server folder, engines, networks, corresponding source archives and licences, Spot64 licence and notices as app resources. No Tk or browser process is required. Installers are not code-signed (macOS ad-hoc, not notarized; Windows not Authenticode-signed); update bundles are signed with the updater key and verified by the app.
 

@@ -45,6 +45,7 @@ ARG TARGETARCH
 RUN apt-get update && apt-get install --yes --no-install-recommends \
     ca-certificates curl g++ make && rm -rf /var/lib/apt/lists/*
 WORKDIR /stockfish11
+# Use the sf_11 commit time for the date embedded by the compiler.
 RUN mkdir /out && \
     curl --fail --location --retry 3 \
       https://codeload.github.com/official-stockfish/Stockfish/tar.gz/refs/tags/sf_11 \
@@ -56,7 +57,7 @@ RUN mkdir /out && \
       arm64) set -- ARCH=general-64 'CXXFLAGS=-std=c++11 -O3 -DNDEBUG -DIS_64BIT -DNO_PREFETCH -fno-exceptions' LDFLAGS=-pthread ;; \
       *) echo "Unsupported Stockfish 11 architecture: $TARGETARCH" >&2; exit 1 ;; \
     esac && \
-    make -C src -j2 build COMP=gcc "$@" && \
+    make -C src -j2 build SOURCE_DATE_EPOCH=1579308277 COMP=gcc "$@" && \
     strip --output-file=/out/stockfish11 src/stockfish && \
     cp Copying.txt /out/
 

@@ -54,7 +54,9 @@ and `Copying.txt` in `/usr/share/doc/stockfish11/`. Desktop releases place
 `stockfish11` (`stockfish11.exe` on Windows), the same archive and its licence
 (`stockfish11-Copying.txt`) in the `stockfish/` resource directory.
 
-On x86-64, build with `make -C src build ARCH=x86-64 COMP=gcc`. The Windows
+Pass `SOURCE_DATE_EPOCH=1579308277` to make on every platform to reproduce the
+embedded date from the `sf_11` commit. On x86-64, build with
+`make -C src build SOURCE_DATE_EPOCH=1579308277 ARCH=x86-64 COMP=gcc`. The Windows
 build uses `COMP=mingw COMPCXX=g++ EXTRALDFLAGS=-Wl,--subsystem,windows`.
 For Linux arm64 and Apple silicon, use `ARCH=general-64` with
 `CXXFLAGS="-std=c++11 -O3 -DNDEBUG -DIS_64BIT -DNO_PREFETCH -fno-exceptions"`

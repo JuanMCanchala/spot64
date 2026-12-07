@@ -308,13 +308,15 @@ def build_stockfish(
     license_name = "Copying.txt"
     flags = []
     if engine.name == "stockfish11":
+        # SF11 embeds __DATE__. Use the sf_11 commit time in every release build.
+        flags.append("SOURCE_DATE_EPOCH=1579308277")
         license_name = "stockfish11-Copying.txt"
         arch = "x86-64"
         if sys.platform == "darwin":
             # SF11's general-64 still adds -m64 and Darwin's invalid -arch any.
             # Use native clang's target with SF11's portable 64-bit configuration.
             arch = "general-64"
-            flags = [
+            flags += [
                 "CXXFLAGS=-std=c++11 -O3 -DNDEBUG -DIS_64BIT -DNO_PREFETCH -fno-exceptions",
                 "LDFLAGS=-pthread",
             ]
