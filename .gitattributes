@@ -1,4 +1,5 @@
-# Keep the SHA-256 digests in benchmarks/factor_calibration/PORTED.md valid on every OS.
+# Preserve the bytes of the historical factor records and their calibration input.
+benchmarks/factor_calibration/games.json text eol=lf
 benchmarks/factor_calibration/positions.json text eol=lf
 tests/fixtures/factors/positions.json text eol=lf
 tests/fixtures/factors/sf11_trace.json text eol=lf
