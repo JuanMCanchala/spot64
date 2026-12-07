@@ -778,6 +778,10 @@ The analysis stays while the browser tab or app window is open: leaving the Anal
 
 **Load FEN** validates the candidate on the server before replacing the tree; the existing board stays usable in the meantime. A valid position starts a new tree, even if the engine is busy: the board then asks the engine again as it does after a move. The note under the field reminds you that loading replaces the current moves. An invalid FEN, authorization error or network failure leaves the tree intact, and the message shows beside the FEN field. Moving or selecting another position cancels a pending load. Analysis runs in a bounded server search, one position at a time, and the board stays usable while it is evaluating. If the engine is still busy with the previous position, the engine panel says "Waiting for the engine to finish the previous position…" and asks again by itself three times over about four seconds; only then does it say the engine is still busy or unavailable, with the server's reason, and offer **Retry**. An engine that cannot analyse at all is reported at once. Ended positions have no legal continuation; the engine panel says how the game ended. Free analysis does not record live-game hint assistance or award learning progress. Owned-game review and puzzle replay remain read-only.
 
+If your profile asks for more engine lines than the engine supports, the board
+asks you to choose a suitable profile. Open **Details** to see how many lines
+were requested and how many the engine supports.
+
 #### Position health
 
 The **Position health** panel shows how the selected position stands on eight evaluation factors, one meter each for both sides, with an overall meter above them. It is on by default; turn it off under **Settings → Sound and position health → Position health panel**, and the choice persists. On the Analysis Board it is one line under the engine and the moves, with the overall reading for White and Black (for example "White good · Black fair"); select **Show factors** to open the meters and a short legend. In game review the columns are You and Opponent, for the side you played (White and Black when your side is unknown).

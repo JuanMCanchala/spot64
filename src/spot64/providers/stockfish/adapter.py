@@ -99,11 +99,19 @@ async def search(
             )
         single = await bounded(engine, engine.analyse(board, limit, game=game), limit, deadline_s)
         return lines_from_result(single, board.turn, score_scale=score_scale)
-    if multipv > 1 and not declares(engine, "MultiPV"):
-        raise EngineCapabilityError(
-            f"{multipv} analysis lines need the UCI option MultiPV, which "
-            f"{engine.id.get('name', 'the configured engine')} does not declare"
-        )
+    if multipv > 1:
+        name = engine.id.get("name", "the configured engine")
+        if not declares(engine, "MultiPV"):
+            raise EngineCapabilityError(
+                f"{multipv} analysis lines need the UCI option MultiPV, "
+                f"which {name} does not declare"
+            )
+        option = engine.options["MultiPV"]
+        if option is not None and option.max is not None and multipv > option.max:
+            raise EngineCapabilityError(
+                f"The search requested {multipv} analysis lines, but {name} supports at most "
+                f"{option.max} (MultiPV)"
+            )
     result = await bounded(
         engine, engine.analyse(board, limit, multipv=multipv, game=game), limit, deadline_s
     )
