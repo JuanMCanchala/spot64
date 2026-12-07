@@ -93,6 +93,23 @@ def test_the_shown_reply_has_to_settle_the_threat(group, plies, different_reply)
     assert find(group, [*boards, reply], row["cp_white"]) is None
 
 
+@pytest.mark.parametrize(("symbol", "name"), [("r", "rook"), ("q", "queen")])
+def test_promoting_to_block_check_names_the_piece_that_takes_the_checker(symbol, name):
+    root = chess.Board("r6K/BP6/6k1/8/8/8/4R3/8 w - - 0 1")
+    assert root.is_valid() and root.checkers() == chess.SquareSet([chess.A8])
+    boards = snapshots(root, [f"b7b8{symbol}", "g6h5", "b8a8"])
+    promoted = chess.Piece.from_symbol(symbol.upper())
+    assert boards[1].piece_at(chess.B8) == boards[3].piece_at(chess.A8) == promoted
+    assert find(36, boards[:3], 80) is None
+    assert find(36, boards, 80) == (
+        3,
+        f"White blocks the rook’s check with b8={symbol.upper()}, promoting the pawn "
+        f"from b7 to a {name} on b8.",
+        f"From there the {name} also attacks the checking rook and takes it on a8 "
+        f"with {symbol.upper()}xa8.",
+    )
+
+
 @pytest.mark.parametrize(("group", "square"), [(27, chess.C3), (53, chess.E7)])
 def test_similar_exchange_without_the_material_edge_or_boxed_bishop(group, square):
     row = HITS[group]

@@ -21,35 +21,44 @@ GROUPS = frozenset({0, 1, 3, 11, 13, 14, 27, 28, 30, 34, 36, 41, 42, 53})
 def _block_and_take(boards: Sequence[chess.Board], ply: int) -> Lead | None:
     before, after = boards[ply - 1], boards[ply]
     move = after.peek()
-    if len(before.checkers()) != 1:
+    if (
+        len(before.checkers()) != 1
+        or before.piece_type_at(move.from_square) != chess.PAWN
+        or before.is_capture(move)
+    ):
         return None
     checker = next(iter(before.checkers()))
     king = before.king(before.turn)
     assert king is not None
     label = piece(before, checker)
     player = side(before.turn)
-    if before.piece_type_at(move.from_square) == chess.PAWN and not before.is_capture(move):
-        block = move.to_square
-        if checker not in after.attacks(block):
-            return None
-        for end in range(ply + 1, len(boards)):
-            at, result = boards[end - 1], boards[end]
-            take = result.peek()
-            if take.from_square == block and take.to_square == checker and at.turn == before.turn:
-                return (
-                    end,
-                    (
-                        f"{player} meets the {label}’s check with {san(before, move)}, putting the "
-                        f"pawn from {sq(move.from_square)} between the {label} and the king "
-                        f"on {sq(king)}."
-                    ),
-                    (
-                        f"From there the pawn also attacks the checking {label} "
-                        f"and takes it on {sq(checker)} with {san(at, take)}."
-                    ),
+    block = move.to_square
+    if checker not in after.attacks(block):
+        return None
+    for end in range(ply + 1, len(boards)):
+        at, result = boards[end - 1], boards[end]
+        take = result.peek()
+        if take.from_square == block and take.to_square == checker and at.turn == before.turn:
+            blocker = piece(after, block)
+            if move.promotion:
+                observation = (
+                    f"{player} blocks the {label}’s check with {san(before, move)}, promoting "
+                    f"the pawn from {sq(move.from_square)} to a {blocker} on {sq(block)}."
                 )
-            if take.from_square in (block, checker) or take.to_square in (block, checker):
-                break
+            else:
+                observation = (
+                    f"{player} meets the {label}’s check with {san(before, move)}, putting the "
+                    f"pawn from {sq(move.from_square)} between the {label} and the king "
+                    f"on {sq(king)}."
+                )
+            return (
+                end,
+                observation,
+                f"From there the {blocker} also attacks the checking {label} "
+                f"and takes it on {sq(checker)} with {san(at, take)}.",
+            )
+        if take.from_square in (block, checker) or take.to_square in (block, checker):
+            break
     return None
 
 
