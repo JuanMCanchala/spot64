@@ -1,0 +1,7 @@
+# Keep the SHA-256 digests in benchmarks/factor_calibration/PORTED.md valid on every OS.
+benchmarks/factor_calibration/positions.json text eol=lf
+tests/fixtures/factors/positions.json text eol=lf
+tests/fixtures/factors/sf11_trace.json text eol=lf
+tests/fixtures/factors/sf11_comparison.json text eol=lf
+tests/fixtures/factors/sf11_comparison.md text eol=lf
+tests/fixtures/factors/seg_reference.json.gz binary

@@ -11,7 +11,7 @@ These records were made before the project moved to this repository. The commits
 | `tests/fixtures/factors/sf11_comparison.md` | `4d5195fe16a52fabdb5f867b27c3ae187ff4b5aca05a480fb87662cf9f267f93` | `6e4eac991d2c0539ff4494e744ca4db7f80bc93b87b3d753804e7d873e507bf6` |
 | `tests/fixtures/factors/sf11_trace.json` | `56a6a5465464808c95cadb45cdecbdb3bb7583162cb27bb28101488ebb271f28` | the same |
 
-`tests/fixtures/factors/sf11_trace.json` records the name of the engine, but no commit, date, binary digest or positions digest. The Stockfish 11 binary in `tests/fixtures/engine_traces/README.md` (SHA-256 `4d3ae69a83fe356e9a20e33bbbebbec839e7f122e9048d4a182c0a21f1049474`) writes the same bytes again.
+`tests/fixtures/factors/sf11_trace.json` records the name of the engine, but no commit, date, binary digest or positions digest. The Stockfish 11 binary in `tests/fixtures/engine_traces/README.md` (SHA-256 `4d3ae69a83fe356e9a20e33bbbebbec839e7f122e9048d4a182c0a21f1049474`) reproduces the per-position traces. Fresh trace files also record the collector's commit, working tree state, eval command, and SHA-256 digests of the script, binary and positions.
 
 The narrator positions sets that the fit reads were rebuilt here after the measurement. The report tables come out the same from them.
 

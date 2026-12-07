@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -10,12 +11,23 @@ from tests.helpers.factors.sf11_compare import (
     COMPARISON,
     POSITIONS,
     REPORT,
+    ROOT,
     STATUS_TEXT,
     TOLERANCE,
     TRACE,
     build,
     render,
 )
+
+
+def test_ported_files_match_their_recorded_digests() -> None:
+    manifest = (ROOT / "benchmarks/factor_calibration/PORTED.md").read_text()
+    records = [line.split("|") for line in manifest.splitlines() if line.startswith("| `")]
+    assert len(records) == 6
+    for _, name, original, current, _ in records:
+        path = ROOT / name.strip(" `")
+        digest = original if current.strip() == "the same" else current
+        assert hashlib.sha256(path.read_bytes()).hexdigest() == digest.strip(" `"), name
 
 
 def test_the_trace_covers_the_committed_positions() -> None:

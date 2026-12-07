@@ -1,15 +1,18 @@
 """Compare the factor module's group totals with the Stockfish 11 ``eval`` trace.
 
-Two steps, both run from the repository root:
+Replay the historical comparison from its pinned trace (no engine needed):
 
-    # 1. Record the Stockfish 11 traces (development machine only).
-    uv run python tests/helpers/factors/sf11_compare.py collect \\
-        ~/.local/opt/engines/stockfish11/stockfish11
-    # 2. Rebuild the comparison fixture and the report from the recorded traces.
     uv run python tests/helpers/factors/sf11_compare.py report
 
-Step 1 writes tests/fixtures/factors/sf11_trace.json. Step 2 needs no engine:
-it writes sf11_comparison.json and sf11_comparison.md next to it.
+The report is printed to stdout. Use --format json for the comparison data.
+To collect a fresh trace on a different position set and inspect its report:
+
+    uv run python tests/helpers/factors/sf11_compare.py collect \\
+        ~/.local/opt/engines/stockfish11/stockfish11 \\
+        --positions fresh-positions.json --out fresh-trace.json
+    uv run python tests/helpers/factors/sf11_compare.py report --trace fresh-trace.json
+
+Omit --positions to collect on the committed 324 positions. --out must be a new file.
 
 Units: both sides compare in internal units. A Stockfish 11 trace value is in
 pawns of PawnValueEg = 213, so ``units = round(pawns * 213)``. Guide values
@@ -20,6 +23,7 @@ the net (White minus Black) middle-game and end-game values of each group.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import subprocess
@@ -226,8 +230,19 @@ def parse_trace(text: str) -> dict[str, Any]:
     return {"rows": rows, "total": total.group(1) if total else None}
 
 
-def collect(binary: Path) -> None:
-    positions = json.loads(POSITIONS.read_text())["positions"]
+def collect(binary: Path, positions_path: Path, output: Path) -> None:
+    raw = positions_path.read_bytes()
+    positions = json.loads(raw)["positions"]
+    provenance = {
+        "commit": subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
+        ).strip(),
+        "dirty": bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT)),
+        "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
+        "positions_sha256": hashlib.sha256(raw).hexdigest(),
+        "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+        "command": "position fen <fen>, eval (engine defaults)",
+    }
     commands = "".join(f"position fen {p['fen']}\neval\n" for p in positions) + "quit\n"
     out = subprocess.run(
         [str(binary)], input=commands, capture_output=True, text=True, check=True
@@ -238,8 +253,12 @@ def collect(binary: Path) -> None:
         parsed = parse_trace(chunk + "Total evaluation:" + tail.splitlines()[0])
         traces.append({"id": p["id"], "fen": p["fen"], **parsed})
     header = out.splitlines()[0]
-    TRACE.write_text(json.dumps({"engine": header, "traces": traces}, indent=1) + "\n")
-    print(f"{len(traces)} traces -> {TRACE.relative_to(ROOT)}")
+    with output.open("x", encoding="utf-8") as stream:
+        stream.write(
+            json.dumps({"engine": header, "provenance": provenance, "traces": traces}, indent=1)
+            + "\n"
+        )
+    print(f"{len(traces)} traces -> {output}")
 
 
 def _sf11_units(rows: dict[str, list[float | None]], names: tuple[str, ...]) -> tuple[int, int]:
@@ -284,8 +303,8 @@ STATUS_TEXT = {
 }
 
 
-def build() -> dict[str, Any]:
-    traces = json.loads(TRACE.read_text())["traces"]
+def build(trace_path: Path = TRACE) -> dict[str, Any]:
+    traces = json.loads(trace_path.read_text())["traces"]
     rows_out: list[dict[str, Any]] = []
     skipped: list[dict[str, str]] = []
     for trace in traces:
@@ -482,15 +501,17 @@ def main() -> None:
     sub = parser.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("collect")
     c.add_argument("binary", type=Path)
-    sub.add_parser("report")
+    c.add_argument("--positions", type=Path, default=POSITIONS)
+    c.add_argument("--out", type=Path, required=True, help="new raw trace file")
+    r = sub.add_parser("report")
+    r.add_argument("--trace", type=Path, default=TRACE)
+    r.add_argument("--format", choices=("markdown", "json"), default="markdown")
     args = parser.parse_args()
     if args.cmd == "collect":
-        collect(args.binary.expanduser())
+        collect(args.binary.expanduser(), args.positions, args.out)
     else:
-        data = build()
-        COMPARISON.write_text(json.dumps(data, indent=1) + "\n")
-        REPORT.write_text(render(data))
-        print(f"{len(data['over_tolerance'])} rows over tolerance -> {REPORT.relative_to(ROOT)}")
+        data = build(args.trace)
+        print(json.dumps(data, indent=1) if args.format == "json" else render(data).rstrip("\n"))
 
 
 if __name__ == "__main__":

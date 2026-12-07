@@ -4,7 +4,8 @@ The tests compare every ported term with these outputs, so CI needs no Node.
 
     git clone https://github.com/hxim/Stockfish-Evaluation-Guide /tmp/seg
     git -C /tmp/seg checkout 63ff375bb5a8b7b2e4f965c3a3de7698fef7616c
-    uv run python tests/helpers/factors/regenerate_reference.py /tmp/seg/index.html
+    uv run python tests/helpers/factors/regenerate_reference.py /tmp/seg/index.html \\
+        --out fresh-reference.json.gz
 
 Keep the guide checkout outside the repository tree. The script runs the
 guide's JavaScript only under Node, through seg_harness.cjs, in parallel shards.
@@ -24,17 +25,19 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 HARNESS = Path(__file__).with_name("seg_harness.cjs")
 POSITIONS = ROOT / "tests" / "fixtures" / "factors" / "positions.json"
-OUT = ROOT / "tests" / "fixtures" / "factors" / "seg_reference.json.gz"
 GUIDE_COMMIT = "63ff375bb5a8b7b2e4f965c3a3de7698fef7616c"
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("index_html", type=Path, help="guide index.html at the pinned commit")
+    parser.add_argument("--positions", type=Path, default=POSITIONS)
+    parser.add_argument("--out", type=Path, required=True, help="new reference file")
     parser.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) // 2))
     args = parser.parse_args()
 
-    count = len(json.loads(POSITIONS.read_text())["positions"])
+    positions = args.positions.resolve()
+    count = len(json.loads(positions.read_text())["positions"])
     shards = [(i, min(i + 4, count)) for i in range(0, count, 4)]
     with tempfile.TemporaryDirectory() as tmp:
 
@@ -44,8 +47,8 @@ def main() -> None:
                 [
                     "node",
                     str(HARNESS),
-                    str(args.index_html),
-                    str(POSITIONS),
+                    str(args.index_html.resolve()),
+                    str(positions),
                     str(out),
                     str(shard[0]),
                     str(shard[1]),
@@ -65,8 +68,9 @@ def main() -> None:
             assert isinstance(results, list)
             results.extend(data["results"])
     payload = json.dumps(merged, separators=(",", ":"), sort_keys=True).encode()
-    OUT.write_bytes(gzip.compress(payload, mtime=0))
-    print(f"{count} positions -> {OUT.relative_to(ROOT)} ({OUT.stat().st_size} bytes)")
+    with args.out.open("xb") as output:
+        output.write(gzip.compress(payload, mtime=0))
+    print(f"{count} positions -> {args.out} ({args.out.stat().st_size} bytes)")
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@
 
 Usage:
     uv run python -m benchmarks.factor_calibration.record_positions \\
-        benchmarks/factor_calibration/games.json benchmarks/factor_calibration/positions.json
+        benchmarks/factor_calibration/games.json fresh-calibration-positions.json
 
 Input: ``games.json`` from ``select_games``. For every candidate and null move
 the script runs two Stockfish searches (``NODES`` nodes, MultiPV ``MULTIPV``,
@@ -234,30 +234,26 @@ async def record(games_path: Path, output: Path) -> None:
         for index in indices
     ]
     positions = [found for found in await asyncio.gather(*jobs) if found is not None]
-    output.write_text(
-        json.dumps(
-            {
-                "source": "Lichess games lost slowly, Spot64 evidence and diagnosis pipeline",
-                "games": games_path.resolve().relative_to(REPO_ROOT).as_posix(),
-                "provenance": provenance,
-                "engine": {
-                    "id_name": identity.get("engine_name"),
-                    **search_config()["engine"],
-                    **engine_manifest(identity),
-                },
-                "selection": search_config()["selection"],
-                "counts": {
-                    kind: sum(p["set"] == kind for p in positions) for kind in ("slow", "null")
-                },
-                "diagnosed": sum(p["diagnosis"] is not None for p in positions),
-                "positions": positions,
+    payload = json.dumps(
+        {
+            "source": "Lichess games lost slowly, Spot64 evidence and diagnosis pipeline",
+            "games": _repo_label(games_path),
+            "provenance": provenance,
+            "engine": {
+                "id_name": identity.get("engine_name"),
+                **search_config()["engine"],
+                **engine_manifest(identity),
             },
-            indent=1,
-            sort_keys=True,
-        )
-        + "\n",
-        encoding="utf-8",
+            "selection": search_config()["selection"],
+            "counts": {kind: sum(p["set"] == kind for p in positions) for kind in ("slow", "null")},
+            "diagnosed": sum(p["diagnosis"] is not None for p in positions),
+            "positions": positions,
+        },
+        indent=1,
+        sort_keys=True,
     )
+    with output.open("x", encoding="utf-8") as stream:
+        stream.write(payload + "\n")
 
 
 def main() -> None:
