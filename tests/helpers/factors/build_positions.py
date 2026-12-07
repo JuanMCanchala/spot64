@@ -2,17 +2,24 @@
 
 Run from the repository root:
 
-    uv run python tests/helpers/factors/build_positions.py
+    uv run python tests/helpers/factors/build_positions.py --out fresh-positions.json
 
-The output, tests/fixtures/factors/positions.json, is deterministic: the
+The output is deterministic: the
 sources are repository fixtures and a fixed list of hand-made positions, and
 the samples use a seeded generator. Every FEN is normalised by python-chess, so
 the Node harness and the Python port read the same castling and en-passant
 fields.
+
+The committed set (324 positions) was built before the project moved to this
+repository, by a builder that also read the narrator positions. Some source
+paths in that set, such as tests/fixtures/m77/puzzles.csv, belong to the earlier repository.
+The Stockfish 11 comparison and the trace cross-check use the committed set.
+This script writes the set built from this checkout to a new file.
 """
 
 from __future__ import annotations
 
+import argparse
 import csv
 import io
 import json
@@ -24,7 +31,6 @@ import chess
 import chess.pgn
 
 ROOT = Path(__file__).resolve().parents[3]
-OUT = ROOT / "tests" / "fixtures" / "factors" / "positions.json"
 SEED = 407
 
 FEN_RE = re.compile(
@@ -156,6 +162,9 @@ def pgn_positions(rng: random.Random) -> list[dict[str, str]]:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--out", type=Path, required=True, help="new positions file")
+    args = parser.parse_args()
     rng = random.Random(SEED)
     raw: list[dict[str, str]] = [
         {"id": f"curated-{name}", "fen": fen, "source": "curated"} for name, fen in CURATED
@@ -171,9 +180,9 @@ def main() -> None:
             continue
         seen.add(fen)
         positions.append({**entry, "fen": fen})
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps({"seed": SEED, "positions": positions}, indent=1) + "\n")
-    print(f"{len(positions)} positions -> {OUT.relative_to(ROOT)}")
+    with args.out.open("x", encoding="utf-8") as output:
+        output.write(json.dumps({"seed": SEED, "positions": positions}, indent=1) + "\n")
+    print(f"{len(positions)} positions -> {args.out}")
 
 
 if __name__ == "__main__":

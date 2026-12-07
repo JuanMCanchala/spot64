@@ -4,7 +4,7 @@ Usage:
     curl -H "Accept: application/x-ndjson" \\
         "https://lichess.org/api/tournament/<id>/games?evals=true&moves=true" > <id>.ndjson
     uv run python -m benchmarks.factor_calibration.select_games a.ndjson b.ndjson \\
-        --tournament a b --out benchmarks/factor_calibration/games.json
+        --tournament a b --out fresh-calibration-games.json
 
 The input is the Lichess tournament export (NDJSON, no account needed) with the
 Lichess server analysis (``analysis``: one eval per ply, White's view). Only
@@ -129,30 +129,28 @@ def main() -> None:
     ]
     games.sort(key=lambda game: game["id"])
     selected = [record for game in games if (record := select(game)) is not None]
-    args.out.write_text(
-        json.dumps(
-            {
-                "sources": [
-                    f"https://lichess.org/api/tournament/{tournament}/games?evals=true&moves=true"
-                    for tournament in args.tournament
-                ],
-                "license": "Lichess game data, CC0",
-                "selection": {
-                    name: value
-                    for name, value in globals().items()
-                    if name.isupper() and isinstance(value, int)
-                },
-                "games_read": len(games),
-                "games_with_analysis": sum("analysis" in game for game in games),
-                "games_selected": len(selected[: args.max_games]),
-                "games_matching": len(selected),
-                "games": selected[: args.max_games],
+    payload = json.dumps(
+        {
+            "sources": [
+                f"https://lichess.org/api/tournament/{tournament}/games?evals=true&moves=true"
+                for tournament in args.tournament
+            ],
+            "license": "Lichess game data, CC0",
+            "selection": {
+                name: value
+                for name, value in globals().items()
+                if name.isupper() and isinstance(value, int)
             },
-            indent=1,
-        )
-        + "\n",
-        encoding="utf-8",
+            "games_read": len(games),
+            "games_with_analysis": sum("analysis" in game for game in games),
+            "games_selected": len(selected[: args.max_games]),
+            "games_matching": len(selected),
+            "games": selected[: args.max_games],
+        },
+        indent=1,
     )
+    with args.out.open("x", encoding="utf-8") as stream:
+        stream.write(payload + "\n")
     print(f"{len(selected)} games match; wrote {min(len(selected), args.max_games)}")
 
 
