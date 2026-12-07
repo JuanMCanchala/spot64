@@ -179,12 +179,15 @@ export function errorDetailText(body: unknown, fallback: string): string {
 
 /** The active engine cannot serve a feature (503 ``engine_capability_unavailable``): retrying never helps. */
 export class EngineUnavailableError extends ApiRequestError {
-  constructor(message: string) {
+  readonly reason?: string;
+
+  constructor(message: string, reason?: string) {
     super(message, 503, 'engine_capability_unavailable', 'analyse this position');
+    this.reason = reason;
   }
 }
 
-function engineUnavailable(body: unknown): boolean {
+function engineUnavailable(body: unknown): body is { detail: { code: 'engine_capability_unavailable'; reason?: unknown } } {
   const detail = body !== null && typeof body === 'object' && 'detail' in body ? body.detail : null;
   return detail !== null && typeof detail === 'object' && 'code' in detail && detail.code === 'engine_capability_unavailable';
 }
@@ -439,7 +442,11 @@ export class ApiClient {
     if (!response.ok) {
       const body: unknown = await response.json().catch(() => null);
       const detail = errorDetailText(body, response.statusText);
-      if (response.status === 503 && engineUnavailable(body)) throw new EngineUnavailableError(`Failed to analyse position: ${detail}`);
+      if (response.status === 503 && engineUnavailable(body)) {
+        const reason = body.detail.reason;
+        throw new EngineUnavailableError(`Failed to analyse position: ${detail}`,
+          typeof reason === 'string' && reason ? sentence(reason) : undefined);
+      }
       throw await requestFailure(response, 'analyse this position', `Failed to analyse position: ${detail}`, body);
     }
     return await response.json() as PositionAnalysisRead;

@@ -780,7 +780,8 @@ The analysis stays while the browser tab or app window is open: leaving the Anal
 
 If your profile asks for more engine lines than the engine supports, the board
 asks you to choose a suitable profile. Open **Details** to see how many lines
-were requested and how many the engine supports.
+were requested and how many the engine supports. On a variant board these
+counts appear directly under **Engine evaluation**.
 
 #### Position health
 

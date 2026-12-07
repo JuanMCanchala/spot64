@@ -54,6 +54,7 @@ describe('analyzePosition', () => {
     await expect(refused).rejects.toBeInstanceOf(EngineUnavailableError);
     await expect(refused).rejects.toMatchObject({
       status: 503, message: 'Failed to analyse position: This feature is unavailable under the active engine profile. Needs a variant engine.',
+      reason: 'Needs a variant engine.',
     });
   });
 });

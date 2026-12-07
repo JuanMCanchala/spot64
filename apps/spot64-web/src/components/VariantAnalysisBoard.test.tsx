@@ -64,14 +64,24 @@ describe('VariantAnalysisBoard', () => {
 
   it('says which engine a variant needs, offers no Retry and keeps the board usable', async () => {
     vi.mocked(ApiClient.analyzePosition).mockRejectedValueOnce(new EngineUnavailableError(
-      'Failed to analyse position: This feature is unavailable under the active engine profile.'));
+      'Failed to analyse position: This feature is unavailable under the active engine profile.',
+      'Install a variant engine such as Fairy-Stockfish and select its engine profile.'));
     render(<VariantAnalysisBoard variant="crazyhouse" />);
     const lines = screen.getByTestId('variant-engine-lines');
-    await waitFor(() => expect(lines).toHaveTextContent('Engine lines for Crazyhouse need an engine that plays it, such as Fairy-Stockfish: install one and select its engine profile'));
+    await waitFor(() => expect(lines).toHaveTextContent('Install a variant engine such as Fairy-Stockfish and select its engine profile.'));
     expect(lines).not.toHaveTextContent('unavailable under the active engine profile');
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
     enter('e2e4');
     await screen.findByText('Black to move.');
+  });
+
+  it('shows the line limit for an engine that plays the variant', async () => {
+    const reason = 'The search requested 4 analysis lines, but TwoLine supports at most 2 (MultiPV).';
+    vi.mocked(ApiClient.analyzePosition).mockRejectedValueOnce(new EngineUnavailableError('Analysis unavailable', reason));
+    render(<VariantAnalysisBoard variant="crazyhouse" />);
+    const lines = within(screen.getByTestId('variant-engine-lines'));
+    expect(await lines.findByRole('status')).toHaveTextContent(reason);
+    expect(lines.queryByRole('button', { name: 'Retry' })).toBeNull();
   });
 
   it('offers Retry for an engine failure that may pass', async () => {

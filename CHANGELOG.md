@@ -49,7 +49,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
-- Analysis Board explains when the profile requests more lines than the engine supports and shows both counts under Details (#229).
+- Analysis Board explains when the profile requests more lines than the engine supports, with both counts under Details on the standard board and in Engine evaluation on variant boards (#229).
 - Boards in Review and Analysis stay square in the Linux desktop window when it is resized.
 - The desktop startup screen includes the diagnosed failure in the technical details you can copy, alongside the server message and log location.
 - Preview builds come out each night again, shortly after 00:00 UTC, and never more than once a day. A small Cloudflare Worker now starts the nightly build, because GitHub was starting the scheduled run up to 9 hours late or not at all, and on 7 December had not started it by 07:00 UTC. The workflow's own schedules stay as fallbacks, and every run, including one started by hand, publishes only if that UTC day has no Preview build yet. CI and Desktop no longer run on their own schedule: the nightly build starts the runs it needs.
