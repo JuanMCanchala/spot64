@@ -5,16 +5,17 @@ import { Chess } from 'chess.js';
 // Leave individual moves in their teaching sentence and keep the sequence available on request.
 const san = String.raw`(?:O-O(?:-O)?|[KQRBN][a-h]?[1-8]?x?[a-h][1-8]|(?:[a-h]x)?[a-h][1-8](?:=[QRBN])?)[+#]?`;
 const move = String.raw`(?:\d+\.(?:\.\.)?\s*)?${san}`;
-const variation = new RegExp(String.raw`(?<![\w.])(${move})(?:\s+${move})+(?![\w=+#])`, 'g');
+// Capture the leading boundary so this module also loads in older WebKit.
+const variation = new RegExp(String.raw`(^|[^\w.])((${move})(?:\s+${move})+)(?![\w=+#])`, 'g');
 
 export function LessonExplanationText({ lesson }: { lesson: LessonSpec }) {
   const text = lesson.explanation?.text;
   if (!text) return null;
   if (lesson.source.kind !== 'player_game') return <p>{text}</p>;
   const lines = new Set<string>();
-  const summary = text.replace(variation, (line, first: string) => {
+  const summary = text.replace(variation, (_match, boundary: string, line: string, first: string) => {
     lines.add(line);
-    return first + ' …';
+    return boundary + first + ' …';
   }).replace(/The engine's mating line is: (\S+)(?: …)?\./g, 'The threat starts with $1.');
   // Modern lessons cite verified moves from the original board. Old or imported
   // records can lack a valid citation; their explanation still displays.

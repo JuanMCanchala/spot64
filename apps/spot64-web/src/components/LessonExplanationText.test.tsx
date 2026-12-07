@@ -7,6 +7,8 @@ describe('player-facing lesson explanations', () => {
   it.each([
     ["The engine's mating line is: Qh4+ g3 Qxg3#.", 'The threat starts with Qh4+.', 'Qh4+ g3 Qxg3#'],
     ['Consider 1.e4 e5 2.Nf3 before committing.', 'Consider 1.e4 … before committing.', '1.e4 e5 2.Nf3'],
+    ['Kb3+ Kb1 Qb2# ends the game.', 'Kb3+ … ends the game.', 'Kb3+ Kb1 Qb2#'],
+    ['Try (Kb3+ Kb1 Qb2#).', 'Try (Kb3+ …).', 'Kb3+ Kb1 Qb2#'],
   ])('moves a saved variation behind Show continuation', (text, summary, line) => {
     render(<LessonExplanationText lesson={{ ...reviewLesson, explanation: { text } }} />);
     expect(screen.getByText(summary)).toBeVisible();
@@ -15,6 +17,13 @@ describe('player-facing lesson explanations', () => {
     fireEvent.click(screen.getByText('Show continuation'));
     expect(details.open).toBe(true);
     expect(screen.getByText(line)).toBeVisible();
+  });
+
+  it('leaves moves embedded in a word or after a dot alone', () => {
+    const text = 'Leave file4 e5 and file.e4 e5 as written.';
+    render(<LessonExplanationText lesson={{ ...reviewLesson, explanation: { text } }} />);
+    expect(screen.getByText(text)).toBeVisible();
+    expect(screen.queryByText('Show continuation')).toBeNull();
   });
 
   it('replays a modern citation from the saved FEN and tolerates an invalid older citation', () => {
