@@ -41,17 +41,21 @@ def test_an_untracked_hard_link_cannot_modify_a_tracked_file(repo: Path) -> None
         refuse_stored(alias)
 
 
-def test_case_variant_uses_the_underlying_file(repo: Path) -> None:
+@pytest.mark.parametrize(
+    ("directory", "filename"),
+    [("RESULTS", "SUMMARY.md"), ("reſultſ", "ſummary.md"), ("results", "ſummary.md")],
+)
+def test_case_variant_uses_the_underlying_file(repo: Path, directory: str, filename: str) -> None:
     folder = repo / "results"
     folder.mkdir()
-    (folder / "record.md").touch()
+    (folder / "summary.md").touch()
     subprocess.run(["git", "add", "results"], cwd=repo, check=True)
-    variant = repo / "RESULTS" / "RECORD.md"
+    variant = repo / directory / filename
     if variant.exists():
         with pytest.raises(SystemExit, match="stored record"):
             refuse_stored(variant)
     else:
-        variant.parent.mkdir()
+        variant.parent.mkdir(exist_ok=True)
         variant.write_text("{}\n")
         refuse_stored(variant)
 
@@ -60,6 +64,18 @@ def test_unreadable_git_index_prevents_writes(repo: Path) -> None:
     (repo / ".git/index").write_bytes(b"invalid")
     with pytest.raises(SystemExit, match="Cannot check"):
         refuse_stored(repo / "stored.jsonl")
+
+
+def test_different_directory_names_can_reach_the_same_indexed_file(repo: Path) -> None:
+    original = repo / "results"
+    original.mkdir()
+    (original / "summary.md").touch()
+    subprocess.run(["git", "add", "results"], cwd=repo, check=True)
+    actual = original.rename(repo / "ſcratch")
+    original.symlink_to(actual, target_is_directory=True)
+    assert (actual / "summary.md").samefile(original / "summary.md")
+    with pytest.raises(SystemExit, match="stored record"):
+        refuse_stored(actual / "summary.md")
 
 
 def test_git_pathspec_characters_in_filenames_are_literal(repo: Path) -> None:

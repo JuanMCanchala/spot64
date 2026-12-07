@@ -7,6 +7,46 @@ import subprocess
 from pathlib import Path
 
 
+def _disk_path(root: Path, target: Path) -> Path:
+    """Resolve case and other aliases using the names and identities on this volume."""
+    parent = root
+    for name in target.relative_to(root).parts:
+        child = parent / name
+        if child.exists() and name not in (names := os.listdir(parent)):
+            for spelling in names:
+                entry = parent / spelling
+                if entry.exists() and entry.samefile(child):
+                    child = entry
+                    break
+            else:
+                # Some volumes open aliases but report different inode numbers for them.
+                raise SystemExit(
+                    f"Cannot distinguish {target} from a stored record. Work on a copy."
+                )
+        parent = child
+    return parent
+
+
+def _is_indexed(root: Path, target: Path, names: list[str]) -> bool:
+    relative = target.relative_to(root).as_posix()
+    if relative in names:
+        return True
+    if not target.exists():
+        # A tracked file may have been removed from the working tree.
+        return any(
+            name.casefold() == relative.casefold() and not (root / name).exists() for name in names
+        )
+    identity = target.stat()
+    for name in names:
+        try:
+            indexed = (root / name).lstat()
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        if os.path.samestat(indexed, identity):
+            return True
+    return False
+
+
 def refuse_stored(*paths: Path) -> None:
     """Stop when a file a tool would write or append to is tracked by git."""
     for path in paths:
@@ -16,18 +56,9 @@ def refuse_stored(*paths: Path) -> None:
         root = next((parent for parent in real.parents if (parent / ".git").exists()), None)
         if root is None:
             continue
-        relative = real.relative_to(root).as_posix()
+        real = _disk_path(root, real)
         result = subprocess.run(
-            [
-                "git",
-                "ls-files",
-                "-z",
-                "-t",
-                "--cached",
-                "--others",
-                "--",
-                f":(icase,literal){relative}",
-            ],
+            ["git", "ls-files", "-z", "--cached"],
             cwd=root,
             capture_output=True,
             check=False,
@@ -36,13 +67,6 @@ def refuse_stored(*paths: Path) -> None:
             raise SystemExit(
                 f"Cannot check whether {path} is tracked: {os.fsdecode(result.stderr).strip()}"
             )
-        entries = os.fsdecode(result.stdout).split("\0")
-        # On a case-sensitive volume Git can list a distinct, untracked copy.
-        if f"? {relative}" in entries:
-            continue
-        for entry in entries:
-            if entry and not entry.startswith("? "):
-                tracked = root / entry[2:]
-                if tracked != real and tracked.exists() and not real.exists():
-                    continue
-                raise SystemExit(f"{path} is a stored record (tracked by git). Work on a copy.")
+        names = os.fsdecode(result.stdout).split("\0")[:-1]
+        if _is_indexed(root, real, names):
+            raise SystemExit(f"{path} is a stored record (tracked by git). Work on a copy.")

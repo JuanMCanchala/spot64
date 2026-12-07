@@ -467,6 +467,12 @@ uv run python -m benchmarks.engines.compat benchmarks/engines/compat.toml --only
 uv run python -m benchmarks.engines.compat CONFIG --resume RESULTS.jsonl
 ```
 
+Resume only with the same code, configuration, engine profiles, binaries and
+networks as the interrupted run. The compatibility and comparison tools skip
+completed keys without checking that identity. Start a fresh file when an input
+changes. Enforced resume checks for the next measurement are tracked in
+[#8](https://github.com/spot64-chess/spot64/issues/8).
+
 Features: `game_analysis` (fast pass, `REVIEW_NODES`), `focused_pass`
 (1,000,000 nodes, MultiPV 4), `hints` (play assistance), `lesson_verification`
 (MultiPV 2/4/8 widening), `analysis_board` (hint search, scored legal lines),
