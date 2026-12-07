@@ -254,6 +254,7 @@ def test_candidate_subject_carries_across_claims(combined: bool, bridge: str) ->
         (first, "Its first move is {first:line-1}.", True),
         (second, "Another option is {first:line-2}.", True),
         (second, "{label:line-2} starts with {first:line-2} and scores {diff:line-2}.", True),
+        (second, "{label:line-2} scores {eval:line-2} and starts with {first:line-2}.", True),
     ):
         ref = COMPARISON_EVIDENCE_ID if combined else line.line_id
         following = _claim(words, ref, line.uci[:1])
@@ -264,6 +265,33 @@ def test_candidate_subject_carries_across_claims(combined: bool, bridge: str) ->
         else:
             with pytest.raises(GroundedExplanationValidationError, match="different variations"):
                 validate_generated_explanation(pair, context)
+
+
+@pytest.mark.parametrize("split", [True, False])
+@pytest.mark.parametrize(
+    "annotation", ["({eval:line-2})", "{eval:line-2}", "({diff:line-2})", "({eval:line-2} pawns)"]
+)
+def test_unlabelled_score_keeps_the_preceding_named_subject(split: bool, annotation: str) -> None:
+    facts = _board_facts("start", 3)
+    first, second = facts.lines[:2]
+    score = "{label:line-1} scores {eval:line-1}. " + annotation + "."
+    context = board_slot_grounding(facts)
+    for line in (first, second):
+        move = f"Its first move is {{first:{line.line_id}}}."
+        if split:
+            claims = (
+                _claim(score, COMPARISON_EVIDENCE_ID, second.uci[:1]),
+                _claim(move, COMPARISON_EVIDENCE_ID, line.uci[:1]),
+            )
+        else:
+            claims = (_claim(f"{score} {move}", COMPARISON_EVIDENCE_ID, line.uci[:1]),)
+        generated = GeneratedExplanation(claims=claims)
+        if line is first:
+            result = validate_generated_explanation(generated, context)
+            assert all(claim.line == first.uci[:1] for claim in result.claims)
+        else:
+            with pytest.raises(GroundedExplanationValidationError, match="different variations"):
+                validate_generated_explanation(generated, context)
 
 
 @pytest.mark.parametrize(
