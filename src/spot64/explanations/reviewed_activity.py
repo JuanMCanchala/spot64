@@ -35,6 +35,29 @@ def _reach(board: chess.Board, square: chess.Square) -> chess.SquareSet:
     return board.attacks(square) & board.pin(color, square)
 
 
+def _guards(board: chess.Board, defender: int, target: int) -> bool:
+    """Can this piece take back if the side to move captures its teammate?"""
+    if target not in board.attacks(defender):
+        return False
+    captures = list(board.generate_legal_captures(to_mask=chess.BB_SQUARES[target]))
+    if board.ep_square == target + (8 if board.turn else -8):
+        captures.extend(board.generate_legal_ep())
+    if not captures:
+        if board.piece_type_at(defender) == chess.KING:
+            return not board.is_attacked_by(board.turn, target)
+        return target in _reach(board, defender)
+    for capture in captures:
+        reply = board.copy(stack=False)
+        reply.push(capture)
+        if not any(
+            reply.generate_legal_captures(
+                chess.BB_SQUARES[defender], chess.BB_SQUARES[capture.to_square]
+            )
+        ):
+            return False
+    return True
+
+
 def _new_reach(before: chess.Board, after: chess.Board) -> chess.SquareSet:
     move = after.peek()
     return _reach(after, move.to_square) - _reach(before, move.from_square)
@@ -120,7 +143,10 @@ def _development(group: int, boards: Line, ply: int) -> Evidence | None:
             supported = _new_reach(before, after) & file & after.pieces(chess.PAWN, side)
             if not supported or group == 5:
                 return None
-            effect = f"backs the pawn on {sq(next(iter(supported)))} along the {sq(dest)[0]}-file"
+            pawn = next(iter(supported))
+            if not _guards(after, dest, pawn):
+                return None
+            effect = f"backs the pawn on {sq(pawn)} along the {sq(dest)[0]}-file"
     else:
         return None
     for rook in before.pieces(chess.ROOK, not side):
@@ -148,15 +174,6 @@ def _development(group: int, boards: Line, ply: int) -> Evidence | None:
                     f"{action} while {_side(not side)} brings the {_name(before, idle)} "
                     f"out with {_move(boards, ply + 1)}.",
                 )
-            if group == 4 and dest in after.checkers() and ply + 1 < len(boards):
-                reply = boards[ply + 1].peek()
-                if reply.to_square == dest:
-                    return (
-                        ply + 1,
-                        observation,
-                        f"{action}, and the {_piece(after, reply.from_square)} "
-                        f"takes the checking piece with {_move(boards, ply + 1)}.",
-                    )
             return (ply, observation, f"{action}.")
     return None
 
@@ -183,7 +200,7 @@ def _back_wing_pawn(boards: Line, ply: int) -> Evidence | None:
                 if chess.square_file(q) != file:
                     break
             elif move.from_square == pawn:
-                if chess.square_file(move.to_square) == file and move.to_square in _reach(last, q):
+                if chess.square_file(move.to_square) == file and _guards(last, q, move.to_square):
                     return (
                         end,
                         f"With {_move(boards, ply)}, {_side(side)} brings the queen "
@@ -244,12 +261,7 @@ def _queen(group: int, boards: Line, ply: int) -> Evidence | None:
                     f"which the queen takes with {_move(boards, end)}.",
                 )
             break
-        if (
-            group == 15
-            and target in new
-            and target in _reach(last, q)
-            and target in last.checkers()
-        ):
+        if group == 15 and target in new and target in last.checkers() and _guards(last, q, target):
             return (
                 end,
                 opening,
@@ -367,14 +379,14 @@ def _initiative(boards: Line, ply: int) -> Evidence | None:
         or after.is_check()
     ):
         return None
-    guards = [s for s in after.attackers(before.turn, dest) if dest in _reach(after, s)]
-    if not guards:
+    guard = next((s for s in after.attackers(before.turn, dest) if _guards(after, s, dest)), None)
+    if guard is None:
         return None
     return (
         ply + 1,
         f"With {_move(boards, ply)}, {_side(before.turn)} attacks the {_piece(after, target)} "
         f"with the {_piece(after, dest)}.",
-        f"The {_piece(after, guards[0])} guards {sq(dest)}, and {_side(after.turn)} "
+        f"The {_piece(after, guard)} guards {sq(dest)}, and {_side(after.turn)} "
         f"moves the {_name(after, target)} out of the {_name(after, dest)}’s reach "
         f"with {_move(boards, ply + 1)}.",
     )
@@ -405,6 +417,7 @@ def _tie_down(boards: Line, ply: int) -> Evidence | None:
             and b in previous
             or not {a, b}.intersection(_new_reach(before, after))
             or not {a, b}.issubset(_reach(after, dest))
+            or not all(_guards(reply, defence.to_square, target) for target in (a, b))
         ):
             continue
         return (
@@ -440,7 +453,7 @@ def _file_counterplay(boards: Line, ply: int) -> Evidence | None:
     ):
         return None
     for rook in after.pieces(chess.ROOK, side) & chess.BB_FILES[chess.square_file(pawn)]:
-        if pawn not in _reach(after, rook) or (rook > pawn) == side:
+        if (rook > pawn) == side or not _guards(after, rook, pawn):
             continue
         return (
             ply,
@@ -492,7 +505,7 @@ def find(group: int, boards: Sequence[chess.Board], cp_white: int) -> tuple[int,
         if line[ply - 1].turn != side:
             continue
         if group == 4:
-            evidence = _clear_for_castling(line, ply) or _development(group, line, ply)
+            evidence = _clear_for_castling(line, ply)
         elif group in (5, 43):
             evidence = _development(group, line, ply)
         elif group in (15, 35, 49):

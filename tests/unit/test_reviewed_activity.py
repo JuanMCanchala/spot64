@@ -100,6 +100,40 @@ def test_a_central_queen_capture_does_not_show_pressure_on_a_wing():
     assert find(15, boards, case["cp_white"]) is None
 
 
+def test_king_cannot_guard_a_rook_on_a_controlled_square():
+    root = chess.Board("2k5/8/5q2/8/8/3n4/R7/1Q4K1 w - - 0 1")
+    boards = snapshots(root, "a2f2 f6d8")
+    after = boards[1]
+    for take in ("Qxf2+", "Nxf2"):
+        position = after.copy()
+        position.push_san(take)
+        assert chess.Move(chess.G1, chess.F2) not in position.legal_moves
+    assert find(45, boards, 100) is None
+
+
+def test_king_can_guard_a_rook_if_it_can_take_back():
+    root = chess.Board("2k5/8/5q2/8/8/8/R7/1Q4K1 w - - 0 1")
+    boards = snapshots(root, "a2f2 f6d8")
+    position = boards[1].copy()
+    position.push_san("Qxf2+")
+    assert chess.Move(chess.G1, chess.F2) in position.legal_moves
+    result = find(45, boards, 100)
+    assert result and "king on g1 guards f2" in result[2]
+
+
+def test_defender_must_be_able_to_answer_each_capture():
+    root = chess.Board("2k5/8/2b2q2/8/4n3/8/R7/6BK w - - 0 1")
+    boards = snapshots(root, "a2f2 f6d8")
+    position = boards[1].copy()
+    position.push_san("Qxf2")
+    assert chess.Move(chess.G1, chess.F2) in position.legal_moves
+    position = boards[1].copy()
+    position.push_san("Nxf2+")
+    assert position.checkers() == chess.SquareSet([chess.C6, chess.F2])
+    assert chess.Move(chess.G1, chess.F2) not in position.legal_moves
+    assert find(45, boards, 100) is None
+
+
 def test_only_the_first_twelve_plies_can_supply_evidence():
     root = chess.Board("1n5k/1p5p/8/8/8/8/8/1N1Q2K1 w - - 0 1")
     setup = "b1a3 b8a6 a3b1 a6b8 " * 3

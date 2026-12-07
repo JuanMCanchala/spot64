@@ -21,11 +21,7 @@
     "fen": "r6r/pQ3pp1/3kbn1p/2b1N3/4pP2/8/PPPP1qPP/RNBK3R b - - 2 17",
     "cp_white": -111,
     "pv": "e6g4 e5g4 f2g2 b7a6 c5b6 h1f1 f6g4 b1c3 g4h2 f1e1 g2f3 a6e2",
-    "expected": [
-      2,
-      "White’s knight on b1 blocks the rook on a1 along the back rank.",
-      "With 17...Bg4+, Black’s bishop on g4 gives check to the king on d1, and the knight on e5 takes the checking piece with 18. Nxg4."
-    ]
+    "expected": null
   },
   {
     "group": 4,
