@@ -698,9 +698,6 @@ def _line_claim(board: chess.Board, line: BoardLineFacts) -> ExplanationClaim:
     witness = line.uci[:1]
     if move.checkmate:
         text = f"{first} gives checkmate."
-    elif outcome.first_move_threats:
-        target = outcome.first_move_threats[0]
-        text = f"{first} attacks the undefended {target.piece} on {target.square}."
     elif outcome.ends_in_checkmate:
         winner = "the side to move" if line.moves[-1].side == move.side else "the opponent"
         text = f"After {first}, {winner} gives checkmate in the continuation shown."
@@ -708,12 +705,11 @@ def _line_claim(board: chess.Board, line: BoardLineFacts) -> ExplanationClaim:
     elif outcome.ends_in_stalemate:
         text = f"The continuation after {first} ends in stalemate."
         witness = line.uci
+    elif outcome.first_move_threats:
+        target = outcome.first_move_threats[0]
+        text = f"{first} attacks the undefended {target.piece} on {target.square}."
     elif move.captures:
         text = f"{first} captures the {move.captures.piece} on {move.captures.square}."
-    elif outcome.material_change:
-        change = "gains" if outcome.material_change > 0 else "loses"
-        text = f"After {first}, the side to move {change} material in the continuation shown."
-        witness = line.uci
     elif move.check:
         text = f"{first} puts the opposing king in check."
     elif move.castling:
@@ -722,17 +718,19 @@ def _line_claim(board: chess.Board, line: BoardLineFacts) -> ExplanationClaim:
         for reason in extract_reasons(board, [move.uci]):
             if reason.kind == "defence":
                 return _claim(f"{first} {reason.description.lower()}", line.line_id, witness)
+            if reason.kind == "centre":
+                if move.uci[2:4] in reason.squares:
+                    text = f"{first} places the {move.piece} in the centre."
+                else:
+                    text = f"{first} lets the {move.piece} attack a new square in the centre."
+                return _claim(text, line.line_id, witness)
             if reason.kind == "rescue":
                 return _claim(
                     f"{first} moves the attacked {move.piece} to {move.uci[2:4]}.",
                     line.line_id,
                     witness,
                 )
-        text = (
-            f"{first} moves the {move.piece} to {move.uci[2:4]}. "
-            "The material balance is unchanged at the end of this continuation."
-        )
-        witness = line.uci
+        text = f"{first} moves the {move.piece} to {move.uci[2:4]}."
     return _claim(text, line.line_id, witness)
 
 

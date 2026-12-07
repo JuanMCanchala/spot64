@@ -2,7 +2,7 @@
   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
   "source": "template",
   "fallback_reason": null,
-  "text": "1.e4 moves the pawn to e4. The material balance is unchanged at the end of this continuation. 1.Nf3 moves the knight to f3. The material balance is unchanged at the end of this continuation. 1.d4 moves the pawn to d4. The material balance is unchanged at the end of this continuation.",
+  "text": "1.e4 places the pawn in the centre. 1.Nf3 lets the knight attack a new square in the centre. 1.d4 places the pawn in the centre.",
   "lines": [
     {
       "line_id": "line-1",
@@ -173,58 +173,27 @@
   ],
   "claims": [
     {
-      "text": "1.e4 moves the pawn to e4. The material balance is unchanged at the end of this continuation.",
+      "text": "1.e4 places the pawn in the centre.",
       "evidence_ref": "line-1",
       "line_id": "line-1",
       "moves": [
-        "e2e4",
-        "e7e5"
+        "e2e4"
       ]
     },
     {
-      "text": "1.Nf3 moves the knight to f3. The material balance is unchanged at the end of this continuation.",
+      "text": "1.Nf3 lets the knight attack a new square in the centre.",
       "evidence_ref": "line-2",
       "line_id": "line-2",
       "moves": [
-        "g1f3",
-        "d7d5",
-        "d2d4",
-        "e7e6",
-        "c2c4",
-        "g8f6",
-        "b1c3",
-        "f8b4",
-        "d1a4",
-        "b8c6",
-        "e2e3",
-        "e8g8",
-        "c1d2",
-        "a7a5",
-        "a2a3",
-        "b4c3",
-        "d2c3"
+        "g1f3"
       ]
     },
     {
-      "text": "1.d4 moves the pawn to d4. The material balance is unchanged at the end of this continuation.",
+      "text": "1.d4 places the pawn in the centre.",
       "evidence_ref": "line-3",
       "line_id": "line-3",
       "moves": [
-        "d2d4",
-        "g8f6",
-        "c2c4",
-        "e7e6",
-        "b1c3",
-        "d7d5",
-        "c4d5",
-        "e6d5",
-        "c1f4",
-        "c7c5",
-        "e2e3",
-        "c5d4",
-        "d1d4",
-        "b8c6",
-        "f1b5"
+        "d2d4"
       ]
     }
   ],

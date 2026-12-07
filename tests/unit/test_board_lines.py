@@ -518,6 +518,28 @@ async def test_rejected_provider_output_falls_back_to_the_template(
     assert resolved.explanation == template_board_explanation(facts)
 
 
+def test_mate_in_two_takes_priority_over_an_attacked_pawn() -> None:
+    board = chess.Board("8/k1p5/8/2K5/8/8/8/1Q6 w - - 0 1")
+    pv = ["c5c6", "a7a6", "b1a1"]
+    analysis = EngineAnalysis(raw_result=[{"pv": pv, "score_mate": 2}])
+    facts = build_board_lines_facts(board, scored_legal_lines(board, analysis))
+    assert facts.lines[0].outcome.first_move_threats
+    (claim,) = template_board_explanation(facts).claims
+    assert "checkmate" in claim.text
+    assert claim.line == tuple(pv)
+
+
+def test_unfinished_exchange_does_not_turn_into_a_material_loss_lesson() -> None:
+    board = chess.Board()
+    pv = "e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 d2d4 e5d4".split()
+    analysis = EngineAnalysis(raw_result=[{"pv": pv, "score_cp": 48}])
+    facts = build_board_lines_facts(board, scored_legal_lines(board, analysis))
+    assert facts.lines[0].outcome.material_change < 0
+    (claim,) = template_board_explanation(facts).claims
+    assert "centre" in claim.text
+    assert claim.line == ("e2e4",)
+
+
 def test_template_claims_cite_prefixes_of_their_lines() -> None:
     facts = _facts("king_pawn", 3)
     by_id = {line.line_id: line.uci for line in facts.lines}

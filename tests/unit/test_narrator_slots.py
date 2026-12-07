@@ -75,9 +75,18 @@ def _reason(text: str, context: GroundedExplanationContext | None = None) -> str
     return raised.value.reason
 
 
-@pytest.mark.parametrize("separator", [" ", ", then ", " followed by ", " → "])
+@pytest.mark.parametrize("separator", [" ", ", then ", " followed by ", " → ", "; ", ". ", " / "])
 def test_bare_ply_slots_cannot_recreate_a_variation_in_coaching_prose(separator: str) -> None:
     assert _reason(separator.join(("{move:L1:1}", "{move:L1:2}"))) == "unsupported_claim"
+
+
+def test_bare_moves_in_separate_claims_still_form_a_variation() -> None:
+    context, evidence_id = _context()
+    generated = GeneratedExplanation(
+        claims=tuple(_claim(f"{{move:L1:{ply}}}.", evidence_id) for ply in (1, 2))
+    )
+    with pytest.raises(GroundedExplanationValidationError, match="lists moves"):
+        validate_generated_explanation(generated, context)
 
 
 def test_the_catalogue_renders_values_from_the_facts() -> None:
@@ -296,7 +305,7 @@ async def test_slots_render_and_the_template_floor_holds_on_3000_fuzzed_position
         facts = build_narrator_facts(diagnosis, [evidence], fen)
         catalogue = lesson_slot_catalogue(facts)
         slots = catalogue.slots_for("ev_fuzz")
-        text = " ".join(f"{{{name}}}." for name in slots)
+        text = " ".join(f"Consider {{{name}}}." for name in slots)
         assert slot_names(text) == list(slots)
         context = assembly._grounding_context(facts, [evidence], fen)
         rendered = validate_generated_explanation(
@@ -326,7 +335,7 @@ def test_every_board_slot_renders_on_every_recorded_position(position: str) -> N
     context = board_slot_grounding(facts)
     assert context.slots is not None
     for evidence_id, slots in context.slots.by_evidence.items():
-        text = " ".join(f"{{{name}}}." for name in slots)
+        text = " ".join(f"Consider {{{name}}}." for name in slots)
         line = facts.lines[0].uci[:1] if evidence_id == COMPARISON_EVIDENCE_ID else ()
         rendered = validate_generated_explanation(
             GeneratedExplanation(claims=(_claim(text, evidence_id, line),)), context
