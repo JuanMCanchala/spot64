@@ -12,7 +12,7 @@ import { ListRow, Panel, SegmentedControl, StatusLine } from './Primitives';
 import { applyBoardAppearance, GLIDE_OPTIONS, readGlide, saveGlide, BOARD_THEME_OPTIONS, PIECE_SET_OPTIONS, readBoardAppearance, saveBoardChoice } from '../boardAppearance';
 import type { BoardTheme, Glide, PieceSet } from '../boardAppearance';
 import { readBoardSounds, saveBoardSounds } from '../boardSounds';
-import { readNotationStyle, saveNotationStyle, type NotationStyle } from '../notationStyle';
+import { NOTATION_SIZES, readNotationStyle, saveNotationStyle, type NotationStyle } from '../notationStyle';
 import { San } from './San';
 import { readHealthPanel, saveHealthPanel } from '../healthPanel';
 
@@ -35,6 +35,7 @@ const BOARD_THEMES = BOARD_THEME_OPTIONS.map((option) => ({
     style={option.material === 'flat' ? undefined : { backgroundImage: `url('/textures/board-${option.value}.webp')` }} />,
 }));
 const NOTATION_PIECES = [{ value: 'figurines', label: 'Figurines' }, { value: 'letters', label: 'Letters' }] as const;
+const NOTATION_LAYOUTS = [{ value: 'notation', label: 'Notation' }, { value: 'sheet', label: 'Score sheet' }] as const;
 const STAUNTON_PIECE_SETS = PIECE_SETS.filter((option) => option.staunton);
 const OTHER_PIECE_SETS = PIECE_SETS.filter((option) => !option.staunton);
 const FLAT_BOARDS = BOARD_THEMES.filter((option) => option.material === 'flat');
@@ -78,7 +79,7 @@ export function SettingsScreen() {
   const [sounds, setSounds] = useState(readBoardSounds);
   const [soundSaveError, setSoundSaveError] = useState(false);
   const [glide, setGlide] = useState(readGlide);
-  const [notation, setNotation] = useState(() => readNotationStyle().pieces);
+  const [notation, setNotation] = useState(readNotationStyle);
   const [moveSaveError, setMoveSaveError] = useState(false);
   const [healthPanel, setHealthPanel] = useState(readHealthPanel);
   const [healthSaveError, setHealthSaveError] = useState(false);
@@ -89,6 +90,12 @@ export function SettingsScreen() {
   useEffect(() => {
     applyBoardAppearance(boardAppearance);
   }, [boardAppearance]);
+
+  function changeNotation(change: Partial<NotationStyle>) {
+    const { style, saved } = saveNotationStyle(change);
+    setNotation(style);
+    setMoveSaveError(!saved);
+  }
 
   function changePieceSet(pieceSet: PieceSet) {
     setBoardAppearance((current) => ({ ...current, pieceSet }));
@@ -167,10 +174,12 @@ export function SettingsScreen() {
       <Panel id="settings-moves" tabIndex={-1} title="Moves and notation">
         <SegmentedControl<Glide> label="Glide speed" value={glide} options={GLIDE_OPTIONS} onChange={next => { setGlide(next); setMoveSaveError(!saveGlide(next)); }} />
         <p className="meta">How fast a piece glides to its square. Your device's reduced-motion setting always turns the glide off.</p>
-        <SegmentedControl<NotationStyle['pieces']> label="Pieces in the notation" value={notation} options={NOTATION_PIECES} onChange={pieces => {
-          setNotation(pieces);
-          setMoveSaveError(!saveNotationStyle({ pieces }).saved);
-        }} />
+        <SegmentedControl label="Pieces in the notation" value={notation.pieces} options={NOTATION_PIECES} onChange={pieces => changeNotation({ pieces })} />
+        <SegmentedControl label="Move list layout" value={notation.layout} options={NOTATION_LAYOUTS} onChange={layout => changeNotation({ layout })} />
+        <label>Notation size <select value={notation.size} onChange={event => changeNotation({ size: Number(event.target.value) })}>
+          {Array.from({ length: NOTATION_SIZES.max - NOTATION_SIZES.min + 1 }, (_, i) => NOTATION_SIZES.min + i).map(size =>
+            <option key={size} value={size}>{size} px</option>)}
+        </select></label>
         <p className="settings-notation" data-testid="notation-sample">1. e4 e5 2. <San>Nf3 Nc6 3. Bb5</San> a6</p>
         {moveSaveError ? <StatusLine kind="error">The choice applies for this session. Your browser did not allow saving the preference.</StatusLine> : null}
       </Panel>

@@ -61,7 +61,8 @@ test('Analysis and Review drawing and flip preserve the readable selected positi
   await page.goto(`/games/${gameId}/analysis`);
   const board = page.getByTestId('review-board');
   await checkUserDrawing(page, board);
-  await page.getByRole('button', { name: 'Initial position', exact: true }).first().click();
+  await page.getByTestId('review-move-1').click();
+  await page.getByRole('button', { name: 'Previous', exact: true }).click();
   const orientation = await board.getAttribute('class');
   await page.getByRole('button', { name: 'Flip board' }).click();
   await expect(board).not.toHaveAttribute('class', orientation!);
@@ -69,6 +70,26 @@ test('Analysis and Review drawing and flip preserve the readable selected positi
   await page.getByRole('button', { name: 'Board help' }).click();
   await page.getByText('Read board position', { exact: true }).click();
   await expect(page.getByRole('list', { name: 'Pieces by square' })).toContainText('e2: White pawn');
+});
+
+test('Review uses the move list layout and size saved in Settings', async ({ page }) => {
+  await prepareToday(page);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/settings');
+  await page.getByLabel('Score sheet', { exact: true }).check();
+  await page.getByLabel('Notation size').selectOption('22');
+  const gameId = '00000000-0000-0000-0000-000000000001';
+  await page.route(`**/v1/games/${gameId}/review`, route => route.fulfill({ json: makeGameReview({ game_id: gameId }) }));
+  await page.route(`**/v1/games/${gameId}/analysis-status`, route => route.fulfill({ json: { status: 'completed' } }));
+  await page.goto(`/games/${gameId}/analysis`);
+  const moves = page.getByRole('region', { name: 'Every game move' });
+  await expect(moves.locator('.notation-body')).toHaveAttribute('data-layout', 'sheet');
+  await expect(moves.getByTestId('review-move-1')).toHaveCSS('font-size', '22px');
+  await expect(moves.locator('.notation-head')).toHaveCount(0);
+  await moves.getByTestId('review-move-3').click();
+  const note = moves.locator('.review-move-note p');
+  await expect(note).toContainText('No skill credit');
+  expect(await note.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
 
 test('Puzzle drawings and flip do not submit attempts or enable premoves', async ({ page }) => {

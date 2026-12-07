@@ -835,7 +835,9 @@ On both **Explain my move** and **Analysis Board → Explain lines**, the voice 
 
 All three explain why the square is weak. “After that move, no black pawn guards e6, and none can reach a square that guards it just by moving straight ahead.” You can replay both moves in every version. If the model is unavailable or its wording fails the check, Spot64 uses the built-in version.
 
-The board, every-ply move list, White-perspective probability graph and key-moment markers share one selection. **Initial position**, **First**, **Previous**, **Next** and **Last** include the starting and final positions, even when they have no lesson. **Play from here** starts a new game from the selected position; **Copy FEN** and **Download PGN** export the selected position or replay. The graph always shows White's win probability, even when you played Black. Missing scores appear as gaps and hollow points, not 50% or zero loss.
+In **Settings → Moves and notation**, choose **Notation** for a running move list or **Score sheet** for side-by-side moves. Use **Notation size** to change the text size. In Game Review, a star marks a key moment. Read its explanation in **Key moments**.
+
+The board, move list, probability graph and key-moment markers share one selection. Use **Previous** and **Next** to step through the game, including the starting and final positions. On desktop, **First** and **Last** jump to either end. With a keyboard, press **Home** to return to the starting position. **Play from here** starts a new game from the selected position. **Copy FEN** and **Download PGN** export the selected position or replay. The graph always shows White's win probability, even when you played Black. Missing scores appear as gaps and hollow points, not 50% or zero loss.
 
 Spot64 scores only your stored owner-colour moves. Let `p_before` and `p_after` be the fast-pass win probabilities for the side to move before and after your move. The side to move switches, so your loss is:
 

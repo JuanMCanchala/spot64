@@ -308,7 +308,7 @@ export function OwnedGameReview({ gameId, initialPly = 0, onPlayFromHere, onGame
             }} />
           <section aria-label="Every game move" className="analysis-notation review-moves">
             <h3 className="visually-hidden">Move by move</h3>
-            <NotationFrame fen={selectedFen!} head={<button type="button" className="notation-start" aria-label="Initial position" aria-current={selected === 0 ? 'step' : undefined} onClick={() => select(0)}>Start</button>}
+            <NotationFrame fen={selectedFen!} showDisplayControls={false}
               foot={<div className="review-move-note meta" aria-hidden="true"><p>{selectedMove
               ? `${moveRole(review, selectedMove)}${selectedMove.is_owner_move ? `. ${creditText(selectedMove)}` : ''}`
               : onGame ? '?! inaccuracy, ? mistake, ?? blunder, ★ key moment' : 'A variation. Press ↑ to return to the game.'}</p></div>}>
@@ -326,7 +326,6 @@ export function OwnedGameReview({ gameId, initialPly = 0, onPlayFromHere, onGame
                     {moment && <span className="review-move__star" role="img" aria-label="Key moment">★</span>}
                   </>,
                   note: move.is_owner_move && <p className="visually-hidden" data-testid={`review-credit-${ply}`}>{creditText(move)}</p>,
-                  comment: moment?.lesson.explanation?.text,
                 };
               }} />
             </NotationFrame>
