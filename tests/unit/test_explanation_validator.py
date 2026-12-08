@@ -273,6 +273,9 @@ def test_result_object_and_winning_side_on_opposite_mating_boards(white_mates: b
             for words, expected in (
                 (f"{side} wins this game.", wins),
                 (f"{side} has won that game.", wins),
+                (f"{side} wins this hard-fought game.", wins),
+                (f"{side} has already won.", wins),
+                (f"{side} has already won the exchange.", True),
                 (f"{side} wins a tempo.", True),
                 (f"{side} wins the exchange in this game.", True),
                 (f"It seems {side} wins this game easily.", False),

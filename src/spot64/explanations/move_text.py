@@ -26,15 +26,19 @@ _MOVE = rf"(?:{UCI_TOKEN}(?P<uci_suffix>[+#])?|{SAN_TOKEN})"
 # after it. They describe the move without consuming another ply.
 _ANNOTATIONS = r"(?:[!?]{1,2}|[‼⁇⁉⁈])?(?:\s*\$\d+)*"
 _TOKEN = re.compile(rf"(?:{_MOVE}|{_BARE_PAWN}){_ANNOTATIONS}")
+_MOVE_ADVERB = r"(?:[a-z]+ly|now|next|here|first|at once|straight away|afterwards?)"
 _SEQUENCE_GAP = re.compile(
-    r"\s*(?:(?P<punct>[,;])\s*)?(?:(?:and\s+)?then\s+|(?P<and>and)\s+|followed\s+by\s+|→\s*)?",
+    rf"\s*(?:{_MOVE_ADVERB}\b\s*)*(?:(?P<punct>[,;])\s*)?"
+    rf"(?:(?:and\s+)?then\s+|(?P<and>and)\s+|followed\s+by\s+|→\s*)?(?:{_MOVE_ADVERB}\s+)*",
     re.IGNORECASE,
 )
 # After a clause boundary a square can be the subject of ordinary prose.
 # Another move, list connective or trailing prepositional phrase continues
 # the move instruction instead ("and e5 followed by Nf3", "and e5 to reply").
-_CLAUSE_WORD = re.compile(
-    r"(?!(?:and|or|then|followed|to|for|from|in|on|with|after|before|here|next)\b)[a-z][a-z'-]+\b",
+_SQUARE_PREDICATE = re.compile(
+    rf"(?:(?:{_MOVE_ADVERB}|still|also|already|no longer)\s+)*"
+    r"(?:is|was|has|had|can|could|will|would|may|might|became|fell|stood|"
+    r"(?!(?:afterwards|followed)\b)[a-z]+(?:s|ed))\b",
     re.IGNORECASE,
 )
 _MENTION = re.compile(
@@ -103,7 +107,7 @@ class DisplayedLine:
                 following = text[token.end() :].lstrip()
                 if not linked or (
                     (linked["and"] or linked["punct"])
-                    and _CLAUSE_WORD.match(following)
+                    and _SQUARE_PREDICATE.match(following)
                     and not _MENTION.match(following)
                 ):
                     previous_end = None

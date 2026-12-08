@@ -804,9 +804,11 @@ def test_saved_replay_checks_the_displayed_summary_and_claim(
         )
     ]
     stated_results = [
-        (f"{side} wins {obj}.", line, side == "Black" and line == reply["line"])
-        for side, obj, line in product(
-            ("White", "Black"), ("this game", "that game"), (candidate, reply["line"])
+        (f"{side} {predicate}.", line, side == "Black" and line == reply["line"])
+        for side, predicate, line in product(
+            ("White", "Black"),
+            ("wins this game", "wins that game", "wins this hard-fought game", "has already won"),
+            (candidate, reply["line"]),
         )
     ]
     observations = [
@@ -814,6 +816,10 @@ def test_saved_replay_checks_the_displayed_summary_and_claim(
         ("Play Qc8+, and c5 falls under White's control.", candidate, True),
         ("Play Qc8+ and e5 and Rc1+.", candidate, False),
         ("Play Qc8+ and e5 to continue.", candidate, False),
+        ("Play Qc8+ and e5 immediately, then Rc1+.", candidate, False),
+        ("Play Qc8+ and Qc4 immediately, then Rc1+.", candidate, True),
+        ("Play Qc8+ and Rc1+ immediately, then Qc4.", candidate, False),
+        ("Play Qc8+, and c5 immediately becomes available.", candidate, True),
         ("White wins the exchange in this game.", candidate, True),
         ("Black wins a tempo in this game.", reply["line"], True),
         ("White still wins this hard-fought game after the check.", reply["line"], False),

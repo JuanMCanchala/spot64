@@ -38,19 +38,25 @@ _GAME_NOUN = r"(?:game|match)"
 # "wins this difficult game" but leaves "wins the exchange in this game" alone.
 _OBJECT_WORD = (
     r"(?!(?:in|on|at|for|of|with|from|by|after|before|to|and|or|but|while|as|during|"
-    r"throughout|tempo|exchange|space|material|initiative|pawn|piece|knight|bishop|rook|queen)\b)"
+    r"throughout|because|if|when|unless|white|black|wins?|won|loses?|lost|tempo|exchange|"
+    r"space|material|initiative|pawn|piece|knight|bishop|rook|queen)\b)"
     r"[\w'-]+"
 )
 _GAME_OBJECT = rf"(?:{_OBJECT_WORD}\s+)*{_GAME_NOUN}\b"
+_RESULT_VERB = r"(?:wins?|won|loses?|lost)"
+_RESULT_MODIFIER = r"(?:already|just|now|still|finally|indeed|actually|clearly|certainly|easily)"
 _STATED_GAME_RESULT = re.compile(
-    rf"\b(?:wins?|won|winning|loses?|lost|losing)\s+{_GAME_OBJECT}"
+    rf"\b(?:{_RESULT_VERB}|winning|losing)\s+{_GAME_OBJECT}"
     rf"|\b{_GAME_NOUN}\s+(?:(?:is|was|has|been|will|be|already|now)\s+)*(?:won|lost)\b"
-    r"|\b(?:white|black)\s+(?:wins|won|loses|lost)(?=\s*(?:[,;.!?]|$))"
-    r"|\b(?:wins?|won|loses?|lost)\s+(?:by|outright)\b"
+    rf"|\b(?:white|black)\b[^,;.!?]*?\b{_RESULT_VERB}\b(?:\s+{_RESULT_MODIFIER})*"
+    r"(?=\s*(?:[,;.!?]|$))"
+    rf"|\b{_RESULT_VERB}\s+(?:by|outright)\b"
 )
 _WIN = re.compile(
-    rf"(?:{_ENDING}\s+)?(?:(?:a )?(?P<side>white|black) (?:win|wins|(?:has )?won)"
-    rf"(?: (?:the|this|that|a) {_GAME_NOUN})?"
+    rf"(?!.*\b(?:not|never|no|another|different)\b)(?:{_ENDING}\s+)?"
+    rf"(?:(?:a )?(?P<side>white|black) (?:{_RESULT_MODIFIER} )*"
+    rf"(?:has (?:{_RESULT_MODIFIER} )*)?(?P<verb>{_RESULT_VERB})(?: {_GAME_OBJECT})?"
+    rf"(?: {_RESULT_MODIFIER})*"
     r"|(?:a )?win for (?P<winner>white|black)|(?P<score>1-0|0-1|1/2-1/2|½-½))"
 )
 _LAST_MOVE = re.compile(rf"{_ENDING}\s+(?P<move>\S+)", re.IGNORECASE)
@@ -152,7 +158,9 @@ def _supports_mate_sentence(
             return False
         if score := win["score"]:
             return outcome.result() == score.replace("½", "1/2")
-        return outcome.winner == ((win["side"] or win["winner"]) == "white")
+        side = (win["side"] or win["winner"]) == "white"
+        winner = not side if win["verb"] in ("lose", "loses", "lost") else side
+        return outcome.winner == winner
     if _STATED_GAME_RESULT.search(words):
         return False
     if last := _LAST_MOVE.fullmatch(sentence):
