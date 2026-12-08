@@ -17,12 +17,15 @@ SAN_TOKEN = (
 )
 # Parenthetical words can appear between the side, verb and move. Keep their
 # text so a chess move mentioned inside an aside still gets its own check.
-_ASIDE = r"(?:,\s*[^,.!?;()\n]+,|\([^()]*\)|[—-][^—\n-]+[—-])"
+_ASIDE = (
+    r"(?:,\s*[^,.!?;()\n]+,|\([^()]*\)|—[^—\n]+—|–[^–\n]+–|"
+    r"(?<!\w)-\s+[^\n]+?\s+-(?!\w)|-[^-\n]+-)"
+)
 _ASIDES = re.compile(_ASIDE)
 _TIMING = r"(?:(?:right|just|immediately|directly)\s+)?(?:before|after)"
 _RELATIVE_TIME = re.compile(rf"\b({_TIMING})\b", re.I)
 _LEADING_TIME = re.compile(rf"(?:^|(?P<boundary>[.!?;\n]))\s*(?P<time>{_TIMING})\s*\Z", re.I)
-_TIMED_ASIDE = rf"(?=[(,—-]\s*{_TIMING}\b){_ASIDE}"
+_TIMED_ASIDE = rf"(?=[(,–—-]\s*{_TIMING}\b){_ASIDE}"
 _SPACE = rf"(?:\s*(?:{_ASIDE}\s*)+|\s+)"
 _MOVE_ADVERB = r"(?:[a-z]+ly|now|next|here|first|then|at once|straight away|afterwards?)"
 _MODIFIERS = rf"(?:{_MOVE_ADVERB}{_SPACE})*"
@@ -148,7 +151,9 @@ class DisplayedLine:
         leading_time = ""
         while token := _MENTION.search(text, cursor):
             gap: str | None = (
-                text[previous_end : token.start()] if previous_end is not None else None
+                _ASIDES.sub(" ", text[previous_end : token.start()])
+                if previous_end is not None
+                else None
             )
             linked: re.Match[str] | None = _SEQUENCE_GAP.fullmatch(gap) if gap is not None else None
             numbered = bool(token["number"] or (numbered and linked))
@@ -179,7 +184,7 @@ class DisplayedLine:
             # time, but do not have to occupy consecutive plies.
             # Both sentence orders use the same words outside intervening
             # asides, including when the aside comes next to the timing word.
-            words = _ASIDES.sub(" ", text[: token.start()] if gap is None else gap)
+            words = _ASIDES.sub(" ", text[: token.start()]) if gap is None else gap
             if _RELATIVE_TIME.fullmatch(cue.strip()):
                 words += cue
             connector = words.strip(" ,\t") if gap is not None else ""
