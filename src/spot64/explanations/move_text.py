@@ -24,7 +24,7 @@ _ASIDE = (
 _ASIDES = re.compile(_ASIDE)
 _ORDINALS = "first second third fourth fifth sixth seventh eighth ninth tenth".split()
 _PLACE = rf"(?:{'|'.join(_ORDINALS)}|last|\d+(?:st|nd|rd|th))"
-_CUE_PLY = re.compile(rf"\b(?P<place>{_PLACE})\b", re.I)
+_CUE_PLY = re.compile(rf"\b(?P<place>{_PLACE})\b(?![\s-]+(?:ranks?|files?)\b)", re.I)
 _LEADING_PLY = re.compile(
     rf"(?:^|[.!?;\n])\s*(?:(?:on|at|as|for)\s+)?(?:the\s+)?(?P<place>{_PLACE})"
     r"(?:\s+(?:move|ply)(?:\s+(?:is|was))?)?\s*[:,]?\s*\Z",
@@ -48,6 +48,11 @@ _EVENT_TIME = re.compile(
 _ORDER_WORD = re.compile(r"\b(?:before|after|follow(?:s|ed|ing)?|preced(?:es?|ed|ing))\b", re.I)
 _OPENING_ORDER = re.compile(r"\b(?:before|after|following|preceding)\s*\Z", re.I)
 _CLAUSE_END = re.compile(r"[.!?;\n]")
+_INDEPENDENT_INTRO = re.compile(
+    r"(?:(?:then|next)\s+)?(?:look\s+at\s+how|consider|notice\s+how)|the\s+plan\s+is|"
+    r"the\s+engine['’]s\s+mating|the\s+threat\s+starts\s+with",
+    re.I,
+)
 _LEADING_TIME = re.compile(rf"(?:^|(?P<boundary>[.!?;\n]))\s*(?P<time>{_TIMING})\s*\Z", re.I)
 _TIMED_ASIDE = rf"(?=[(,–—-]\s*{_TIMING}\b){_ASIDE}"
 _SPACE = rf"(?:\s*(?:{_ASIDE}\s*)+|\s+)"
@@ -76,7 +81,8 @@ _ORDER_CUE = re.compile(rf"\b(?:{_CONTINUATION_VERB}|then|next)\b", re.I)
 # unfinished aside "on c3" names a square. After the aside a lone "e5" is a
 # pawn move. An ordinary main clause ("Then look at ...") has its own verb.
 _NEXT_SENTENCE = re.compile(
-    r"(?:^|[.!?;:,\n])\s*(?:and\s+)?(?:then|next|in reply|after (?:that|this))\b"
+    r"(?:^|[.!?;:,\n])\s*(?:and\s+)?(?:only\s+then(?:\s+(?:do|does|did))?|"
+    r"then|next|in reply|after (?:that|this))\b"
     rf"(?:\s*{_ASIDE})*\s*[:,]?\s*{_MODIFIERS}\Z",
     re.I,
 )
@@ -217,6 +223,7 @@ class DisplayedLine:
         # Account for every ordinal, including words outside recognised move
         # instructions. An unsupported attachment cannot authorise a replay.
         ordinal_cursor = 0
+        previous_ordinal_end: int | None = None
         numbered = False
         cursor = 0
         possible: set[int] = set()
@@ -365,6 +372,22 @@ class DisplayedLine:
                 return False
             elif linked or next_instruction:
                 indices.intersection_update(i + 1 for i in possible)
+            elif same_statement:
+                # Only independently labelled plies may share a sentence
+                # without an understood link, e.g. "Qc4 is second, Qc8+ is
+                # first". Unknown words between moves cannot establish order.
+                if (
+                    previous_ordinal_end is None
+                    or not positions
+                    or not _SEQUENCE_GAP.fullmatch(text[previous_ordinal_end : token.start()])
+                ):
+                    return False
+            elif gap is not None:
+                # A sentence break permits independent observations. Words
+                # introducing the next move can still impose an order.
+                intro = _CLAUSE_END.split(gap)[-1].strip()
+                if intro and not (leading_ply or opening or _INDEPENDENT_INTRO.fullmatch(intro)):
+                    return False
             if not continued_leading:
                 leading_bounds.clear()
             leading_time = continued_leading or (
@@ -403,6 +426,7 @@ class DisplayedLine:
                 subjects = indices if leading else set()
             possible = indices
             previous_end = cursor
+            previous_ordinal_end = ordinal.end() if ordinal else (cursor if positions else None)
         return not _CUE_PLY.search(text, ordinal_cursor)
 
     @staticmethod
