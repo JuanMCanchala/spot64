@@ -7,8 +7,10 @@ import hashlib
 import importlib.metadata
 import io
 import json
+import struct
 import sys
 import tarfile
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -524,26 +526,192 @@ def test_windows_needs_the_windows_engines(root: Path) -> None:
     assert named(components.component_list(root, "windows-x86_64"), "Stockfish")["hashes"]
 
 
-def test_windows_lists_the_microsoft_runtimes_beside_the_server(root: Path) -> None:
+def fixed_info(major: int, minor: int, build: int, revision: int) -> SimpleNamespace:
+    return SimpleNamespace(
+        Signature=0xFEEF04BD,
+        StrucVersion=0x00010000,
+        FileVersionMS=(major << 16) | minor,
+        FileVersionLS=(build << 16) | revision,
+        ProductVersionMS=0,
+        ProductVersionLS=0,
+    )
+
+
+def fake_pefile(monkeypatch: pytest.MonkeyPatch, records: dict[str, list[SimpleNamespace]]) -> None:
+    def open_pe(path: str, *, fast_load: bool) -> Any:
+        fixed = records[Path(path).name]
+        for i, record in enumerate(fixed):
+            record.get_file_offset = lambda i=i: 1000 + i * 100 + 40
+        return nullcontext(
+            SimpleNamespace(
+                VS_VERSIONINFO=[
+                    SimpleNamespace(
+                        ValueLength=52,
+                        Type=0,
+                        Length=92,
+                        get_file_offset=lambda i=i: 1000 + i * 100,
+                    )
+                    for i in range(len(fixed))
+                ],
+                VS_FIXEDFILEINFO=fixed,
+                parse_data_directories=lambda **kwargs: None,
+            )
+        )
+
+    monkeypatch.setitem(
+        sys.modules,
+        "pefile",
+        SimpleNamespace(
+            PE=open_pe,
+            DIRECTORY_ENTRY={"IMAGE_DIRECTORY_ENTRY_RESOURCE": 2},
+            PEFormatError=ValueError,
+        ),
+    )
+    monkeypatch.setattr(
+        components,
+        "version_resource_leaves",
+        lambda pe, *args: [(1000 + i * 100, 92) for i in range(len(pe.VS_FIXEDFILEINFO))],
+    )
+
+
+def test_windows_lists_the_microsoft_runtimes_beside_the_server(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     checkout(root, ".exe")
     internal = root / components.RESOURCES / "spot64-server" / "_internal"
-    for name in ("python312.dll", "libssl-3-x64.dll", "VCRUNTIME140.dll", "MSVCP140.dll"):
+    runtime_files = {
+        "VCRUNTIME140.dll": (14, 40, 33810, 0),
+        "MSVCP140.dll": (14, 44, 35211, 0),
+        "VCRUNTIME140_1.dll": (14, 44, 35211, 0),
+        "ucrtbase.dll": (10, 0, 26100, 1742),
+        "api-ms-win-core-file-l1-1-0.dll": (10, 0, 26100, 1742),
+    }
+    for name in ("python312.dll", "libssl-3-x64.dll", *runtime_files):
         write(internal / name, name)
-    write(internal / "ucrtbase.dll", "ucrt")
-    write(internal / "api-ms-win-core-file-l1-1-0.dll", "api set")
+    fake_pefile(
+        monkeypatch, {name: [fixed_info(*version)] for name, version in runtime_files.items()}
+    )
     document = components.component_list(root, "windows-x86_64")
-    runtime = named(document, "Microsoft Visual C++ Redistributable")
-    assert [part["name"] for part in runtime["components"]] == ["MSVCP140.dll", "VCRUNTIME140.dll"]
-    digest = hashlib.sha256(b"MSVCP140.dll").hexdigest()
-    assert runtime["components"][0]["hashes"] == [{"alg": "SHA-256", "content": digest}]
-    ucrt = named(document, "Microsoft Universal C Runtime")
-    assert [part["name"] for part in ucrt["components"]] == [
-        "api-ms-win-core-file-l1-1-0.dll",
-        "ucrtbase.dll",
-    ]
+    expected = {
+        ("Microsoft Visual C++ Redistributable", "14.40.33810.0"): ["VCRUNTIME140.dll"],
+        ("Microsoft Visual C++ Redistributable", "14.44.35211.0"): [
+            "MSVCP140.dll",
+            "VCRUNTIME140_1.dll",
+        ],
+        ("Microsoft Universal C Runtime", "10.0.26100.1742"): [
+            "api-ms-win-core-file-l1-1-0.dll",
+            "ucrtbase.dll",
+        ],
+    }
+    runtimes = {
+        (part["name"], part["version"]): part
+        for part in document["components"]
+        if part["name"].startswith("Microsoft ")
+    }
+    assert runtimes.keys() == expected.keys()
+    for key, names in expected.items():
+        runtime = runtimes[key]
+        terms = (
+            "Microsoft Visual Studio distributable code terms"
+            if key[0] == "Microsoft Visual C++ Redistributable"
+            else "Microsoft Windows SDK distributable code terms"
+        )
+        assert runtime["licenses"] == [{"license": {"name": terms}}]
+        assert runtime["components"] == [
+            {
+                "type": "file",
+                "name": name,
+                "version": key[1],
+                "hashes": [
+                    {"alg": "SHA-256", "content": hashlib.sha256(name.encode()).hexdigest()}
+                ],
+            }
+            for name in names
+        ]
     write(internal / "vendor.dll", "unknown")
     with pytest.raises(ValueError, match=r"no listed component: \['vendor.dll'\]"):
         components.component_list(root, "windows-x86_64")
+
+
+@pytest.mark.parametrize("damage", ["missing", "signature", "word", "conflicting"])
+def test_windows_refuses_missing_or_malformed_file_version(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, damage: str
+) -> None:
+    name = "VCRUNTIME140.dll"
+    write(tmp_path / "_internal" / name, b"runtime")
+    records = [fixed_info(14, 44, 35211, 0)]
+    if damage == "missing":
+        records.clear()
+    elif damage == "signature":
+        records[0].Signature = 0
+    elif damage == "word":
+        records[0].FileVersionLS = -1
+    else:
+        records.append(fixed_info(14, 40, 33810, 0))
+    fake_pefile(monkeypatch, {name: records})
+    with pytest.raises(ValueError, match=f"Missing or malformed VS_FIXEDFILEINFO.*{name}"):
+        components.windows_runtimes(tmp_path)
+
+
+def version_resource_pe() -> bytearray:
+    """A minimal PE32 resource-only fixture with two language leaves, no executable code."""
+    data = bytearray(1024)
+    struct.pack_into("<2s", data, 0, b"MZ")
+    struct.pack_into("<I", data, 60, 64)
+    struct.pack_into("<4sHHIIIHH", data, 64, b"PE\0\0", 0x14C, 1, 0, 0, 0, 224, 0x2102)
+    optional = 88
+    struct.pack_into("<H", data, optional, 0x10B)
+    struct.pack_into("<III", data, optional + 28, 0x400000, 4096, 512)
+    struct.pack_into("<II", data, optional + 56, 8192, 512)
+    struct.pack_into("<I", data, optional + 92, 16)
+    struct.pack_into("<II", data, optional + 112, 4096, 512)
+    struct.pack_into(
+        "<8sIIIIIIHHI", data, 312, b".rsrc", 512, 4096, 512, 512, 0, 0, 0, 0, 0x40000040
+    )
+    # Resource type / name / language directories and the two data descriptors.
+    for offset, count in ((0, 1), (24, 1), (48, 2)):
+        struct.pack_into("<IIHHHH", data, 512 + offset, 0, 0, 0, 0, 0, count)
+    for offset, key, target in (
+        (16, 16, 0x80000018),
+        (40, 1, 0x80000030),
+        (64, 1033, 80),
+        (72, 1036, 96),
+    ):
+        struct.pack_into("<II", data, 512 + offset, key, target)
+    for descriptor, payload in ((80, 128), (96, 256)):
+        struct.pack_into("<IIII", data, 512 + descriptor, 4096 + payload, 96, 0, 0)
+        start = 512 + payload
+        struct.pack_into("<HHH", data, start, 96, 52, 0)
+        key_bytes = "VS_VERSION_INFO\0".encode("utf-16-le")
+        data[start + 6 : start + 6 + len(key_bytes)] = key_bytes
+        struct.pack_into(
+            "<13I", data, start + 40, 0xFEEF04BD, 0x10000, 0x000E002C, 0x898B0000, *([0] * 9)
+        )
+    return data
+
+
+@pytest.mark.parametrize(
+    ("offset", "fmt", "value"),
+    [
+        (640, "<H", 65535),  # header extends beyond resource data
+        (596, "<I", 92),  # data descriptor shorter than the header's declared length
+        (204, "<I", 300),  # data directory excludes the second version payload
+        (774, "<H", ord("X")),  # second leaf's malformed key is skipped by pefile
+        (588, "<I", 0x7FFFFFFF),  # second language's data descriptor is skipped
+    ],
+)
+def test_windows_rejects_inconsistent_version_resource_extents(
+    tmp_path: Path, offset: int, fmt: str, value: int
+) -> None:
+    pytest.importorskip("pefile")
+    path = tmp_path / "VCRUNTIME140.dll"
+    data = version_resource_pe()
+    path.write_bytes(data)
+    assert components.dll_file_version(path) == "14.44.35211.0"
+    struct.pack_into(fmt, data, offset, value)
+    path.write_bytes(data)
+    with pytest.raises(ValueError, match="Missing or malformed VS_FIXEDFILEINFO"):
+        components.dll_file_version(path)
 
 
 def test_refuses_a_shipped_asset_without_a_listed_licence(root: Path) -> None:
