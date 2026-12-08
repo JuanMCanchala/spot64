@@ -25,7 +25,7 @@ _ASIDES = re.compile(_ASIDE)
 _ORDINALS = "first second third fourth fifth sixth seventh eighth ninth tenth".split()
 _PLACE = rf"(?:{'|'.join(_ORDINALS)}|last|\d+(?:st|nd|rd|th))"
 _STATED_PLY = re.compile(
-    rf"\s+(?:is|was|comes|came)\s+(?:the\s+)?(?P<place>{_PLACE})"
+    rf"\s+(?:(?:is|was|comes|came)\s+(?:the\s+)?)?(?P<place>{_PLACE})"
     r"(?:\s+(?:move|ply))?(?=\s*(?:[,;:.!?)]|$)|\s+and\b)",
     re.I,
 )
