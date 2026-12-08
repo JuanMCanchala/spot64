@@ -192,6 +192,7 @@ class DisplayedLine:
         # before C". Keep the occurrences of B that satisfy every comparison.
         subjects: set[int] = set()
         leading_time = ""
+        leading_bounds: list[tuple[str, set[int]]] = []
         unresolved_opening = False
         while token := _MENTION.search(text, cursor):
             gap: str | None = (
@@ -227,7 +228,7 @@ class DisplayedLine:
                 following = text[cursor:].lstrip()
                 starts_move = not words.strip() or words.rstrip().endswith((".", "!", "?", ";"))
                 timed_pawn = (
-                    (leading_ply and not _SQUARE_PREDICATE.match(following))
+                    (leading_ply and (not following or following[0] in ",;.!?"))
                     or has_order
                     or (starts_move and (ordinal or _EVENT_TIME.match(following)))
                 )
@@ -268,6 +269,11 @@ class DisplayedLine:
             opening = _LEADING_TIME.search(words)
             leading = bool(leading_time and gap is not None and not connector)
             conjunction = re.fullmatch(r"and\s+(.+)", connector, re.I)
+            # In "After A and before C, B", both introductory clauses qualify
+            # the still-unseen B. Collect them until reaching its move.
+            continued_leading = (
+                _event_time(conjunction[1]) if leading_time and conjunction else None
+            )
             shared_subject = bool(subjects and conjunction)
             timing = (
                 leading_time
@@ -275,7 +281,9 @@ class DisplayedLine:
                 else _event_time(conjunction[1] if shared_subject and conjunction else connector)
             )
             anchors = subjects if shared_subject else possible
-            if timing:
+            if continued_leading:
+                leading_bounds.append((leading_time, possible))
+            elif timing:
                 indices = {
                     i
                     for i in indices
@@ -283,13 +291,25 @@ class DisplayedLine:
                         i in _relative_plies(available, j, timing, leading=leading) for j in anchors
                     )
                 }
+                if leading:
+                    for bound, objects in leading_bounds:
+                        indices = {
+                            i
+                            for i in indices
+                            if any(
+                                i in _relative_plies(available, j, bound, leading=True)
+                                for j in objects
+                            )
+                        }
             elif has_order or (unresolved_opening and same_statement):
                 # The words tie these two moves together. If the relation is
                 # unresolved, finding both moves independently is insufficient.
                 return False
             elif linked or next_instruction:
                 indices.intersection_update(i + 1 for i in possible)
-            leading_time = (
+            if not continued_leading:
+                leading_bounds.clear()
+            leading_time = continued_leading or (
                 opening["time"] if opening and (gap is None or opening["boundary"]) else ""
             )
             unresolved_opening = bool(
