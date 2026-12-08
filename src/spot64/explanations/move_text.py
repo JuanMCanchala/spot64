@@ -22,6 +22,13 @@ _ASIDE = (
     r"(?<!\w)-\s+[^\n]+?\s+-(?!\w)|-[^-\n]+-)"
 )
 _ASIDES = re.compile(_ASIDE)
+_ORDINALS = "first second third fourth fifth sixth seventh eighth ninth tenth".split()
+_PLACE = rf"(?:{'|'.join(_ORDINALS)}|last|\d+(?:st|nd|rd|th))"
+_STATED_PLY = re.compile(
+    rf"\s+(?:is|was|comes|came)\s+(?:the\s+)?(?P<place>{_PLACE})"
+    r"(?:\s+(?:move|ply))?(?=\s*(?:[,;:.!?)]|$)|\s+and\b)",
+    re.I,
+)
 _TIMING = r"(?:(?:right|just|immediately|directly)\s+)?(?:before|after)"
 _RELATIVE_TIME = re.compile(rf"\b({_TIMING})\b", re.I)
 _EVENT_TIME = re.compile(
@@ -204,9 +211,14 @@ class DisplayedLine:
             connector = words.strip(" ,\t") if gap is not None else ""
             same_statement = gap is not None and not _CLAUSE_END.search(gap)
             has_order = same_statement and _ORDER_WORD.search(connector)
+            # Leave the label in the gap. Independently labelled plies can
+            # be mentioned in either order and need not be consecutive.
+            ordinal = _STATED_PLY.match(text, cursor)
             # A square in prose can name a location. Within a move list it
             # names a pawn move, even when only the first ply has a number.
-            if token["pawn"] and not (token["cue"] or token["number"] or token["check_note"]):
+            if token["pawn"] and not (
+                token["cue"] or token["number"] or token["check_note"] or ordinal
+            ):
                 following = text[cursor:].lstrip()
                 starts_move = not words.strip() or words.rstrip().endswith((".", "!", "?", ";"))
                 timed_pawn = has_order or (starts_move and _EVENT_TIME.match(following))
@@ -223,6 +235,18 @@ class DisplayedLine:
                     # explicit reply still follows the last move we matched.
                     continue
             indices = {i for i in available if self.plies[i].matches(token)}
+            if ordinal:
+                place = ordinal["place"].lower()
+                if place == "last":
+                    index = len(self.plies) - 1
+                elif place in _ORDINALS:
+                    index = _ORDINALS.index(place)
+                else:
+                    digits = place[:-2].lstrip("0")
+                    if not digits or len(digits) > len(str(len(self.plies))):
+                        return False
+                    index = int(digits) - 1
+                indices.intersection_update({index})
             # In "Qc4 after White plays Qc8+" the two moves are related in
             # time, but do not have to occupy consecutive plies.
             # Both sentence orders use the same words outside intervening
