@@ -39,6 +39,8 @@ from spot64.explanations.facts import (
     StoredEvaluations,
     parse_played_move,
 )
+from spot64.explanations.move_text import SAN_TOKEN as _SAN_TOKEN
+from spot64.explanations.move_text import SIDE_MOVE, SQUARE_TOKEN, UCI_TOKEN
 from spot64.explanations.score_text import EVALUATION, MATE_IN, centipawns, mate_distance
 from spot64.explanations.slots import (
     SLOT_TOKEN,
@@ -719,7 +721,7 @@ _NUMBER_WORDS = {
 }
 # Squares stay lowercase inside case-insensitive rules: "G5" must reach the
 # unparsed-token rejection, not chess.parse_square (which raises ValueError).
-_SQ = r"(?-i:[a-h][1-8])"
+_SQ = SQUARE_TOKEN
 _PIECE = r"(?P<piece>king|queen|rook|bishop|knight|pawn)s?"
 # "the learner" and "the side to move" are the names NARRATOR_SYSTEM_PROMPT and
 # BOARD_NARRATOR_SYSTEM_PROMPT ask for; both mean the side to move in ``fen``.
@@ -1059,16 +1061,6 @@ def _square(match: re.Match[str], facts: _ClaimEvidence) -> None:
 
 
 _I = re.IGNORECASE
-# Move notation stays case-sensitive inside case-insensitive rules.
-_UCI_TOKEN = (
-    rf"(?-i:(?<![\w-])(?P<origin>{_SQ})[-x]?(?P<target>{_SQ})(?:=?(?P<promotion>[qrbnQRBN]))?"
-    r"(?![\w-]))"
-)
-_SAN_TOKEN = (
-    r"(?-i:(?<![\w-])(?P<san>O-O-O|O-O|0-0-0|0-0|[KQRBN][a-h]?[1-8]?x?[a-h][1-8]"
-    r"|[a-h]x[a-h][1-8](?:=?[QRBN])?|[a-h][1-8]=?[QRBN]|[a-h][1-8](?=[+#]))"
-    r"(?P<suffix>[+#])?(?![\w-]))"
-)
 _RULES: tuple[tuple[re.Pattern[str], _Handler], ...] = (
     (
         re.compile(
@@ -1080,14 +1072,12 @@ _RULES: tuple[tuple[re.Pattern[str], _Handler], ...] = (
     ),
     (
         re.compile(
-            r"\b(?P<side>white|black)\s+(?:plays|played|replies\s+with|replies|answers\s+with"
-            r"|answers|continues\s+with|responds\s+with|can\s+play)\s+"
-            rf"(?:{_UCI_TOKEN}|{_SAN_TOKEN})",
+            rf"{SIDE_MOVE}(?:{UCI_TOKEN}|{_SAN_TOKEN})",
             _I,
         ),
         _side_move,
     ),
-    (re.compile(_UCI_TOKEN), _uci_move),
+    (re.compile(UCI_TOKEN), _uci_move),
     (re.compile(_SAN_TOKEN), _san_move),
     (MATE_IN, _mate_in),
     (

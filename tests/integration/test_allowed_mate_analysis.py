@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from itertools import combinations, product
+from itertools import combinations, permutations, product
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
@@ -792,7 +792,15 @@ def test_saved_replay_checks_the_displayed_summary_and_claim(
     reply = explanation["claims"][0]
     candidate = proof.payload["mate_source_multipv"][1]["pv"][:3]
     neutral = "Follow this variation."
+    recorded = ("Qc8", "Qc4", "Rc1")
+    orders = [
+        ("Play " + ", then ".join(moves) + ".", neutral, candidate, moves == recorded)
+        for moves in permutations(recorded)
+    ]
     for summary, claim, line, supported in (
+        *orders,
+        ("The first move is Rc1.", neutral, candidate, False),
+        (neutral, "The first move is Qc8.", candidate, True),
         ("The line ends in checkmate.", neutral, reply["line"], True),
         (neutral, "The line ends in checkmate.", reply["line"], True),
         ("The line ends in checkmate.", neutral, candidate, False),
@@ -806,6 +814,22 @@ def test_saved_replay_checks_the_displayed_summary_and_claim(
         ("The final position is stalemate.", neutral, reply["line"], False),
         ("The final position is checkmate.", neutral, reply["line"], True),
         (neutral, "The last move is Rc1#.", candidate, False),
+        ("The last move is b1c1.", neutral, candidate, True),
+        ("The last move is a8c8.", neutral, candidate, False),
+        ("The variation finishes in a draw.", neutral, reply["line"], False),
+        (neutral, "The variation finishes in a draw.", reply["line"], False),
+        ("The variation finishes in a Black win.", neutral, reply["line"], True),
+        (neutral, "White wins.", reply["line"], False),
+        ("Play Rc1 to continue this variation.", neutral, candidate, True),
+        (neutral, "Play Rc1 to continue this variation.", candidate, True),
+        ("Play Rc2 to continue this variation.", neutral, candidate, False),
+        (neutral, "Play Rc2 to continue this variation.", candidate, False),
+        ("Follow b1c1 in this variation.", neutral, candidate, True),
+        (neutral, "Follow b1c1 in this variation.", candidate, True),
+        ("Follow b1c2 in this variation.", neutral, candidate, False),
+        (neutral, "Follow b1c2 in this variation.", candidate, False),
+        ("After that, follow the variation.", neutral, candidate, True),
+        (neutral, "After that, follow the variation.", candidate, True),
         ("White has mate in nine.", neutral, candidate, True),
         ("White is checkmated after 9 moves.", neutral, candidate, False),
         ("Checkmate immediately.", neutral, candidate, False),

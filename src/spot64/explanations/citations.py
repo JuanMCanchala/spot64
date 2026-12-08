@@ -20,6 +20,7 @@ from spot64.chess.variants import (
     board_variant,
     variant_of,
 )
+from spot64.explanations.move_text import DisplayedLine
 from spot64.explanations.score_text import supports_stated_score
 from spot64.explanations.templates.provider import played_mate_sentence
 from spot64.learning.evidence.composer import mating_line_san
@@ -417,13 +418,7 @@ def supports_lesson_replay(
         return False
     # Board-result statements describe the last move shown to the player,
     # which can be an excerpt of the longer search PV.
-    line_end = board.copy(stack=False)
-    shown_san = []
-    if text or summary:
-        for uci in line:
-            move = line_end.parse_uci(uci)
-            shown_san.append(line_end.san(move))
-            line_end.push(move)
+    displayed = DisplayedLine.replay(board, line)
     for words in dict.fromkeys(filter(None, (text, summary))):
         # The template explicitly attributes its opening score to the played
         # move. Check that sentence against the original reply even when the
@@ -471,8 +466,7 @@ def supports_lesson_replay(
                 if source.lead_in and source.score_mate is not None
                 else source.score_mate,
                 learner_white=board.turn,
-                line_end=line_end,
-                shown_san=shown_san,
+                displayed=displayed,
             )
         ]
     # A replay of just the played move cites the game action that reaches

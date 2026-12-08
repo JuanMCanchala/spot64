@@ -7,7 +7,7 @@ import chess.variant
 import pytest
 from chess_lesson_spec import Diagnosis, ExplanationClaim, LessonSpec
 
-from spot64.explanations.citations import LineCitation
+from spot64.explanations.citations import LineCitation, supports_lesson_replay
 from spot64.explanations.validator import (
     GroundedExplanationContext,
     GroundedExplanationValidationError,
@@ -227,3 +227,17 @@ def test_crazyhouse_drop_replays_under_the_stored_variant() -> None:
     wrong_rules = replace(context, citations={"ev_1": (replace(citation, variant="chess"),)})
     with pytest.raises(GroundedExplanationValidationError, match="position and search"):
         validate_generated_explanation(_generated(line=moves), wrong_rules)
+
+
+def test_saved_draw_reports_the_outcome_of_the_displayed_moves() -> None:
+    board = chess.Board("8/8/8/8/8/1Q6/2K5/k7 w - - 0 1")
+    line = ("b3c4",)
+    source = LineCitation(board.fen(), "analysis_1", line)
+    for text, expected in (
+        ("The variation finishes in a draw.", True),
+        ("The final position is stalemate.", True),
+        ("1/2-1/2.", True),
+        ("Black wins.", False),
+        ("The line ends in checkmate.", False),
+    ):
+        assert supports_lesson_replay((source,), board, _evidence(), line, text=text) is expected

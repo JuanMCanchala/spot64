@@ -1,0 +1,95 @@
+"""Move notation shared by the narrator validator and saved lesson reader."""
+
+import re
+from dataclasses import dataclass
+
+import chess
+
+SQUARE_TOKEN = r"(?-i:[a-h][1-8])"
+UCI_TOKEN = (
+    rf"(?-i:(?<![\w-])(?P<origin>{SQUARE_TOKEN})[-x]?(?P<target>{SQUARE_TOKEN})"
+    r"(?:=?(?P<promotion>[qrbnQRBN]))?(?![\w-]))"
+)
+SAN_TOKEN = (
+    r"(?-i:(?<![\w-])(?P<san>O-O-O|O-O|0-0-0|0-0|[KQRBN][a-h]?[1-8]?x?[a-h][1-8]"
+    r"|[PNBRQK]?@[a-h][1-8]|[a-h]x[a-h][1-8](?:=?[QRBN])?|[a-h][1-8]=?[QRBN]|[a-h][1-8](?=[+#]))"
+    r"(?P<suffix>[+#])?(?![\w-]))"
+)
+SIDE_MOVE = (
+    r"\b(?P<side>white|black)\s+(?:plays|played|replies\s+with|replies|answers\s+with"
+    r"|answers|continues\s+with|responds\s+with|can\s+play)\s+"
+)
+# Without a move cue a bare square can also name the location of a piece.
+_BARE_PAWN = rf"(?P<pawn>{SQUARE_TOKEN})(?![\w-])"
+_MOVE = rf"(?:{UCI_TOKEN}(?P<uci_suffix>[+#])?|{SAN_TOKEN})"
+_TOKEN = re.compile(rf"{_MOVE}|{_BARE_PAWN}")
+_SEQUENCE_GAP = re.compile(
+    r"\s*(?:[,;]\s*)?(?:(?:and\s+)?then\s+|followed\s+by\s+|→\s*)?(?:\d+\.(?:\.\.)?\s*)?",
+    re.IGNORECASE,
+)
+_MENTION = re.compile(
+    rf"(?P<cue>{SIDE_MOVE}|\b(?:play|plays|played|follow|after)\s+)?"
+    rf"(?:{_MOVE}|(?(cue){_BARE_PAWN}|(?!)))",
+    re.IGNORECASE,
+)
+
+
+@dataclass(frozen=True)
+class DisplayedPly:
+    board: chess.Board
+    move: chess.Move
+    san: str
+
+    def matches(self, token: re.Match[str]) -> bool:
+        if side := token.groupdict().get("side"):
+            if (side.lower() == "white") != self.board.turn:
+                return False
+        if origin := token["origin"]:
+            uci = origin + token["target"] + (token["promotion"] or "").lower()
+            return self.move.uci() == uci and (
+                not token["uci_suffix"] or self.san.endswith(token["uci_suffix"])
+            )
+        try:
+            move = self.board.parse_san(token["san"] or token["pawn"])
+        except ValueError:
+            return False
+        return move == self.move and (not token["suffix"] or self.san.endswith(token["suffix"]))
+
+
+@dataclass(frozen=True)
+class DisplayedLine:
+    plies: tuple[DisplayedPly, ...]
+    end: chess.Board
+
+    @classmethod
+    def replay(cls, root: chess.Board, moves: tuple[str, ...]) -> "DisplayedLine":
+        board = root.copy(stack=False)
+        plies = []
+        for uci in moves:
+            move = board.parse_uci(uci)
+            plies.append(DisplayedPly(board.copy(stack=False), move, board.san(move)))
+            board.push(move)
+        return cls(tuple(plies), board)
+
+    def supports_moves(self, text: str) -> bool:
+        previous_end = None
+        possible: set[int] = set()
+        for token in _MENTION.finditer(text):
+            indices = {i for i, ply in enumerate(self.plies) if ply.matches(token)}
+            if previous_end is not None and _SEQUENCE_GAP.fullmatch(
+                text[previous_end : token.start()]
+            ):
+                indices.intersection_update(i + 1 for i in possible)
+            if not indices:
+                return False
+            possible = indices
+            previous_end = token.end()
+        return True
+
+    @staticmethod
+    def is_move(word: str) -> bool:
+        return _TOKEN.fullmatch(word) is not None
+
+    def at_ply(self, word: str, index: int) -> bool:
+        token = _TOKEN.fullmatch(word)
+        return bool(self.plies and token and self.plies[index].matches(token))

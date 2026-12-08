@@ -2,7 +2,7 @@
 
 import re
 
-import chess
+from spot64.explanations.move_text import DisplayedLine
 
 _SMALL = (
     "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
@@ -26,17 +26,29 @@ MATE_IN = re.compile(
 )
 _MATE_WORD = re.compile(r"\b(?:check)?mat(?:e[ds]?|ing)\b", re.IGNORECASE)
 _ENDING = (
-    r"(?:(?:the|this) (?:line|variation|continuation) ends (?:in|with)"
+    r"(?:(?:the|this) (?:line|variation|continuation|game) (?:ends|finishes) (?:in|with|as)"
     r"|the final (?:board|position|move) is|the last move is)"
 )
 _LINE_RESULT = re.compile(
     rf"(?:{_ENDING}\s+)?(?:(?P<side>white|black)(?: is)?\s+)?(?:in\s+)?(?:a\s+)?"
-    r"(?P<result>checkmate|checkmated|mate|mated|stalemate|stalemated|check)"
+    r"(?P<result>checkmate|checkmated|mate|mated|stalemate|stalemated|check|draw|drawn)"
+)
+_WIN = re.compile(
+    rf"(?:{_ENDING}\s+)?(?:(?:a )?(?P<side>white|black) (?:win|wins)"
+    r"|(?:a )?win for (?P<winner>white|black)|(?P<score>1-0|0-1|1/2-1/2|½-½))"
 )
 _LAST_MOVE = re.compile(rf"{_ENDING}\s+(?P<move>\S+)", re.IGNORECASE)
+_FIRST_MOVE = re.compile(
+    r"(?:(?:the|this) (?:line|variation|continuation) (?:starts|begins|opens) with"
+    r"|the (?:first|opening) move is)\s+(?P<move>\S+)",
+    re.IGNORECASE,
+)
 _BOARD_ASSERTION = re.compile(
-    r"\b(?:checks?|checked|stalemat(?:e[ds]?|ing)|(?:line|variation|continuation) ends"
-    r"|final (?:board|position|move)|last move)\b|(?:[a-h][1-8](?:=[QRBN])?|O-O(?:-O)?)[+#]",
+    r"\b(?:checks?|checked|stalemat(?:e[ds]?|ing)|draws?|drawn|"
+    r"(?:line|variation|continuation|game) (?:ends|finishes)|final (?:board|position|move)"
+    r"|last move|(?:white|black) wins?\b(?! (?:a |the )?"
+    r"(?:pawn|piece|rook|knight|bishop|queen|material|exchange))"
+    r"|win for (?:white|black))\b|(?<!\w)(?:1-0|0-1|1/2-1/2|½-½)(?!\w)",
     re.IGNORECASE,
 )
 _MATE_NOTATION = re.compile(r"(?<![\w#])[M#][^\w#]*\d+", re.IGNORECASE)
@@ -98,29 +110,45 @@ def _supports_mate_sentence(
     sentence: str,
     mate: int | None,
     learner_white: bool,
-    line_end: chess.Board,
-    shown_san: list[str],
+    displayed: DisplayedLine,
 ) -> bool:
     """A saved statement must name one complete score or identify who mates."""
+    if not displayed.supports_moves(sentence):
+        return False
+    if opening := re.match(r"after (\S+),\s+", sentence, re.IGNORECASE):
+        if displayed.is_move(opening[1]) and not displayed.at_ply(opening[1], 0):
+            return False
+        if displayed.is_move(opening[1]) or opening[1].lower() == "that":
+            sentence = sentence[opening.end() :]
     words = sentence.lower()
+    line_end = displayed.end
     if result := _LINE_RESULT.fullmatch(words):
         if result["side"] and (result["side"] == "white") != line_end.turn:
             return False
+        if result["result"] in ("draw", "drawn"):
+            outcome = line_end.outcome()
+            return outcome is not None and outcome.winner is None
         if result["result"] == "check":
             return line_end.is_check()
         if result["result"] in ("stalemate", "stalemated"):
             return line_end.is_stalemate()
         return line_end.is_checkmate()
+    if win := _WIN.fullmatch(words):
+        outcome = line_end.outcome()
+        if outcome is None:
+            return False
+        if score := win["score"]:
+            return outcome.result() == score.replace("½", "1/2")
+        return outcome.winner == ((win["side"] or win["winner"]) == "white")
     if last := _LAST_MOVE.fullmatch(sentence):
-        stated = last["move"]
-        return bool(shown_san) and stated in (shown_san[-1], shown_san[-1].rstrip("+#"))
+        return displayed.at_ply(last["move"], -1)
+    if first := _FIRST_MOVE.fullmatch(sentence):
+        return displayed.at_ply(first["move"], 0)
     legacy = "the engine's mating line is: "
     if words.startswith(legacy):
-        return line_end.is_checkmate() and sentence[len(legacy) :] == " ".join(shown_san[1:])
-    if opening := re.match(r"after (\S+),\s+", sentence, re.IGNORECASE):
-        if not shown_san or opening[1] != shown_san[0]:
-            return False
-        words = sentence[opening.end() :].lower()
+        return line_end.is_checkmate() and sentence[len(legacy) :] == " ".join(
+            ply.san for ply in displayed.plies[1:]
+        )
     if not (
         _MATE_NOTATION.search(words) or _MATE_WORD.search(words) or _BOARD_ASSERTION.search(words)
     ):
@@ -162,8 +190,7 @@ def supports_stated_score(
     mate: int | None,
     *,
     learner_white: bool,
-    line_end: chess.Board,
-    shown_san: list[str],
+    displayed: DisplayedLine,
 ) -> bool:
     """Check explicit scores against this candidate. Signed evaluations use the learner's view."""
     text = text.translate(_NORMALIZE_MINUS)
@@ -174,9 +201,7 @@ def supports_stated_score(
     text = re.sub(r"\byou\b", learner, text, flags=re.IGNORECASE)
     try:
         for sentence in re.split(r"[.!?;]+(?=\s|$)", text):
-            if not _supports_mate_sentence(
-                sentence.strip(), mate, learner_white, line_end, shown_san
-            ):
+            if not _supports_mate_sentence(sentence.strip(), mate, learner_white, displayed):
                 return False
         for match in EVALUATION.finditer(text):
             value = centipawns(match)
