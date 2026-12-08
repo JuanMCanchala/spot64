@@ -46,6 +46,11 @@ Pages build on three layouts from `src/components/Layout.tsx`, shown under **Lay
 
 A new page or a page you rework uses these instead of its own grid. Review asks for the reason when a pull request adds a hand-written page grid instead. Pages that still have their own grids move to them as they are touched.
 
+## Board marks
+
+- A mark on a board square (a hint's square or piece, the last move) is never colour alone. It draws two solid rings from `src/tokens.css`: `--board-mark-halo`, a light ring at the edge, and `--board-mark-ring`, a dark ring inside it.
+- On every board material (flat, wood, stone), in light and dark, one of the rings reaches 3:1 against each square colour. `src/boardMarkContrast.test.ts` measures it from the real tokens.
+
 ## Empty and loading states
 
 - **Loading** is one line that names what is loading: `LoadingLine` from `src/components/Primitives.tsx` ("Loading lesson packs…").
@@ -59,6 +64,7 @@ A new page or a page you rework uses these instead of its own grid. Review asks 
 |---|---|---|
 | `spot64-ui/no-code-words` (oxlint) | A code spelled as words outside `src/labels.ts` | `pnpm lint`; CI's web job |
 | `spot64-ui/no-raw-errors` (oxlint) | Raw error text shown from client code in `src/` | `pnpm lint`; CI's web job |
+| Board mark contrast (`apps/spot64-web/src/boardMarkContrast.test.ts`) | A mark ring below 3:1 against a square of any board, in light or dark, or a mark drawn without both rings | `pnpm test`; CI's web job |
 | UI layout checks (`apps/spot64-web/tests/design/layout.ts`) | A label that starts with a lowercase letter; an item ending more than 160 px above the tallest item in its grid row; in a window 1,920 px or wider, a board page narrower than 1,600 px or a text page wider than 1,360 px; a paragraph wider than 80 characters; on a desktop, a board page whose first board, with what sits under it, ends below the window; on a phone, a replay bar button past the window's edge | CI's **UI layout checks** job for changes to what a screen can show (the web client, the server code and the files the design suites read); locally `scripts/check.sh ui` |
 | UI access checks (`apps/spot64-web/tests/design/access.ts`) | Text below WCAG AA contrast against the pixels behind it, a visible control that Tab doesn't reach or that shows no focus, and movement while reduced motion is on, in light and dark, on a desktop and a phone | CI's **UI access checks and pictures** jobs, one per project, for the same changes; locally `scripts/check.sh ui-access`, or `UI_PROJECTS=<project> scripts/check.sh ui-access` for one project |
 | Design picture suite (`apps/spot64-web/tests/design/screens.ts`) | A screen or state the suite can no longer reach, such as a wait for text the page no longer shows; it photographs every screen and state in light and dark, on a desktop and a phone | The same jobs, after the access checks; CI keeps each project's pictures as the `ui-pictures-<project>` artifact for 14 days |
