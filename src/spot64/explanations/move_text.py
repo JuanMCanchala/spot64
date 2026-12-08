@@ -24,6 +24,7 @@ _ASIDE = (
 _ASIDES = re.compile(_ASIDE)
 _ORDINALS = "first second third fourth fifth sixth seventh eighth ninth tenth".split()
 _PLACE = rf"(?:{'|'.join(_ORDINALS)}|last|\d+(?:st|nd|rd|th))"
+_CUE_PLY = re.compile(rf"\b(?P<place>{_PLACE})\b", re.I)
 _STATED_PLY = re.compile(
     rf"\s+(?:(?:is|was|comes|came)\s+(?:the\s+)?)?(?P<place>{_PLACE})"
     r"(?:\s+(?:move|ply))?(?=\s*(?:[,;:.!?)]|$)|\s+and\b)",
@@ -46,7 +47,7 @@ _LEADING_TIME = re.compile(rf"(?:^|(?P<boundary>[.!?;\n]))\s*(?P<time>{_TIMING})
 _TIMED_ASIDE = rf"(?=[(,–—-]\s*{_TIMING}\b){_ASIDE}"
 _SPACE = rf"(?:\s*(?:{_ASIDE}\s*)+|\s+)"
 _MOVE_ADVERB = r"(?:[a-z]+ly|now|next|here|first|then|at once|straight away|afterwards?)"
-_MODIFIERS = rf"(?:{_MOVE_ADVERB}{_SPACE})*"
+_MODIFIERS = rf"(?:(?:{_MOVE_ADVERB}|{_PLACE}){_SPACE})*"
 _CONTINUATION_VERB = r"(?:repl(?:y|ies|ied)|answer(?:s|ed)?|continu(?:e|es|ed)|respond(?:s|ed)?)"
 _BETWEEN = rf"{_SPACE}{_MODIFIERS}"
 _ACTION = rf"(?:plays?|played|{_CONTINUATION_VERB}){_BETWEEN}(?:with{_BETWEEN})?"
@@ -202,8 +203,9 @@ class DisplayedLine:
             if numbered and text[cursor:].lstrip().startswith("{"):
                 return False
             cue = token["cue"] or ""
+            cue_words = _ASIDES.sub(" ", cue)
             next_instruction = gap is not None and bool(
-                _NEXT_SENTENCE.search(gap) or _ORDER_CUE.search(_ASIDES.sub(" ", cue))
+                _NEXT_SENTENCE.search(gap) or _ORDER_CUE.search(cue_words)
             )
             words = _ASIDES.sub(" ", text[: token.start()]) if gap is None else gap
             if _RELATIVE_TIME.fullmatch(cue.strip()):
@@ -216,12 +218,12 @@ class DisplayedLine:
             ordinal = _STATED_PLY.match(text, cursor)
             # A square in prose can name a location. Within a move list it
             # names a pawn move, even when only the first ply has a number.
-            if token["pawn"] and not (
-                token["cue"] or token["number"] or token["check_note"] or ordinal
-            ):
+            if token["pawn"] and not (cue or token["number"] or token["check_note"]):
                 following = text[cursor:].lstrip()
                 starts_move = not words.strip() or words.rstrip().endswith((".", "!", "?", ";"))
-                timed_pawn = has_order or (starts_move and _EVENT_TIME.match(following))
+                timed_pawn = has_order or (
+                    starts_move and (ordinal or _EVENT_TIME.match(following))
+                )
                 if not timed_pawn and (
                     (not linked and not next_instruction)
                     or (
@@ -235,8 +237,11 @@ class DisplayedLine:
                     # explicit reply still follows the last move we matched.
                     continue
             indices = {i for i in available if self.plies[i].matches(token)}
+            positions = list(_CUE_PLY.finditer(cue_words))
             if ordinal:
-                place = ordinal["place"].lower()
+                positions.append(ordinal)
+            for position in positions:
+                place = position["place"].lower()
                 if place == "last":
                     index = len(self.plies) - 1
                 elif place in _ORDINALS:
