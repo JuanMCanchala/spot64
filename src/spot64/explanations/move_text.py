@@ -86,7 +86,7 @@ _SEQUENCE_GAP = re.compile(
 # the move instruction instead ("and e5 followed by Nf3", "and e5 to reply").
 _SQUARE_PREDICATE = re.compile(
     rf"(?:(?:{_MOVE_ADVERB}|still|also|already|no longer)\s+)*"
-    r"(?:is|was|has|had|can|could|will|would|may|might|became|fell|stood|"
+    r"(?:is|was|has|had|can|could|will|would|may|might|must|should|shall|became|fell|stood|"
     r"(?!(?:afterwards|followed)\b)[a-z]+(?:s|ed))\b",
     re.IGNORECASE,
 )
@@ -227,8 +227,11 @@ class DisplayedLine:
             if token["pawn"] and not (cue or token["number"] or token["check_note"]):
                 following = text[cursor:].lstrip()
                 starts_move = not words.strip() or words.rstrip().endswith((".", "!", "?", ";"))
+                # An ordinal introduces a move even when the writer adds a
+                # purpose ("c4 for space"). A clause about the square itself
+                # ("c4 should be watched") has its own predicate.
                 timed_pawn = (
-                    (leading_ply and (not following or following[0] in ",;.!?"))
+                    (leading_ply and not _SQUARE_PREDICATE.match(following))
                     or has_order
                     or (starts_move and (ordinal or _EVENT_TIME.match(following)))
                 )
