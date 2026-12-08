@@ -25,9 +25,19 @@ MATE_IN = re.compile(
     re.IGNORECASE,
 )
 _MATE_WORD = re.compile(r"\b(?:check)?mat(?:e[ds]?|ing)\b", re.IGNORECASE)
+_ENDING = (
+    r"(?:(?:the|this) (?:line|variation|continuation) ends (?:in|with)"
+    r"|the final (?:board|position|move) is|the last move is)"
+)
 _LINE_RESULT = re.compile(
-    r"(?:(?:the|this) (?:line|variation|continuation) ends (?:in|with) (?:a )?)?"
-    r"(?P<result>checkmate|mate|stalemate|check)"
+    rf"(?:{_ENDING}\s+)?(?:(?P<side>white|black)(?: is)?\s+)?(?:in\s+)?(?:a\s+)?"
+    r"(?P<result>checkmate|checkmated|mate|mated|stalemate|stalemated|check)"
+)
+_LAST_MOVE = re.compile(rf"{_ENDING}\s+(?P<move>\S+)", re.IGNORECASE)
+_BOARD_ASSERTION = re.compile(
+    r"\b(?:checks?|checked|stalemat(?:e[ds]?|ing)|(?:line|variation|continuation) ends"
+    r"|final (?:board|position|move)|last move)\b|(?:[a-h][1-8](?:=[QRBN])?|O-O(?:-O)?)[+#]",
+    re.IGNORECASE,
 )
 _MATE_NOTATION = re.compile(r"(?<![\w#])[M#][^\w#]*\d+", re.IGNORECASE)
 _COMPACT_SCORE = re.compile(
@@ -44,7 +54,6 @@ _UNDER_MILLION = (
 )
 _COUNT = rf"(?:\d+|zero|{_UNDER_THOUSAND} million(?: (?:and )?{_UNDER_MILLION})?|{_UNDER_MILLION})"
 _MATE_SENTENCE = re.compile(
-    r"(?:after (?:[kqrbn]?[a-h1-8]{0,2}x?[a-h][1-8](?:=[qrbn])?|o-o(?:-o)?)[+#]?,\s+)?"
     r"(?:(?P<subject>white|black)(?:['’]s|\s+(?:"
     r"(?P<passive>is|was|gets?|got|(?:can|will|must|may|could|would) (?:be|get)|has been)"
     r"|(?P<allows>faces?|allows?)|has|gives?|delivers?|forces?|can force|can give|can|will))?\s+"
@@ -86,22 +95,39 @@ def centipawns(match: re.Match[str]) -> int:
 
 
 def _supports_mate_sentence(
-    sentence: str, mate: int | None, learner_white: bool, line_end: chess.Board, reply_san: str
+    sentence: str,
+    mate: int | None,
+    learner_white: bool,
+    line_end: chess.Board,
+    shown_san: list[str],
 ) -> bool:
     """A saved statement must name one complete score or identify who mates."""
-    if result := _LINE_RESULT.fullmatch(sentence):
+    words = sentence.lower()
+    if result := _LINE_RESULT.fullmatch(words):
+        if result["side"] and (result["side"] == "white") != line_end.turn:
+            return False
         if result["result"] == "check":
             return line_end.is_check()
-        if result["result"] == "stalemate":
+        if result["result"] in ("stalemate", "stalemated"):
             return line_end.is_stalemate()
         return line_end.is_checkmate()
-    if sentence.startswith("the engine's mating line is: "):
-        return line_end.is_checkmate() and sentence == f"the engine's mating line is: {reply_san}"
-    if not _MATE_NOTATION.search(sentence) and not _MATE_WORD.search(sentence):
+    if last := _LAST_MOVE.fullmatch(sentence):
+        stated = last["move"]
+        return bool(shown_san) and stated in (shown_san[-1], shown_san[-1].rstrip("+#"))
+    legacy = "the engine's mating line is: "
+    if words.startswith(legacy):
+        return line_end.is_checkmate() and sentence[len(legacy) :] == " ".join(shown_san[1:])
+    if opening := re.match(r"after (\S+),\s+", sentence, re.IGNORECASE):
+        if not shown_san or opening[1] != shown_san[0]:
+            return False
+        words = sentence[opening.end() :].lower()
+    if not (
+        _MATE_NOTATION.search(words) or _MATE_WORD.search(words) or _BOARD_ASSERTION.search(words)
+    ):
         return True
     if mate is None:
         return False
-    notation = _COMPACT_SCORE.fullmatch(sentence)
+    notation = _COMPACT_SCORE.fullmatch(words)
     if notation:
         before, after, digits = notation.group("before", "after", "digits")
         if before and after:
@@ -109,7 +135,7 @@ def _supports_mate_sentence(
         sign = before or after
         return int(sign + digits) == mate if sign else int(digits) == abs(mate)
 
-    claim = _MATE_SENTENCE.fullmatch(sentence)
+    claim = _MATE_SENTENCE.fullmatch(words)
     if claim is None:
         return False
     if claim["mate"] and mate_distance(claim) != abs(mate):
@@ -137,7 +163,7 @@ def supports_stated_score(
     *,
     learner_white: bool,
     line_end: chess.Board,
-    reply_san: str,
+    shown_san: list[str],
 ) -> bool:
     """Check explicit scores against this candidate. Signed evaluations use the learner's view."""
     text = text.translate(_NORMALIZE_MINUS)
@@ -147,9 +173,9 @@ def supports_stated_score(
     text = re.sub(r"\byou are\b", f"{learner} is", text, flags=re.IGNORECASE)
     text = re.sub(r"\byou\b", learner, text, flags=re.IGNORECASE)
     try:
-        for sentence in re.split(r"[.!?;]+(?=\s|$)", text.lower()):
+        for sentence in re.split(r"[.!?;]+(?=\s|$)", text):
             if not _supports_mate_sentence(
-                sentence.strip(), mate, learner_white, line_end, reply_san
+                sentence.strip(), mate, learner_white, line_end, shown_san
             ):
                 return False
         for match in EVALUATION.finditer(text):

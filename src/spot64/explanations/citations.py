@@ -424,13 +424,13 @@ def supports_lesson_replay(
             move = line_end.parse_uci(uci)
             shown_san.append(line_end.san(move))
             line_end.push(move)
-    reply_san = " ".join(shown_san[1:]).lower()
     for words in dict.fromkeys(filter(None, (text, summary))):
         # The template explicitly attributes its opening score to the played
         # move. Check that sentence against the original reply even when the
         # following sentence illustrates a different candidate.
         played = evidence.payload.get("played_move")
         if isinstance(played, str) and evidence.payload.get("blunder_type") == "allowed_mate":
+            original_words = words
             for reply in sources:
                 if reply.analysis_field == "reply_analysis_id" and reply.score_mate is not None:
                     words = words.removeprefix(played_mate_sentence(played, reply.score_mate))
@@ -439,22 +439,26 @@ def supports_lesson_replay(
             # on the reached board verifies that context independently of the
             # missing reply link. It never authorizes that missing replay.
             mate_in = evidence.payload.get("mate_in")
-            if (
-                words == summary
-                and type(mate_in) is int
-                and words.startswith(played_mate_sentence(played, mate_in))
+            if type(mate_in) is int and original_words.startswith(
+                played_mate_sentence(played, mate_in)
             ):
                 reached = board.copy(stack=False)
                 try:
                     moved = reached.push_san(played)
                 except ValueError:
                     moved = None
-                if (
-                    moved
-                    and line[:1] != (moved.uci(),)
-                    and mating_line_san(reached, evidence.payload.get("mating_line"), mate_in)
-                ):
-                    words = words.removeprefix(played_mate_sentence(played, mate_in))
+                mating_san = (
+                    mating_line_san(reached, evidence.payload.get("mating_line"), mate_in)
+                    if moved
+                    else None
+                )
+                if mating_san:
+                    if moved and original_words == summary and line[:1] != (moved.uci(),):
+                        words = words.removeprefix(played_mate_sentence(played, mate_in))
+                    if words != original_words:
+                        words = words.lstrip().removeprefix(
+                            f"The threat starts with {mating_san[0]}."
+                        )
         matches = [
             source
             for source in matches
@@ -468,7 +472,7 @@ def supports_lesson_replay(
                 else source.score_mate,
                 learner_white=board.turn,
                 line_end=line_end,
-                reply_san=reply_san,
+                shown_san=shown_san,
             )
         ]
     # A replay of just the played move cites the game action that reaches
