@@ -34,7 +34,7 @@ _LINE_RESULT = re.compile(
     r"(?P<result>checkmate|checkmated|mate|mated|stalemate|stalemated|check|draw|drawn)"
 )
 _WIN = re.compile(
-    rf"(?:{_ENDING}\s+)?(?:(?:a )?(?P<side>white|black) (?:win|wins)"
+    rf"(?:{_ENDING}\s+)?(?:(?:a )?(?P<side>white|black) (?:win|wins|won)(?: the game)?"
     r"|(?:a )?win for (?P<winner>white|black)|(?P<score>1-0|0-1|1/2-1/2|½-½))"
 )
 _LAST_MOVE = re.compile(rf"{_ENDING}\s+(?P<move>\S+)", re.IGNORECASE)
@@ -46,8 +46,7 @@ _FIRST_MOVE = re.compile(
 _BOARD_ASSERTION = re.compile(
     r"\b(?:checks?|checked|stalemat(?:e[ds]?|ing)|draws?|drawn|"
     r"(?:line|variation|continuation|game) (?:ends|finishes)|final (?:board|position|move)"
-    r"|last move|(?:white|black) wins?\b(?! (?:a |the )?"
-    r"(?:pawn|piece|rook|knight|bishop|queen|material|exchange))"
+    r"|last move|(?:white|black) (?:wins|won)(?: the game\b|(?=\s*(?:[,;.!?]|$)))"
     r"|win for (?:white|black))\b|(?<!\w)(?:1-0|0-1|1/2-1/2|½-½)(?!\w)",
     re.IGNORECASE,
 )
@@ -113,8 +112,6 @@ def _supports_mate_sentence(
     displayed: DisplayedLine,
 ) -> bool:
     """A saved statement must name one complete score or identify who mates."""
-    if not displayed.supports_moves(sentence):
-        return False
     if opening := re.match(r"after (\S+),\s+", sentence, re.IGNORECASE):
         if displayed.is_move(opening[1]) and not displayed.at_ply(opening[1], 0):
             return False
@@ -200,6 +197,10 @@ def supports_stated_score(
     text = re.sub(r"\byou are\b", f"{learner} is", text, flags=re.IGNORECASE)
     text = re.sub(r"\byou\b", learner, text, flags=re.IGNORECASE)
     try:
+        # Check a whole numbered variation before sentence punctuation can
+        # separate its move numbers from the moves they introduce.
+        if not displayed.supports_moves(text):
+            return False
         for sentence in re.split(r"[.!?;]+(?=\s|$)", text):
             if not _supports_mate_sentence(sentence.strip(), mate, learner_white, displayed):
                 return False

@@ -241,3 +241,20 @@ def test_saved_draw_reports_the_outcome_of_the_displayed_moves() -> None:
         ("The line ends in checkmate.", False),
     ):
         assert supports_lesson_replay((source,), board, _evidence(), line, text=text) is expected
+
+
+def test_numbered_pawn_variation_checks_each_ply_and_preserves_square_prose() -> None:
+    board = chess.Board()
+    line = ("e2e4", "e7e5", "g1f3")
+    source = LineCitation(board.fen(), "analysis_1", line)
+    for text, expected in (
+        ("The continuation is 1. e4 e5 2. Nf3.", True),
+        ("The continuation is 1.e4 e5 2.Nf3.", True),
+        ("The continuation is 1. e4 d5 2. Nf3.", False),
+        ("The continuation is 1. e4 e5 2. Nc3.", False),
+        ("The reply is 1... e5.", True),
+        ("The reply is 1... e4.", False),
+        ("White controls d5 and f5.", True),
+        ("White wins space on the board.", True),
+    ):
+        assert supports_lesson_replay((source,), board, _evidence(), line, text=text) is expected

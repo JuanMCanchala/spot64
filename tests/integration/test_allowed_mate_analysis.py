@@ -794,11 +794,19 @@ def test_saved_replay_checks_the_displayed_summary_and_claim(
     neutral = "Follow this variation."
     recorded = ("Qc8", "Qc4", "Rc1")
     orders = [
-        ("Play " + ", then ".join(moves) + ".", neutral, candidate, moves == recorded)
-        for moves in permutations(recorded)
+        ("Play " + separator.join(moves) + ".", neutral, candidate, moves == recorded)
+        for moves, separator in product(permutations(recorded), (", then ", " and "))
     ]
     for summary, claim, line, supported in (
         *orders,
+        ("The continuation is 1. e4 e5.", neutral, candidate, False),
+        (neutral, "The continuation is 1. e4 e5.", candidate, False),
+        ("The continuation is 1. Qc8+ Qc4 2. Rc1+.", neutral, candidate, True),
+        (neutral, "The continuation is 1. Qc8+ Qc4 2. Rc1+.", candidate, True),
+        ("White wins a tempo.", neutral, candidate, True),
+        (neutral, "White wins a tempo.", candidate, True),
+        ("White wins the game.", neutral, candidate, False),
+        (neutral, "Black wins the game.", reply["line"], True),
         ("The first move is Rc1.", neutral, candidate, False),
         (neutral, "The first move is Qc8.", candidate, True),
         ("The line ends in checkmate.", neutral, reply["line"], True),

@@ -20,16 +20,17 @@ SIDE_MOVE = (
     r"|answers|continues\s+with|responds\s+with|can\s+play)\s+"
 )
 # Without a move cue a bare square can also name the location of a piece.
-_BARE_PAWN = rf"(?P<pawn>{SQUARE_TOKEN})(?![\w-])"
+_BARE_PAWN = rf"(?<![\w-])(?P<pawn>{SQUARE_TOKEN})(?![\w-])"
 _MOVE = rf"(?:{UCI_TOKEN}(?P<uci_suffix>[+#])?|{SAN_TOKEN})"
 _TOKEN = re.compile(rf"{_MOVE}|{_BARE_PAWN}")
 _SEQUENCE_GAP = re.compile(
-    r"\s*(?:[,;]\s*)?(?:(?:and\s+)?then\s+|followed\s+by\s+|→\s*)?(?:\d+\.(?:\.\.)?\s*)?",
+    r"\s*(?:[,;]\s*)?(?:(?:and\s+)?then\s+|and\s+|followed\s+by\s+|→\s*)?",
     re.IGNORECASE,
 )
 _MENTION = re.compile(
-    rf"(?P<cue>{SIDE_MOVE}|\b(?:play|plays|played|follow|after)\s+)?"
-    rf"(?:{_MOVE}|(?(cue){_BARE_PAWN}|(?!)))",
+    rf"(?P<cue>{SIDE_MOVE}|\b(?:play|plays|played|follow|after)\s+"
+    r"|\b(?:line|variation|continuation)(?:\s+(?:is|goes))?[:\s]+)?"
+    rf"(?P<number>(?<!\w)\d+\.(?:\.\.)?\s*)?(?:{_MOVE}|{_BARE_PAWN})",
     re.IGNORECASE,
 )
 
@@ -41,6 +42,10 @@ class DisplayedPly:
     san: str
 
     def matches(self, token: re.Match[str]) -> bool:
+        if number := token.groupdict().get("number"):
+            numbered_side = chess.BLACK if number.rstrip().endswith("...") else chess.WHITE
+            if self.board.turn != numbered_side:
+                return False
         if side := token.groupdict().get("side"):
             if (side.lower() == "white") != self.board.turn:
                 return False
@@ -75,10 +80,15 @@ class DisplayedLine:
         previous_end = None
         possible: set[int] = set()
         for token in _MENTION.finditer(text):
-            indices = {i for i, ply in enumerate(self.plies) if ply.matches(token)}
-            if previous_end is not None and _SEQUENCE_GAP.fullmatch(
+            linked = previous_end is not None and _SEQUENCE_GAP.fullmatch(
                 text[previous_end : token.start()]
-            ):
+            )
+            # A square in prose can name a location. Within a move list it
+            # names a pawn move, even when only the first ply has a number.
+            if token["pawn"] and not (token["cue"] or token["number"] or linked):
+                continue
+            indices = {i for i, ply in enumerate(self.plies) if ply.matches(token)}
+            if linked:
                 indices.intersection_update(i + 1 for i in possible)
             if not indices:
                 return False
