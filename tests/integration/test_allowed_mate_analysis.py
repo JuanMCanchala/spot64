@@ -922,6 +922,29 @@ def test_saved_replay_checks_the_displayed_summary_and_claim(
     continuations.append(
         ("White plays Rc1+ to make space. Black continues with Qc4.", candidate, False)
     )
+    for first, second in (("Qc8+", "Qc4"), ("Qc4", "Qc8+")):
+        for predicate in (
+            "comes before",
+            "is played before",
+            "precedes",
+            "is followed by",
+            "followed immediately by",
+        ):
+            continuations.append((f"{first} {predicate} {second}.", candidate, first == "Qc8+"))
+        for predicate in ("comes after", "is played after", "follows", "is preceded by"):
+            continuations.append((f"{first} {predicate} {second}.", candidate, first == "Qc4"))
+    continuations.extend(
+        (
+            ("Qc4 does not come before Qc8+.", candidate, False),
+            ("Qc8+ might precede Qc4.", candidate, False),
+            ("Not before White plays Qc8+, Black plays Qc4.", candidate, False),
+            ("Possibly after White plays Qc8+, Black plays Qc4.", candidate, False),
+            ("Qc8+ comes before Rc1+.", candidate, True),
+            ("Qc8+ is followed immediately by Rc1+.", candidate, False),
+            ("e5 comes before Qc4.", candidate, False),
+            ("Qc8+ precedes e5.", candidate, False),
+        )
+    )
     for relation, move in product(("before", "after"), ("Qc8+", "Rc1+")):
         aside = f"({relation} White plays {move})"
         supported = (relation == "after") == (move == "Qc8+")

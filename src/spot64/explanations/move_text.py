@@ -24,6 +24,17 @@ _ASIDE = (
 _ASIDES = re.compile(_ASIDE)
 _TIMING = r"(?:(?:right|just|immediately|directly)\s+)?(?:before|after)"
 _RELATIVE_TIME = re.compile(rf"\b({_TIMING})\b", re.I)
+_EVENT_TIME = re.compile(
+    rf"(?:(?:comes?|came|(?:is|was)\s+played)\s+)?(?P<time>{_TIMING})"
+    r"|(?:(?P<immediate>immediately|directly)\s+)?(?P<active>follows?|precedes?)"
+    r"|(?:(?:is|was)\s+)?(?:(?P<immediate_passive>immediately|directly)\s+)?"
+    r"(?P<passive>followed|preceded)\s+"
+    r"(?:(?P<immediate_by>immediately|directly)\s+)?by",
+    re.I,
+)
+_ORDER_WORD = re.compile(r"\b(?:before|after|follow(?:s|ed|ing)?|preced(?:es?|ed|ing))\b", re.I)
+_OPENING_ORDER = re.compile(r"\b(?:before|after|following|preceding)\s*\Z", re.I)
+_CLAUSE_END = re.compile(r"[.!?;\n]")
 _LEADING_TIME = re.compile(rf"(?:^|(?P<boundary>[.!?;\n]))\s*(?P<time>{_TIMING})\s*\Z", re.I)
 _TIMED_ASIDE = rf"(?=[(,–—-]\s*{_TIMING}\b){_ASIDE}"
 _SPACE = rf"(?:\s*(?:{_ASIDE}\s*)+|\s+)"
@@ -84,6 +95,26 @@ _MENTION = re.compile(
 def without_verified_check_notes(text: str) -> str:
     """A check attached to a verified move does not describe the final board."""
     return _ANNOTATED_CHECK.sub(r"\g<move>", text)
+
+
+def _event_time(connector: str) -> str | None:
+    """Read the stated order of two moves, including active and passive verbs."""
+    match = _EVENT_TIME.fullmatch(connector)
+    if match is None:
+        return None
+    if timing := match["time"]:
+        return timing
+    if active := match["active"]:
+        earlier = active.lower().startswith("preced")
+    else:
+        earlier = match["passive"].lower() == "followed"
+    immediate = (
+        match["immediate"]
+        or match["immediate_by"]
+        or match["immediate_passive"]
+        or connector.lower() == "followed by"
+    )
+    return ("right " if immediate else "") + ("before" if earlier else "after")
 
 
 def _relative_plies(available: range, anchor: int, timing: str, *, leading: bool = False) -> range:
@@ -149,6 +180,7 @@ class DisplayedLine:
         cursor = 0
         possible: set[int] = set()
         leading_time = ""
+        unresolved_opening = False
         while token := _MENTION.search(text, cursor):
             gap: str | None = (
                 _ASIDES.sub(" ", text[previous_end : token.start()])
@@ -166,14 +198,25 @@ class DisplayedLine:
             next_instruction = gap is not None and bool(
                 _NEXT_SENTENCE.search(gap) or _ORDER_CUE.search(_ASIDES.sub(" ", cue))
             )
+            words = _ASIDES.sub(" ", text[: token.start()]) if gap is None else gap
+            if _RELATIVE_TIME.fullmatch(cue.strip()):
+                words += cue
+            connector = words.strip(" ,\t") if gap is not None else ""
+            same_statement = gap is not None and not _CLAUSE_END.search(gap)
+            has_order = same_statement and _ORDER_WORD.search(connector)
             # A square in prose can name a location. Within a move list it
             # names a pawn move, even when only the first ply has a number.
             if token["pawn"] and not (token["cue"] or token["number"] or token["check_note"]):
                 following = text[cursor:].lstrip()
-                if (not linked and not next_instruction) or (
-                    (next_instruction or (linked and (linked["and"] or linked["punct"])))
-                    and _SQUARE_PREDICATE.match(following)
-                    and not _MENTION.match(following)
+                starts_move = not words.strip() or words.rstrip().endswith((".", "!", "?", ";"))
+                timed_pawn = has_order or (starts_move and _EVENT_TIME.match(following))
+                if not timed_pawn and (
+                    (not linked and not next_instruction)
+                    or (
+                        (next_instruction or (linked and (linked["and"] or linked["punct"])))
+                        and _SQUARE_PREDICATE.match(following)
+                        and not _MENTION.match(following)
+                    )
                 ):
                     cursor = token.end()
                     # A square named in prose is not a new move. A later
@@ -184,14 +227,10 @@ class DisplayedLine:
             # time, but do not have to occupy consecutive plies.
             # Both sentence orders use the same words outside intervening
             # asides, including when the aside comes next to the timing word.
-            words = _ASIDES.sub(" ", text[: token.start()]) if gap is None else gap
-            if _RELATIVE_TIME.fullmatch(cue.strip()):
-                words += cue
-            connector = words.strip(" ,\t") if gap is not None else ""
             opening = _LEADING_TIME.search(words)
             leading = bool(leading_time and gap is not None and not connector)
-            timing = leading_time if leading else connector
-            if _RELATIVE_TIME.fullmatch(timing):
+            timing = leading_time if leading else _event_time(connector)
+            if timing:
                 indices = {
                     i
                     for i in indices
@@ -200,10 +239,17 @@ class DisplayedLine:
                         for j in possible
                     )
                 }
+            elif has_order or (unresolved_opening and same_statement):
+                # The words tie these two moves together. If the relation is
+                # unresolved, finding both moves independently is insufficient.
+                return False
             elif linked or next_instruction:
                 indices.intersection_update(i + 1 for i in possible)
             leading_time = (
                 opening["time"] if opening and (gap is None or opening["boundary"]) else ""
+            )
+            unresolved_opening = bool(
+                not same_statement and not leading_time and _OPENING_ORDER.search(words)
             )
             # A parenthesis can introduce the instruction, interrupt it or
             # follow its move. Each placement qualifies the same candidate ply.
