@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from uuid import UUID
 
@@ -25,6 +25,11 @@ from spot64.explanations.score_text import supports_stated_score
 from spot64.explanations.templates.provider import played_mate_sentence
 from spot64.learning.evidence.composer import mating_line_san
 from spot64.learning.evidence.models import Evidence
+
+
+def joined_claim_text(claims: Iterable[ExplanationClaim]) -> str:
+    """The narrator's summary preserves the text and order of its individual claims."""
+    return " ".join(claim.text for claim in claims)
 
 
 @dataclass(frozen=True)
@@ -533,6 +538,10 @@ def check_saved_replays(
         if board is not None
         and (item in legacy or any(c.line and c.evidence_ref == item.evidence_id for c in claims))
     }
+    summary = explanation.text if explanation is not None else ""
+    # The narrator has already attributed every part of a joined summary.
+    # A separately written overview still needs checking alongside the claim.
+    separate_summary = "" if summary == joined_claim_text(claims) else summary
     for index, claim in enumerate(claims):
         if claim.line and not (
             board is not None
@@ -542,7 +551,7 @@ def check_saved_replays(
                 by_id[claim.evidence_ref],
                 claim.line,
                 claim.text,
-                summary=explanation.text if explanation is not None else "",
+                summary=separate_summary,
             )
         ):
             claims[index] = claim.model_copy(update={"line": ()})

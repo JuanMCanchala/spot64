@@ -15,10 +15,13 @@ SAN_TOKEN = (
     r"|[PNBRQK]?@[a-h][1-8]|[a-h]x[a-h][1-8](?:=?[QRBN])?|[a-h][1-8]=?[QRBN]|[a-h][1-8](?=[+#]))"
     r"(?P<suffix>[+#])?(?![\w-]))"
 )
-SIDE_MOVE = (
-    r"\b(?P<side>white|black)\s+(?:plays|played|replies\s+with|replies|answers\s+with"
-    r"|answers|continues\s+with|responds\s+with|can\s+play)\s+"
+_MOVE_ADVERB = r"(?:[a-z]+ly|now|next|here|first|then|at once|straight away|afterwards?)"
+_MODIFIERS = rf"(?:{_MOVE_ADVERB}\s+)*"
+_ACTION = (
+    r"(?:plays?|played|repl(?:y|ies|ied)|answers?|answered|continues?|continued|responds?|responded)"
+    rf"\s+{_MODIFIERS}(?:with\s+{_MODIFIERS})?"
 )
+SIDE_MOVE = rf"\b(?P<side>white|black)\s+{_MODIFIERS}(?:(?:can|will|may)\s+{_MODIFIERS})?{_ACTION}"
 # Without a move cue a bare square can also name the location of a piece.
 _BARE_PAWN = rf"(?<![\w-])(?P<pawn>{SQUARE_TOKEN})(?![\w-])"
 _MOVE = rf"(?:{UCI_TOKEN}(?P<uci_suffix>[+#])?|{SAN_TOKEN})"
@@ -26,7 +29,6 @@ _MOVE = rf"(?:{UCI_TOKEN}(?P<uci_suffix>[+#])?|{SAN_TOKEN})"
 # after it. They describe the move without consuming another ply.
 _ANNOTATIONS = r"(?:[!?]{1,2}|[‼⁇⁉⁈])?(?:\s*\$\d+)*"
 _TOKEN = re.compile(rf"(?:{_MOVE}|{_BARE_PAWN}){_ANNOTATIONS}")
-_MOVE_ADVERB = r"(?:[a-z]+ly|now|next|here|first|at once|straight away|afterwards?)"
 _SEQUENCE_GAP = re.compile(
     rf"\s*(?:{_MOVE_ADVERB}\b\s*)*(?:(?P<punct>[,;])\s*)?"
     rf"(?:(?:and\s+)?then\s+|(?P<and>and)\s+|followed\s+by\s+|→\s*)?(?:{_MOVE_ADVERB}\s+)*",
@@ -42,7 +44,7 @@ _SQUARE_PREDICATE = re.compile(
     re.IGNORECASE,
 )
 _MENTION = re.compile(
-    rf"(?P<cue>{SIDE_MOVE}|\b(?:play|plays|played|follow|after)\s+"
+    rf"(?P<cue>{SIDE_MOVE}|\b{_ACTION}|\b(?:follow|after)\s+"
     r"|\b(?:line|variation|continuation)(?:\s+(?:is|goes))?[:\s]+)?"
     rf"(?P<number>(?<!\w)\d+\.(?:\.\.)?\s*)?(?:{_MOVE}|{_BARE_PAWN}){_ANNOTATIONS}",
     re.IGNORECASE,
@@ -93,14 +95,15 @@ class DisplayedLine:
         return cls(tuple(plies), board)
 
     def supports_moves(self, text: str) -> bool:
-        previous_end = None
+        previous_end: int | None = None
+        instructed = False
         possible: set[int] = set()
         for token in _MENTION.finditer(text):
-            linked = (
-                _SEQUENCE_GAP.fullmatch(text[previous_end : token.start()])
-                if previous_end is not None
-                else None
+            gap: str | None = (
+                text[previous_end : token.start()] if previous_end is not None else None
             )
+            linked: re.Match[str] | None = _SEQUENCE_GAP.fullmatch(gap) if gap is not None else None
+            next_instruction = bool(instructed and token["cue"] and gap and gap.strip() == ".")
             # A square in prose can name a location. Within a move list it
             # names a pawn move, even when only the first ply has a number.
             if token["pawn"] and not (token["cue"] or token["number"]):
@@ -113,12 +116,13 @@ class DisplayedLine:
                     previous_end = None
                     continue
             indices = {i for i, ply in enumerate(self.plies) if ply.matches(token)}
-            if linked:
+            if linked or next_instruction:
                 indices.intersection_update(i + 1 for i in possible)
             if not indices:
                 return False
             possible = indices
             previous_end = token.end()
+            instructed = bool(token["cue"] or (instructed and linked))
         return True
 
     @staticmethod

@@ -27,7 +27,7 @@ import chess
 from chess_lesson_spec import Explanation, ExplanationClaim, LessonSpec
 
 from spot64.chess.variants import STANDARD, VariantName, board_class
-from spot64.explanations.citations import LineCitation, supports_lesson_replay
+from spot64.explanations.citations import LineCitation, joined_claim_text, supports_lesson_replay
 from spot64.explanations.claims import unsupported_claim
 from spot64.explanations.facts import (
     PIECE_LIST_FIELDS,
@@ -196,7 +196,7 @@ def validate_generated_explanation(
     # fine, and a grounded clause can explain any further ply on the line.
     if any(moves[:ply] in bare_moves for moves in bare_moves for ply in range(1, len(moves))):
         raise _reject("unsupported_claim", "lists moves without explaining them")
-    return Explanation(text=" ".join(claim.text for claim in claims), claims=claims)
+    return Explanation(text=joined_claim_text(claims), claims=claims)
 
 
 _MOVE_EVENTS = {"capture", "check", "mate", "threat", "promotion", "castle"}

@@ -807,7 +807,13 @@ def test_saved_replay_checks_the_displayed_summary_and_claim(
         (f"{side} {predicate}.", line, side == "Black" and line == reply["line"])
         for side, predicate, line in product(
             ("White", "Black"),
-            ("wins this game", "wins that game", "wins this hard-fought game", "has already won"),
+            (
+                "wins this game",
+                "wins that game",
+                "wins this hard-fought game",
+                "has already won",
+                "has won convincingly",
+            ),
             (candidate, reply["line"]),
         )
     ]
@@ -820,6 +826,9 @@ def test_saved_replay_checks_the_displayed_summary_and_claim(
         ("Play Qc8+ and Qc4 immediately, then Rc1+.", candidate, True),
         ("Play Qc8+ and Rc1+ immediately, then Qc4.", candidate, False),
         ("Play Qc8+, and c5 immediately becomes available.", candidate, True),
+        ("Play Qc8+. Black immediately replies with e5. White plays Rc1+.", candidate, False),
+        ("Play Qc8+. Black immediately replies with Qc4. White plays Rc1+.", candidate, True),
+        ("Play Rc1+. Black immediately replies with Qc4. White plays Qc8+.", candidate, False),
         ("White wins the exchange in this game.", candidate, True),
         ("Black wins a tempo in this game.", reply["line"], True),
         ("White still wins this hard-fought game after the check.", reply["line"], False),
@@ -892,6 +901,34 @@ def test_saved_replay_checks_the_displayed_summary_and_claim(
             assert result["text"] == summary
             assert result["claims"][0]["text"] == claim
             assert result["claims"][0]["line"] == (line if supported else [])
+
+
+@pytest.mark.parametrize("saved_mate", ["widened"], indirect=True)
+def test_joined_summary_keeps_each_claim_with_its_original_candidate(
+    client: TestClient, db_session: Session, saved_mate: SavedMate
+) -> None:
+    game, lesson, proof, token = saved_mate
+    explanation = lesson.lesson_spec["explanation"]
+    reply = explanation["claims"][0]
+    candidate = proof.payload["mate_source_multipv"][1]["pv"][:3]
+    for preferred, played, extra, expected in (
+        ("White has mate in 9.", "Black wins this game.", "", [candidate, reply["line"]]),
+        ("Black has mate in 9.", "Black wins this game.", "", [[], reply["line"]]),
+        ("White has mate in 9.", "White wins this game.", "", [candidate, []]),
+        ("White has mate in 9.", "Black wins this game.", " The line ends in stalemate.", [[], []]),
+    ):
+        claims = [{**reply, "text": preferred, "line": candidate}, {**reply, "text": played}]
+        summary = f"{preferred} {played}{extra}"
+        lesson.lesson_spec = {
+            **lesson.lesson_spec,
+            "explanation": {**explanation, "text": summary, "claims": claims},
+        }
+        db_session.commit()
+        for shown in _four_game_lessons(client, game, lesson, token):
+            result = shown["explanation"]
+            assert result["text"] == summary
+            assert [claim["text"] for claim in result["claims"]] == [preferred, played]
+            assert [claim["line"] for claim in result["claims"]] == expected
 
 
 @pytest.mark.parametrize("saved_mate", ["widened"], indirect=True)

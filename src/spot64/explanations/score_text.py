@@ -44,16 +44,17 @@ _OBJECT_WORD = (
 )
 _GAME_OBJECT = rf"(?:{_OBJECT_WORD}\s+)*{_GAME_NOUN}\b"
 _RESULT_VERB = r"(?:wins?|won|loses?|lost)"
-_RESULT_MODIFIER = r"(?:already|just|now|still|finally|indeed|actually|clearly|certainly|easily)"
+_RESULT_MODIFIER = r"(?:[a-z]+ly|already|just|now|still|indeed|outright)"
 _STATED_GAME_RESULT = re.compile(
     rf"\b(?:{_RESULT_VERB}|winning|losing)\s+{_GAME_OBJECT}"
     rf"|\b{_GAME_NOUN}\s+(?:(?:is|was|has|been|will|be|already|now)\s+)*(?:won|lost)\b"
     rf"|\b(?:white|black)\b[^,;.!?]*?\b{_RESULT_VERB}\b(?:\s+{_RESULT_MODIFIER})*"
-    r"(?=\s*(?:[,;.!?]|$))"
+    r"(?=\s*(?:[,;.!?]|$)|\s+(?:by|after|before|against|despite|without)\b)"
     rf"|\b{_RESULT_VERB}\s+(?:by|outright)\b"
 )
 _WIN = re.compile(
-    rf"(?!.*\b(?:not|never|no|another|different)\b)(?:{_ENDING}\s+)?"
+    rf"(?!.*\b(?:not|never|no|another|different|hardly|nearly|possibly|probably|supposedly)\b)"
+    rf"(?:{_ENDING}\s+)?"
     rf"(?:(?:a )?(?P<side>white|black) (?:{_RESULT_MODIFIER} )*"
     rf"(?:has (?:{_RESULT_MODIFIER} )*)?(?P<verb>{_RESULT_VERB})(?: {_GAME_OBJECT})?"
     rf"(?: {_RESULT_MODIFIER})*"
