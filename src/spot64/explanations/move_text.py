@@ -29,6 +29,15 @@ _MOVE = rf"(?:{UCI_TOKEN}(?P<uci_suffix>[+#])?|{SAN_TOKEN})"
 # after it. They describe the move without consuming another ply.
 _ANNOTATIONS = r"(?:[!?]{1,2}|[‼⁇⁉⁈])?(?:\s*\$\d+)*"
 _TOKEN = re.compile(rf"(?:{_MOVE}|{_BARE_PAWN}){_ANNOTATIONS}")
+# Brace comments may span lines. In numbered movetext, a semicolon
+# introduces a comment through the end of its line (including at EOF).
+_BRACE_COMMENT = r"\{[^}]*\}"
+_BRACED_ANNOTATIONS = re.compile(rf"(?:\s*(?:{_BRACE_COMMENT}|\$\d+))+")
+_PGN_ANNOTATIONS = re.compile(rf"(?:\s*(?:{_BRACE_COMMENT}|;[^\r\n]*|\$\d+))+")
+_REPLY = re.compile(
+    r"\b(?:repl(?:y|ies|ied)|answers?|answered|responds?|responded|then|next)\b", re.I
+)
+_NEXT_SENTENCE = re.compile(r"\.\s*(?:and\s+)?(?:then|next|in reply)\s+", re.I)
 _SEQUENCE_GAP = re.compile(
     rf"\s*(?:{_MOVE_ADVERB}\b\s*)*(?:(?P<punct>[,;])\s*)?"
     rf"(?:(?:and\s+)?then\s+|(?P<and>and)\s+|followed\s+by\s+|→\s*)?(?:{_MOVE_ADVERB}\s+)*",
@@ -96,23 +105,38 @@ class DisplayedLine:
 
     def supports_moves(self, text: str) -> bool:
         previous_end: int | None = None
-        instructed = False
+        numbered = False
+        cursor = 0
         possible: set[int] = set()
-        for token in _MENTION.finditer(text):
+        while token := _MENTION.search(text, cursor):
             gap: str | None = (
                 text[previous_end : token.start()] if previous_end is not None else None
             )
             linked: re.Match[str] | None = _SEQUENCE_GAP.fullmatch(gap) if gap is not None else None
-            next_instruction = bool(instructed and token["cue"] and gap and gap.strip() == ".")
+            numbered = bool(token["number"] or (numbered and linked))
+            annotations = _PGN_ANNOTATIONS if numbered else _BRACED_ANNOTATIONS
+            trailing = annotations.match(text, token.end())
+            cursor = trailing.end() if trailing else token.end()
+            if numbered and text[cursor:].lstrip().startswith("{"):
+                return False
+            next_instruction = bool(
+                gap
+                and (
+                    _NEXT_SENTENCE.fullmatch(gap)
+                    or (gap.strip() == "." and token["cue"] and _REPLY.search(token["cue"]))
+                )
+            )
             # A square in prose can name a location. Within a move list it
             # names a pawn move, even when only the first ply has a number.
             if token["pawn"] and not (token["cue"] or token["number"]):
-                following = text[token.end() :].lstrip()
-                if not linked or (
-                    (linked["and"] or linked["punct"])
+                following = text[cursor:].lstrip()
+                if (not linked and not next_instruction) or (
+                    linked
+                    and (linked["and"] or linked["punct"])
                     and _SQUARE_PREDICATE.match(following)
                     and not _MENTION.match(following)
                 ):
+                    cursor = token.end()
                     previous_end = None
                     continue
             indices = {i for i, ply in enumerate(self.plies) if ply.matches(token)}
@@ -121,8 +145,7 @@ class DisplayedLine:
             if not indices:
                 return False
             possible = indices
-            previous_end = token.end()
-            instructed = bool(token["cue"] or (instructed and linked))
+            previous_end = cursor
         return True
 
     @staticmethod

@@ -803,6 +803,18 @@ def test_saved_replay_checks_the_displayed_summary_and_claim(
             ("!", "?", "!!", "??", "!?", "?!", " $1", "$14 $146"), ("Qc4", "e5")
         )
     ]
+    commented = [
+        (f"The continuation is 1. Qc8+ {comment} {second} 2. Rc1+.", candidate, second == "Qc4")
+        for comment, second in product(
+            (
+                "{a forcing move}",
+                "{compare e5} $1 {another note}",
+                "{a note\non two lines}",
+                "; a note about e5\n",
+            ),
+            ("Qc4", "e5"),
+        )
+    ]
     stated_results = [
         (f"{side} {predicate}.", line, side == "Black" and line == reply["line"])
         for side, predicate, line in product(
@@ -829,6 +841,10 @@ def test_saved_replay_checks_the_displayed_summary_and_claim(
         ("Play Qc8+. Black immediately replies with e5. White plays Rc1+.", candidate, False),
         ("Play Qc8+. Black immediately replies with Qc4. White plays Rc1+.", candidate, True),
         ("Play Rc1+. Black immediately replies with Qc4. White plays Qc8+.", candidate, False),
+        ("White plays Qc8+. White plays Rc1+.", candidate, True),
+        ("White plays Qc8+. White plays Rc2.", candidate, False),
+        ("White plays Qc8+. Then Black plays Qc4.", candidate, True),
+        ("White plays Rc1+. Then Black plays Qc4.", candidate, False),
         ("White wins the exchange in this game.", candidate, True),
         ("Black wins a tempo in this game.", reply["line"], True),
         ("White still wins this hard-fought game after the check.", reply["line"], False),
@@ -837,7 +853,7 @@ def test_saved_replay_checks_the_displayed_summary_and_claim(
     in_both_fields = [
         (words if summary else neutral, neutral if summary else words, line, supported)
         for (words, line, supported), summary in product(
-            annotated + stated_results + observations, (True, False)
+            annotated + commented + stated_results + observations, (True, False)
         )
     ]
     for summary, claim, line, supported in (
