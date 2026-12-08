@@ -40,6 +40,22 @@ def test_ordered_pawn_list_matches_each_displayed_move() -> None:
     assert not line.supports_moves("First, c4 is played by Black. White plays Kf2.")
 
 
+@pytest.mark.parametrize("modifier,forward", [("afterwards", True), ("previously", False)])
+def test_time_modifiers_follow_the_board_order(modifier: str, forward: bool) -> None:
+    line = DisplayedLine.replay(chess.Board(), ("e2e4", "e7e5", "g1f3"))
+    for first, side, second, increasing in [
+        ("White plays e4", "Black", "e5", True),
+        ("Black plays e5", "White", "e4", False),
+        ("White plays e4", "White", "Nf3", True),
+    ]:
+        for step in (
+            f"{modifier}, {side} plays {second}",
+            f"{side} {modifier} plays {second}",
+            f"{side} plays {second} {modifier}",
+        ):
+            assert line.supports_moves(f"{first}. {step}.") == (increasing == forward)
+
+
 def _evidence() -> Evidence:
     return Evidence(
         evidence_id="ev_1",

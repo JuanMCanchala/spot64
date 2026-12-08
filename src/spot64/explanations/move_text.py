@@ -56,7 +56,13 @@ _INDEPENDENT_INTRO = re.compile(
 _LEADING_TIME = re.compile(rf"(?:^|(?P<boundary>[.!?;\n]))\s*(?P<time>{_TIMING})\s*\Z", re.I)
 _TIMED_ASIDE = rf"(?=[(,–—-]\s*{_TIMING}\b){_ASIDE}"
 _SPACE = rf"(?:\s*(?:{_ASIDE}\s*)+|\s+)"
-_MOVE_ADVERB = r"(?:[a-z]+ly|now|next|here|first|then|at once|straight away|afterwards?)"
+_RELATIVE_ADVERB = r"(?:afterwards?|later|subsequently|earlier|beforehand|previously)"
+_MOVE_ADVERB = (
+    rf"(?:{_RELATIVE_ADVERB}|immediately|directly|quietly|quickly|calmly|accurately|"
+    r"now|next|here|first|then|at once|straight away)"
+)
+_WHEN = re.compile(rf"\b{_RELATIVE_ADVERB}\b", re.I)
+_WHEN_AFTER_MOVE = re.compile(rf"\s*,?\s*(?P<when>{_RELATIVE_ADVERB})\b", re.I)
 _MODIFIERS = rf"(?:(?:{_MOVE_ADVERB}|{_PLACE}){_SPACE})*"
 _CONTINUATION_VERB = r"(?:repl(?:y|ies|ied)|answer(?:s|ed)?|continu(?:e|es|ed)|respond(?:s|ed)?)"
 _BETWEEN = rf"{_SPACE}{_MODIFIERS}"
@@ -346,6 +352,14 @@ class DisplayedLine:
                 else _event_time(conjunction[1] if shared_subject and conjunction else connector)
             )
             anchors = subjects if shared_subject else possible
+            # A time modifier can come before the side, inside the move cue
+            # or after the move. All three qualify the same ply.
+            intro = _CLAUSE_END.split(words)[-1].strip()
+            relative = _WHEN.findall(cue_words)
+            if _WHEN.fullmatch(intro.strip(", ")):
+                relative.append(intro.strip(", "))
+            if suffix_when := _WHEN_AFTER_MOVE.match(text, cursor):
+                relative.append(suffix_when["when"])
             if continued_leading:
                 leading_bounds.append((leading_time, possible))
             elif timing:
@@ -385,9 +399,23 @@ class DisplayedLine:
             elif gap is not None:
                 # A sentence break permits independent observations. Words
                 # introducing the next move can still impose an order.
-                intro = _CLAUSE_END.split(gap)[-1].strip()
-                if intro and not (leading_ply or opening or _INDEPENDENT_INTRO.fullmatch(intro)):
+                if intro and not (
+                    leading_ply
+                    or opening
+                    or _INDEPENDENT_INTRO.fullmatch(intro)
+                    or _WHEN.fullmatch(intro.strip(", "))
+                ):
                     return False
+                # Without another verified relation, read moves in playback
+                # order across sentence breaks too. Only a stated ply or an
+                # explicit backward reference can justify going back.
+                if not (relative or positions or previous_ordinal_end is not None):
+                    indices = {i for i in indices if any(i > j for j in possible)}
+            for modifier in relative:
+                if modifier.lower() in {"earlier", "beforehand", "previously"}:
+                    indices = {i for i in indices if any(i < j for j in possible)}
+                else:
+                    indices = {i for i in indices if any(i > j for j in possible)}
             if not continued_leading:
                 leading_bounds.clear()
             leading_time = continued_leading or (
