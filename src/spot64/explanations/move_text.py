@@ -94,19 +94,23 @@ _OTHER_SUBJECT_SQUARES = re.compile(
     rf"(?:\s*(?:,\s*(?:(?:and|or)\s+)?|\b(?:and|or)\s+){SQUARE_TOKEN}(?![\w+#=-]))+",
     re.I,
 )
-# Read the first noun or action that identifies the subject. In "c4 is a
-# square the queen can move to", "move" describes the queen, not c4.
-_SUBJECT_ROLE = re.compile(
-    r"\b(?:(?P<location>squares?|outposts?|targets?|holes?|weakness(?:es)?)|"
-    r"play(?:s|ed|ing)?|mov(?:e[sd]?|ing)|push(?:es|ed|ing)?|"
-    r"advanc(?:e[sd]?|ing)|thrusts?|breaks?|pl(?:y|ies)|continuations?|"
-    r"repl(?:y|ies)|choices?|candidates?|sacrifices?|gambits?|"
-    r"follow(?:s|ed|ing)?|preced(?:e[sd]?|ing))\b",
+_PIECE_SUBJECT = r"(?:(?:the|a|an|white['’]s|black['’]s)\s+)?(?:king|queen|rook|bishop|knight|pawn)"
+# Match a complete location statement before skipping an ordinal coordinate.
+# A relative clause can say who plays first even when it starts "is a square".
+_LOCATION_STATEMENT = re.compile(
+    rf"(?:(?:is|are|was|were)\s+(?:(?:(?:a|an|the|key|critical|weak|strong|important)\s+)*"
+    rf"(?:squares?|outposts?|targets?|holes?|weakness(?:es)?)(?:\s+{_PIECE_SUBJECT}\s+can\s+move\s+to)?"
+    rf"|available\s+for\s+{_PIECE_SUBJECT}\s+to\s+(?:play|move\s+to))|"
+    rf"(?:(?:is|are|was|were)|(?:must|should|can|could)\s+be)\s+"
+    rf"(?:attacked|covered|guarded|defended|protected|watched|controlled|occupied|empty|weak|strong)"
+    rf"(?:\s+by\s+{_PIECE_SUBJECT}|\s+to\s+stop\s+{_PIECE_SUBJECT})?)"
+    r"(?=\s*(?:[.!?;\n]|$)|\s*(?:,\s*)?and\s+(?:white|black)\b)",
     re.I,
 )
-_PREDICATE_END = re.compile(
-    r"[.!?;,\n]|\b(?:by|when|while|where|because|before|after|so|but)\b|"
-    r"\band\s+(?=(?:then|white|black|the)\b)",
+_PAWN_STATEMENT = re.compile(
+    r"(?:(?:is|are|was|were)\s+(?:(?:then|both)\s+)?(?:played|pushed|advanced)|"
+    rf"(?:is|are|was|were)\s+(?:the\s+)?(?:{_PLACE}\s+)?(?:(?:two|three)\s+)?(?:moves?|plies))"
+    rf"(?=\s*(?:[.!?;\n]|$)|\s+{_TIMING}\b|\s+to\s+gain\s+space\b)",
     re.I,
 )
 _MENTION = re.compile(
@@ -254,16 +258,15 @@ class DisplayedLine:
                     others = _OTHER_SUBJECT_SQUARES.match(text, cursor)
                     subject_end = others.end() if others else cursor
                     predicate = text[subject_end:].lstrip()
-                    clause = _PREDICATE_END.split(predicate, maxsplit=1)[0]
-                    role = _SUBJECT_ROLE.search(clause)
-                    if (
-                        _SQUARE_PREDICATE.match(predicate)
-                        and (role is None or role["location"])
-                        and not _STATED_PLY.match(text, subject_end)
-                        and not _EVENT_TIME.match(predicate)
-                    ):
+                    if _LOCATION_STATEMENT.match(predicate):
                         cursor = subject_end
                         continue
+                    if _SQUARE_PREDICATE.match(predicate) and not (
+                        _STATED_PLY.match(text, subject_end)
+                        or _EVENT_TIME.match(predicate)
+                        or _PAWN_STATEMENT.match(predicate)
+                    ):
+                        return False
                     pawn_list_end = subject_end
                 timed_pawn = (
                     token.end() <= pawn_list_end

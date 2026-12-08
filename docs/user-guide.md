@@ -737,7 +737,7 @@ historical awards under new policy or refreshed catalog ratings.
 
 ## Review games and content
 
-A saved lesson can start its replay with your move even when the engine searched for the reply from the next position. Spot64 checks the continuation against that search. An older lesson whose search cannot be identified still shows its explanation.
+A saved lesson can start its replay with your move even when the engine searched for the reply from the next position. Spot64 checks the continuation against that search. If Spot64 cannot identify the search or verify the moves described in an edited note, you can still read the note. The replay button stays hidden.
 
 - **Review** (Your Games) lists player-owned played and imported games. Every game has an analysis deep link.
 - **Review → Analysis Board** distinguishes a game that has not been analysed, an analysis in progress or failed, and an analysed game with per-move review. A move can have a review score without a trusted lesson.

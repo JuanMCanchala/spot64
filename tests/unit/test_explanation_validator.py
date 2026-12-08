@@ -36,6 +36,8 @@ def test_ordered_pawn_list_matches_each_displayed_move() -> None:
     assert not line.supports_moves("First, d4 is then followed by c4.")
     assert not line.supports_moves("First, c4 and e4 are the first two moves.")
     assert not line.supports_moves("First, d4 and c4 are the first two moves.")
+    assert not line.supports_moves("First, c4 is the square Black plays before White plays Kf2.")
+    assert not line.supports_moves("First, c4 is played by Black. White plays Kf2.")
 
 
 def _evidence() -> Evidence:
