@@ -850,10 +850,27 @@ def test_saved_replay_checks_the_displayed_summary_and_claim(
         ("White still wins this hard-fought game after the check.", reply["line"], False),
         ("In the end, White has won this game comfortably.", reply["line"], False),
     ]
+    continuations = [
+        (f"White plays {first}. Black {action} Qc4.", candidate, first == "Qc8+")
+        for action, first in product(
+            (
+                "continues with",
+                "continued with",
+                "can continue with",
+                "answers with",
+                "replies with",
+                "immediately responds with",
+            ),
+            ("Qc8+", "Rc1+"),
+        )
+    ]
+    continuations.append(
+        ("White plays Rc1+ to make space. Black continues with Qc4.", candidate, False)
+    )
     in_both_fields = [
         (words if summary else neutral, neutral if summary else words, line, supported)
         for (words, line, supported), summary in product(
-            annotated + commented + stated_results + observations, (True, False)
+            annotated + commented + stated_results + observations + continuations, (True, False)
         )
     ]
     for summary, claim, line, supported in (

@@ -17,10 +17,8 @@ SAN_TOKEN = (
 )
 _MOVE_ADVERB = r"(?:[a-z]+ly|now|next|here|first|then|at once|straight away|afterwards?)"
 _MODIFIERS = rf"(?:{_MOVE_ADVERB}\s+)*"
-_ACTION = (
-    r"(?:plays?|played|repl(?:y|ies|ied)|answers?|answered|continues?|continued|responds?|responded)"
-    rf"\s+{_MODIFIERS}(?:with\s+{_MODIFIERS})?"
-)
+_CONTINUATION_VERB = r"(?:repl(?:y|ies|ied)|answer(?:s|ed)?|continu(?:e|es|ed)|respond(?:s|ed)?)"
+_ACTION = rf"(?:plays?|played|{_CONTINUATION_VERB})\s+{_MODIFIERS}(?:with\s+{_MODIFIERS})?"
 SIDE_MOVE = rf"\b(?P<side>white|black)\s+{_MODIFIERS}(?:(?:can|will|may)\s+{_MODIFIERS})?{_ACTION}"
 # Without a move cue a bare square can also name the location of a piece.
 _BARE_PAWN = rf"(?<![\w-])(?P<pawn>{SQUARE_TOKEN})(?![\w-])"
@@ -34,9 +32,7 @@ _TOKEN = re.compile(rf"(?:{_MOVE}|{_BARE_PAWN}){_ANNOTATIONS}")
 _BRACE_COMMENT = r"\{[^}]*\}"
 _BRACED_ANNOTATIONS = re.compile(rf"(?:\s*(?:{_BRACE_COMMENT}|\$\d+))+")
 _PGN_ANNOTATIONS = re.compile(rf"(?:\s*(?:{_BRACE_COMMENT}|;[^\r\n]*|\$\d+))+")
-_REPLY = re.compile(
-    r"\b(?:repl(?:y|ies|ied)|answers?|answered|responds?|responded|then|next)\b", re.I
-)
+_ORDER_CUE = re.compile(rf"\b(?:{_CONTINUATION_VERB}|then|next)\b", re.I)
 _NEXT_SENTENCE = re.compile(r"\.\s*(?:and\s+)?(?:then|next|in reply)\s+", re.I)
 _SEQUENCE_GAP = re.compile(
     rf"\s*(?:{_MOVE_ADVERB}\b\s*)*(?:(?P<punct>[,;])\s*)?"
@@ -120,10 +116,10 @@ class DisplayedLine:
             if numbered and text[cursor:].lstrip().startswith("{"):
                 return False
             next_instruction = bool(
-                gap
+                gap is not None
                 and (
                     _NEXT_SENTENCE.fullmatch(gap)
-                    or (gap.strip() == "." and token["cue"] and _REPLY.search(token["cue"]))
+                    or (token["cue"] and _ORDER_CUE.search(token["cue"]))
                 )
             )
             # A square in prose can name a location. Within a move list it
