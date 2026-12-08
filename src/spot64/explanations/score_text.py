@@ -2,7 +2,7 @@
 
 import re
 
-from spot64.explanations.move_text import DisplayedLine
+from spot64.explanations.move_text import DisplayedLine, spell_check_as_san
 
 _SMALL = (
     "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
@@ -217,7 +217,7 @@ def supports_stated_score(
     displayed: DisplayedLine,
 ) -> bool:
     """Check explicit scores against this candidate. Signed evaluations use the learner's view."""
-    text = text.translate(_NORMALIZE_MINUS)
+    text = spell_check_as_san(text.translate(_NORMALIZE_MINUS))
     learner, opponent = ("White", "Black") if learner_white else ("Black", "White")
     text = re.sub(r"\b(?:your|the) opponent\b", opponent, text, flags=re.IGNORECASE)
     text = re.sub(r"\byour king\b", learner, text, flags=re.IGNORECASE)

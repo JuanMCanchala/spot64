@@ -33,6 +33,21 @@ SIDE_MOVE = rf"\b(?P<side>white|black){_BETWEEN}(?:(?:can|will|may){_BETWEEN})?{
 # Without a move cue a bare square can also name the location of a piece.
 _BARE_PAWN = rf"(?<![\w-])(?P<pawn>{SQUARE_TOKEN})(?![\w-])"
 _MOVE = rf"(?:{UCI_TOKEN}(?P<uci_suffix>[+#])?|{SAN_TOKEN})"
+_MOVE_WITH_CHECK = re.compile(
+    rf"(?P<move>{_MOVE}|{_BARE_PAWN})\s*\(\s*(?:a\s+|gives?\s+)?check\s*\)", re.I
+)
+
+
+def spell_check_as_san(text: str) -> str:
+    """Attach a parenthetical check to its own move for the normal board check."""
+
+    def mark_move(match: re.Match[str]) -> str:
+        move = match["move"]
+        return move if move.endswith(("+", "#")) else move + "+"
+
+    return _MOVE_WITH_CHECK.sub(mark_move, text)
+
+
 # PGN permits symbolic annotations on a move and numeric annotation glyphs
 # after it. They describe the move without consuming another ply.
 _ANNOTATIONS = r"(?:[!?]{1,2}|[‼⁇⁉⁈])?(?:\s*\$\d+)*"
@@ -172,7 +187,9 @@ class DisplayedLine:
                 words += cue
             connector = words.strip(" ,\t") if gap is not None else ""
             opening = _LEADING_TIME.search(words)
-            leading = bool(leading_time and gap is not None and not gap.strip(" ,\t"))
+            leading = bool(
+                leading_time and gap is not None and not _ASIDES.sub(" ", gap).strip(" ,\t")
+            )
             timing = leading_time if leading else connector
             if _RELATIVE_TIME.fullmatch(timing):
                 indices = {
