@@ -94,19 +94,18 @@ _OTHER_SUBJECT_SQUARES = re.compile(
     rf"(?:\s*(?:,\s*(?:(?:and|or)\s+)?|\b(?:and|or)\s+){SQUARE_TOKEN}(?![\w+#=-]))+",
     re.I,
 )
-# An ordered bare coordinate is pawn notation unless its predicate describes
-# a location. An auxiliary alone cannot distinguish "are key squares" from
-# "are played first".
-_LOCATION_DESCRIPTION = re.compile(
-    r"(?:(?:is|are|was|were|remains?|remained)\s+|"
-    r"(?:(?:must|should|can|could|may|might|will|would)\s+be|needs?\s+to\s+be)\s+)"
-    r"(?:(?:both|now|still|already|well)\s+)*"
-    r"(?:(?:(?:an?|the|two|three|key|critical|important|central|weak|strong|light|dark)\s+)*"
-    r"(?:squares?|outposts?|targets?|weakness(?:es)?|holes?)\b|"
-    r"(?:weak|strong|undefended|defended|unprotected|protected|unguarded|guarded|"
-    r"controlled|watched|occupied|vacant|empty)\b(?=\s*(?:[.,:;!?]|$)|\s+(?:by|for|and|but|to)\b)|"
-    r"under\s+(?:attack|control)\b)"
-    r"|needs?\s+(?:watching|guarding|defending|protection)\b",
+# The subject of a description can be a board square or a pawn move. Check
+# for move or ordering words in its own predicate. This leaves descriptions
+# such as "is covered by the queen" independent of the choice of adjective.
+_PAWN_ACTION = re.compile(
+    r"\b(?:play(?:s|ed|ing)?|mov(?:e[sd]?|ing)|push(?:es|ed|ing)?|"
+    r"advanc(?:e[sd]?|ing)|thrusts?|breaks?|pl(?:y|ies)|continuations?|"
+    r"repl(?:y|ies)|choices?|candidates?|sacrifices?|gambits?)\b",
+    re.I,
+)
+_PREDICATE_END = re.compile(
+    r"[.!?;,\n]|\b(?:by|when|while|where|because|before|after|so|but)\b|"
+    r"\band\s+(?=(?:then|white|black|the)\b)",
     re.I,
 )
 _MENTION = re.compile(
@@ -253,7 +252,14 @@ class DisplayedLine:
                 if leading_ply:
                     others = _OTHER_SUBJECT_SQUARES.match(text, cursor)
                     subject_end = others.end() if others else cursor
-                    if _LOCATION_DESCRIPTION.match(text[subject_end:].lstrip()):
+                    predicate = text[subject_end:].lstrip()
+                    clause = _PREDICATE_END.split(predicate, maxsplit=1)[0]
+                    if (
+                        _SQUARE_PREDICATE.match(predicate)
+                        and not _PAWN_ACTION.search(clause)
+                        and not _STATED_PLY.match(text, subject_end)
+                        and not _EVENT_TIME.match(predicate)
+                    ):
                         cursor = subject_end
                         continue
                     pawn_list_end = subject_end
