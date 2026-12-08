@@ -8,6 +8,7 @@ import pytest
 from chess_lesson_spec import Diagnosis, ExplanationClaim, LessonSpec
 
 from spot64.explanations.citations import LineCitation, supports_lesson_replay
+from spot64.explanations.move_text import DisplayedLine
 from spot64.explanations.validator import (
     GroundedExplanationContext,
     GroundedExplanationValidationError,
@@ -23,6 +24,15 @@ from spot64.providers.llm.contracts import (
 )
 
 _STARTING_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+
+
+def test_ordered_pawn_list_matches_each_displayed_move() -> None:
+    board = chess.Board("4k3/8/8/3p4/8/8/2P5/4K3 w - - 0 1")
+    line = DisplayedLine.replay(board, ("c2c4", "d5d4", "e1f2"))
+    assert line.supports_moves("First, c4 and d4 are the first two moves.")
+    assert line.supports_moves("First, c4 and d4 are played before White plays Kf2.")
+    assert not line.supports_moves("First, c4 and e4 are the first two moves.")
+    assert not line.supports_moves("First, d4 and c4 are the first two moves.")
 
 
 def _evidence() -> Evidence:

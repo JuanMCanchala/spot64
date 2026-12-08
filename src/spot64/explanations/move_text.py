@@ -34,7 +34,7 @@ _STATED_PLY = re.compile(
 _TIMING = r"(?:(?:right|just|immediately|directly)\s+)?(?:before|after)"
 _RELATIVE_TIME = re.compile(rf"\b({_TIMING})\b", re.I)
 _EVENT_TIME = re.compile(
-    rf"(?:(?:comes?|came|(?:is|was)\s+played)\s+)?(?P<time>{_TIMING})"
+    rf"(?:(?:comes?|came|(?:is|was|are|were)\s+played)\s+)?(?P<time>{_TIMING})"
     r"|(?:(?P<immediate>immediately|directly)\s+)?(?P<active>follows?|precedes?)"
     r"|(?:(?:is|was)\s+)?(?:(?P<immediate_passive>immediately|directly)\s+)?"
     r"(?P<passive>followed|preceded)\s+"
@@ -92,6 +92,21 @@ _SQUARE_PREDICATE = re.compile(
 )
 _OTHER_SUBJECT_SQUARES = re.compile(
     rf"(?:\s*(?:,\s*(?:(?:and|or)\s+)?|\b(?:and|or)\s+){SQUARE_TOKEN}(?![\w+#=-]))+",
+    re.I,
+)
+# An ordered bare coordinate is pawn notation unless its predicate describes
+# a location. An auxiliary alone cannot distinguish "are key squares" from
+# "are played first".
+_LOCATION_DESCRIPTION = re.compile(
+    r"(?:(?:is|are|was|were|remains?|remained)\s+|"
+    r"(?:(?:must|should|can|could|may|might|will|would)\s+be|needs?\s+to\s+be)\s+)"
+    r"(?:(?:both|now|still|already|well)\s+)*"
+    r"(?:(?:(?:an?|the|two|three|key|critical|important|central|weak|strong|light|dark)\s+)*"
+    r"(?:squares?|outposts?|targets?|weakness(?:es)?|holes?)\b|"
+    r"(?:weak|strong|undefended|defended|unprotected|protected|unguarded|guarded|"
+    r"controlled|watched|occupied|vacant|empty)\b(?=\s*(?:[.,:;!?]|$)|\s+(?:by|for|and|but|to)\b)|"
+    r"under\s+(?:attack|control)\b)"
+    r"|needs?\s+(?:watching|guarding|defending|protection)\b",
     re.I,
 )
 _MENTION = re.compile(
@@ -189,6 +204,7 @@ class DisplayedLine:
 
     def _supports_moves(self, text: str, available: range) -> bool:
         previous_end: int | None = None
+        pawn_list_end = 0
         numbered = False
         cursor = 0
         possible: set[int] = set()
@@ -234,12 +250,15 @@ class DisplayedLine:
                 # A predicate can belong to a whole list of squares. Look
                 # past the other subjects before treating the ordinal as a
                 # move number. A move list has no such square predicate.
-                if leading_ply and (others := _OTHER_SUBJECT_SQUARES.match(text, cursor)):
-                    if _SQUARE_PREDICATE.match(text[others.end() :].lstrip()):
-                        cursor = others.end()
+                if leading_ply:
+                    others = _OTHER_SUBJECT_SQUARES.match(text, cursor)
+                    subject_end = others.end() if others else cursor
+                    if _LOCATION_DESCRIPTION.match(text[subject_end:].lstrip()):
+                        cursor = subject_end
                         continue
+                    pawn_list_end = subject_end
                 timed_pawn = (
-                    (leading_ply and not _SQUARE_PREDICATE.match(following))
+                    token.end() <= pawn_list_end
                     or has_order
                     or (starts_move and (ordinal or _EVENT_TIME.match(following)))
                 )
