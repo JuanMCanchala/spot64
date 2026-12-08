@@ -25,7 +25,11 @@ _ASIDES = re.compile(_ASIDE)
 _ORDINALS = "first second third fourth fifth sixth seventh eighth ninth tenth".split()
 _PLACE = rf"(?:{'|'.join(_ORDINALS)}|last|\d+(?:st|nd|rd|th))"
 _CUE_PLY = re.compile(rf"\b(?P<place>{_PLACE})\b", re.I)
-_LEADING_PLY = re.compile(rf"(?:^|[.!?;\n])\s*(?P<place>{_PLACE})\s*[:,]?\s*\Z", re.I)
+_LEADING_PLY = re.compile(
+    rf"(?:^|[.!?;\n])\s*(?:(?:on|at|as|for)\s+)?(?:the\s+)?(?P<place>{_PLACE})"
+    r"(?:\s+(?:move|ply)(?:\s+(?:is|was))?)?\s*[:,]?\s*\Z",
+    re.I,
+)
 _STATED_PLY = re.compile(
     rf"\s+(?:(?:is|was|comes|came|goes|went)\s+(?:the\s+)?)?(?P<place>{_PLACE})"
     r"(?:\s+(?:move|ply))?(?=\s*(?:[,;:.!?)]|$)|\s+and\b)",
@@ -98,12 +102,13 @@ _PIECE_SUBJECT = r"(?:(?:the|a|an|white['’]s|black['’]s)\s+)?(?:king|queen|r
 # Match a complete location statement before skipping an ordinal coordinate.
 # A relative clause can say who plays first even when it starts "is a square".
 _LOCATION_STATEMENT = re.compile(
-    rf"(?:(?:is|are|was|were)\s+(?:(?:(?:a|an|the|key|critical|weak|strong|important)\s+)*"
+    rf"(?:(?:is|are|was|were)\s+(?:now\s+)?(?:(?:(?:a|an|the|key|critical|weak|strong|important)\s+)*"
     rf"(?:squares?|outposts?|targets?|holes?|weakness(?:es)?)(?:\s+{_PIECE_SUBJECT}\s+can\s+move\s+to)?"
     rf"|available\s+for\s+{_PIECE_SUBJECT}\s+to\s+(?:play|move\s+to))|"
-    rf"(?:(?:is|are|was|were)|(?:must|should|can|could)\s+be)\s+"
+    rf"(?:(?:is|are|was|were)|(?:must|should|can|could)\s+be)\s+(?:now\s+)?"
     rf"(?:attacked|covered|guarded|defended|protected|watched|controlled|occupied|empty|weak|strong)"
-    rf"(?:\s+by\s+{_PIECE_SUBJECT}|\s+to\s+stop\s+{_PIECE_SUBJECT})?)"
+    rf"(?:\s+by\s+{_PIECE_SUBJECT}|\s+to\s+stop\s+{_PIECE_SUBJECT})?"
+    r"|falls?\s+under\s+(?:white|black)['’]s\s+control|(?:immediately\s+)?becomes?\s+available)"
     r"(?=\s*(?:[.!?;\n]|$)|\s*(?:,\s*)?and\s+(?:white|black)\b)",
     re.I,
 )
@@ -209,6 +214,9 @@ class DisplayedLine:
     def _supports_moves(self, text: str, available: range) -> bool:
         previous_end: int | None = None
         pawn_list_end = 0
+        # Account for every ordinal, including words outside recognised move
+        # instructions. An unsupported attachment cannot authorise a replay.
+        ordinal_cursor = 0
         numbered = False
         cursor = 0
         possible: set[int] = set()
@@ -246,6 +254,10 @@ class DisplayedLine:
             # be mentioned in either order and need not be consecutive.
             ordinal = _STATED_PLY.match(text, cursor)
             leading_ply = _LEADING_PLY.search(words)
+            pending_places = list(_CUE_PLY.finditer(text, ordinal_cursor, token.start()))
+            if len(pending_places) > int(leading_ply is not None):
+                return False
+            ordinal_cursor = ordinal.end() if ordinal else cursor
             # A square in prose can name a location. Within a move list it
             # names a pawn move, even when only the first ply has a number.
             if token["pawn"] and not (cue or token["number"] or token["check_note"]):
@@ -254,19 +266,24 @@ class DisplayedLine:
                 # A predicate can belong to a whole list of squares. Look
                 # past the other subjects before treating the ordinal as a
                 # move number. A move list has no such square predicate.
-                if leading_ply:
-                    others = _OTHER_SUBJECT_SQUARES.match(text, cursor)
-                    subject_end = others.end() if others else cursor
-                    predicate = text[subject_end:].lstrip()
-                    if _LOCATION_STATEMENT.match(predicate):
-                        cursor = subject_end
-                        continue
-                    if _SQUARE_PREDICATE.match(predicate) and not (
+                others = _OTHER_SUBJECT_SQUARES.match(text, cursor)
+                subject_end = others.end() if others else cursor
+                predicate = text[subject_end:].lstrip()
+                if location := _LOCATION_STATEMENT.match(predicate):
+                    cursor = len(text) - len(predicate) + location.end()
+                    ordinal_cursor = cursor
+                    continue
+                if _SQUARE_PREDICATE.match(predicate):
+                    if not (
                         _STATED_PLY.match(text, subject_end)
                         or _EVENT_TIME.match(predicate)
                         or _PAWN_STATEMENT.match(predicate)
                     ):
                         return False
+                    pawn_list_end = subject_end
+                    if pawn_statement := _PAWN_STATEMENT.match(predicate):
+                        ordinal_cursor = len(text) - len(predicate) + pawn_statement.end()
+                if leading_ply or starts_move:
                     pawn_list_end = subject_end
                 timed_pawn = (
                     token.end() <= pawn_list_end
@@ -386,7 +403,7 @@ class DisplayedLine:
                 subjects = indices if leading else set()
             possible = indices
             previous_end = cursor
-        return True
+        return not _CUE_PLY.search(text, ordinal_cursor)
 
     @staticmethod
     def is_move(word: str) -> bool:
