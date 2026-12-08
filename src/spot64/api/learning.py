@@ -47,6 +47,7 @@ from spot64.learning.scheduling.priority import (
 )
 from spot64.learning.scheduling.session_state import load_player_session_state
 from spot64.learning.scheduling.spaced_repetition import ReviewSchedule
+from spot64.learning.stored_lesson import read_stored_lesson
 from spot64.learning.tolerance import SOUND_MOVE_WIN_PROBABILITY_LOSS, review_loss, win_probability
 from spot64.learning.verification.verifier import LessonVerificationError, verify_lesson
 from spot64.persistence.database import get_session
@@ -171,8 +172,10 @@ def _reverify_persisted_lesson(
     opportunity: PersistedLessonOpportunity, db: Session, *, allow_fallback: bool
 ) -> tuple[LessonSpec | None, bool]:
     used_fallback = False
+    spec = read_stored_lesson(opportunity, db)
+    if spec is None:
+        return None, used_fallback
     try:
-        spec = LessonSpec.model_validate(opportunity.lesson_spec)
         analysis, used_fallback = _objective_analysis_for_lesson(
             opportunity, spec, db, allow_fallback=allow_fallback
         )
@@ -679,7 +682,11 @@ def record_lesson_attempt(
     ):
         raise HTTPException(status_code=409, detail="Persisted lesson is not verified")
     if opportunity.verification_status == "verified":
-        spec = LessonSpec.model_validate(opportunity.lesson_spec)
+        stored_spec = read_stored_lesson(opportunity, db)
+        if stored_spec is None:
+            db.commit()
+            raise HTTPException(status_code=409, detail="Persisted lesson is not verified")
+        spec = stored_spec
     else:
         reverified_spec, _ = _reverify_persisted_lesson(opportunity, db, allow_fallback=True)
         if reverified_spec is None:
