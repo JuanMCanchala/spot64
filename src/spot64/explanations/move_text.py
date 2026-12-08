@@ -86,9 +86,13 @@ _SEQUENCE_GAP = re.compile(
 # the move instruction instead ("and e5 followed by Nf3", "and e5 to reply").
 _SQUARE_PREDICATE = re.compile(
     rf"(?:(?:{_MOVE_ADVERB}|still|also|already|no longer)\s+)*"
-    r"(?:is|was|has|had|can|could|will|would|may|might|must|should|shall|became|fell|stood|"
+    r"(?:is|are|was|were|has|have|had|can|could|will|would|may|might|must|should|shall|became|fell|stood|"
     r"(?!(?:afterwards|followed)\b)[a-z]+(?:s|ed))\b",
     re.IGNORECASE,
+)
+_OTHER_SUBJECT_SQUARES = re.compile(
+    rf"(?:\s*(?:,\s*(?:(?:and|or)\s+)?|\b(?:and|or)\s+){SQUARE_TOKEN}(?![\w+#=-]))+",
+    re.I,
 )
 _MENTION = re.compile(
     rf"(?P<prefix>(?:{_TIMED_ASIDE}\s*,?\s*)*)"
@@ -227,9 +231,13 @@ class DisplayedLine:
             if token["pawn"] and not (cue or token["number"] or token["check_note"]):
                 following = text[cursor:].lstrip()
                 starts_move = not words.strip() or words.rstrip().endswith((".", "!", "?", ";"))
-                # An ordinal introduces a move even when the writer adds a
-                # purpose ("c4 for space"). A clause about the square itself
-                # ("c4 should be watched") has its own predicate.
+                # A predicate can belong to a whole list of squares. Look
+                # past the other subjects before treating the ordinal as a
+                # move number. A move list has no such square predicate.
+                if leading_ply and (others := _OTHER_SUBJECT_SQUARES.match(text, cursor)):
+                    if _SQUARE_PREDICATE.match(text[others.end() :].lstrip()):
+                        cursor = others.end()
+                        continue
                 timed_pawn = (
                     (leading_ply and not _SQUARE_PREDICATE.match(following))
                     or has_order
