@@ -31,6 +31,9 @@ def test_ordered_pawn_list_matches_each_displayed_move() -> None:
     line = DisplayedLine.replay(board, ("c2c4", "d5d4", "e1f2"))
     assert line.supports_moves("First, c4 and d4 are the first two moves.")
     assert line.supports_moves("First, c4 and d4 are played before White plays Kf2.")
+    assert line.supports_moves("First, c4 is then followed by d4.")
+    assert line.supports_moves("First, c4 goes first. White plays Kf2.")
+    assert not line.supports_moves("First, d4 is then followed by c4.")
     assert not line.supports_moves("First, c4 and e4 are the first two moves.")
     assert not line.supports_moves("First, d4 and c4 are the first two moves.")
 

@@ -27,7 +27,7 @@ _PLACE = rf"(?:{'|'.join(_ORDINALS)}|last|\d+(?:st|nd|rd|th))"
 _CUE_PLY = re.compile(rf"\b(?P<place>{_PLACE})\b", re.I)
 _LEADING_PLY = re.compile(rf"(?:^|[.!?;\n])\s*(?P<place>{_PLACE})\s*[:,]?\s*\Z", re.I)
 _STATED_PLY = re.compile(
-    rf"\s+(?:(?:is|was|comes|came)\s+(?:the\s+)?)?(?P<place>{_PLACE})"
+    rf"\s+(?:(?:is|was|comes|came|goes|went)\s+(?:the\s+)?)?(?P<place>{_PLACE})"
     r"(?:\s+(?:move|ply))?(?=\s*(?:[,;:.!?)]|$)|\s+and\b)",
     re.I,
 )
@@ -36,7 +36,7 @@ _RELATIVE_TIME = re.compile(rf"\b({_TIMING})\b", re.I)
 _EVENT_TIME = re.compile(
     rf"(?:(?:comes?|came|(?:is|was|are|were)\s+played)\s+)?(?P<time>{_TIMING})"
     r"|(?:(?P<immediate>immediately|directly)\s+)?(?P<active>follows?|precedes?)"
-    r"|(?:(?:is|was)\s+)?(?:(?P<immediate_passive>immediately|directly)\s+)?"
+    r"|(?:(?:is|was)\s+)?(?:then\s+)?(?:(?P<immediate_passive>immediately|directly)\s+)?"
     r"(?P<passive>followed|preceded)\s+"
     r"(?:(?P<immediate_by>immediately|directly)\s+)?by",
     re.I,
@@ -94,13 +94,14 @@ _OTHER_SUBJECT_SQUARES = re.compile(
     rf"(?:\s*(?:,\s*(?:(?:and|or)\s+)?|\b(?:and|or)\s+){SQUARE_TOKEN}(?![\w+#=-]))+",
     re.I,
 )
-# The subject of a description can be a board square or a pawn move. Check
-# for move or ordering words in its own predicate. This leaves descriptions
-# such as "is covered by the queen" independent of the choice of adjective.
-_PAWN_ACTION = re.compile(
-    r"\b(?:play(?:s|ed|ing)?|mov(?:e[sd]?|ing)|push(?:es|ed|ing)?|"
+# Read the first noun or action that identifies the subject. In "c4 is a
+# square the queen can move to", "move" describes the queen, not c4.
+_SUBJECT_ROLE = re.compile(
+    r"\b(?:(?P<location>squares?|outposts?|targets?|holes?|weakness(?:es)?)|"
+    r"play(?:s|ed|ing)?|mov(?:e[sd]?|ing)|push(?:es|ed|ing)?|"
     r"advanc(?:e[sd]?|ing)|thrusts?|breaks?|pl(?:y|ies)|continuations?|"
-    r"repl(?:y|ies)|choices?|candidates?|sacrifices?|gambits?)\b",
+    r"repl(?:y|ies)|choices?|candidates?|sacrifices?|gambits?|"
+    r"follow(?:s|ed|ing)?|preced(?:e[sd]?|ing))\b",
     re.I,
 )
 _PREDICATE_END = re.compile(
@@ -254,9 +255,10 @@ class DisplayedLine:
                     subject_end = others.end() if others else cursor
                     predicate = text[subject_end:].lstrip()
                     clause = _PREDICATE_END.split(predicate, maxsplit=1)[0]
+                    role = _SUBJECT_ROLE.search(clause)
                     if (
                         _SQUARE_PREDICATE.match(predicate)
-                        and not _PAWN_ACTION.search(clause)
+                        and (role is None or role["location"])
                         and not _STATED_PLY.match(text, subject_end)
                         and not _EVENT_TIME.match(predicate)
                     ):
