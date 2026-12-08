@@ -22,15 +22,25 @@ SIDE_MOVE = (
 # Without a move cue a bare square can also name the location of a piece.
 _BARE_PAWN = rf"(?<![\w-])(?P<pawn>{SQUARE_TOKEN})(?![\w-])"
 _MOVE = rf"(?:{UCI_TOKEN}(?P<uci_suffix>[+#])?|{SAN_TOKEN})"
-_TOKEN = re.compile(rf"{_MOVE}|{_BARE_PAWN}")
+# PGN permits symbolic annotations on a move and numeric annotation glyphs
+# after it. They describe the move without consuming another ply.
+_ANNOTATIONS = r"(?:[!?]{1,2}|[‼⁇⁉⁈])?(?:\s*\$\d+)*"
+_TOKEN = re.compile(rf"(?:{_MOVE}|{_BARE_PAWN}){_ANNOTATIONS}")
 _SEQUENCE_GAP = re.compile(
-    r"\s*(?:[,;]\s*)?(?:(?:and\s+)?then\s+|and\s+|followed\s+by\s+|→\s*)?",
+    r"\s*(?:(?P<punct>[,;])\s*)?(?:(?:and\s+)?then\s+|(?P<and>and)\s+|followed\s+by\s+|→\s*)?",
+    re.IGNORECASE,
+)
+# After a clause boundary a square can be the subject of ordinary prose.
+# Another move, list connective or trailing prepositional phrase continues
+# the move instruction instead ("and e5 followed by Nf3", "and e5 to reply").
+_CLAUSE_WORD = re.compile(
+    r"(?!(?:and|or|then|followed|to|for|from|in|on|with|after|before|here|next)\b)[a-z][a-z'-]+\b",
     re.IGNORECASE,
 )
 _MENTION = re.compile(
     rf"(?P<cue>{SIDE_MOVE}|\b(?:play|plays|played|follow|after)\s+"
     r"|\b(?:line|variation|continuation)(?:\s+(?:is|goes))?[:\s]+)?"
-    rf"(?P<number>(?<!\w)\d+\.(?:\.\.)?\s*)?(?:{_MOVE}|{_BARE_PAWN})",
+    rf"(?P<number>(?<!\w)\d+\.(?:\.\.)?\s*)?(?:{_MOVE}|{_BARE_PAWN}){_ANNOTATIONS}",
     re.IGNORECASE,
 )
 
@@ -44,7 +54,9 @@ class DisplayedPly:
     def matches(self, token: re.Match[str]) -> bool:
         if number := token.groupdict().get("number"):
             numbered_side = chess.BLACK if number.rstrip().endswith("...") else chess.WHITE
-            if self.board.turn != numbered_side:
+            if self.board.turn != numbered_side or self.board.fullmove_number != int(
+                number.partition(".")[0]
+            ):
                 return False
         if side := token.groupdict().get("side"):
             if (side.lower() == "white") != self.board.turn:
@@ -80,13 +92,22 @@ class DisplayedLine:
         previous_end = None
         possible: set[int] = set()
         for token in _MENTION.finditer(text):
-            linked = previous_end is not None and _SEQUENCE_GAP.fullmatch(
-                text[previous_end : token.start()]
+            linked = (
+                _SEQUENCE_GAP.fullmatch(text[previous_end : token.start()])
+                if previous_end is not None
+                else None
             )
             # A square in prose can name a location. Within a move list it
             # names a pawn move, even when only the first ply has a number.
-            if token["pawn"] and not (token["cue"] or token["number"] or linked):
-                continue
+            if token["pawn"] and not (token["cue"] or token["number"]):
+                following = text[token.end() :].lstrip()
+                if not linked or (
+                    (linked["and"] or linked["punct"])
+                    and _CLAUSE_WORD.match(following)
+                    and not _MENTION.match(following)
+                ):
+                    previous_end = None
+                    continue
             indices = {i for i, ply in enumerate(self.plies) if ply.matches(token)}
             if linked:
                 indices.intersection_update(i + 1 for i in possible)

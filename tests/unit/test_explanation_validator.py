@@ -252,9 +252,32 @@ def test_numbered_pawn_variation_checks_each_ply_and_preserves_square_prose() ->
         ("The continuation is 1.e4 e5 2.Nf3.", True),
         ("The continuation is 1. e4 d5 2. Nf3.", False),
         ("The continuation is 1. e4 e5 2. Nc3.", False),
+        ("The continuation is 1. e4 e5 9. Nf3.", False),
         ("The reply is 1... e5.", True),
         ("The reply is 1... e4.", False),
         ("White controls d5 and f5.", True),
         ("White wins space on the board.", True),
     ):
         assert supports_lesson_replay((source,), board, _evidence(), line, text=text) is expected
+
+
+@pytest.mark.parametrize("white_mates", [False, True])
+def test_result_object_and_winning_side_on_opposite_mating_boards(white_mates: bool) -> None:
+    root = chess.Board("Q7/8/8/8/8/1qk5/8/KR6 w - - 0 1")
+    board = root.mirror() if white_mates else root
+    line = ("b8h8", "b6b7") if white_mates else ("b1h1", "b3b2")
+    source = LineCitation(board.fen(), "analysis_1", line)
+    for side in ("White", "Black"):
+        for excerpt in (line[:1], line):
+            wins = len(excerpt) == 2 and (side == "White") == white_mates
+            for words, expected in (
+                (f"{side} wins this game.", wins),
+                (f"{side} has won that game.", wins),
+                (f"{side} wins a tempo.", True),
+                (f"{side} wins the exchange in this game.", True),
+                (f"It seems {side} wins this game easily.", False),
+            ):
+                assert (
+                    supports_lesson_replay((source,), board, _evidence(), excerpt, text=words)
+                    is expected
+                )

@@ -797,8 +797,37 @@ def test_saved_replay_checks_the_displayed_summary_and_claim(
         ("Play " + separator.join(moves) + ".", neutral, candidate, moves == recorded)
         for moves, separator in product(permutations(recorded), (", then ", " and "))
     ]
+    annotated = [
+        (f"The continuation is 1. Qc8+{mark} {second} 2. Rc1+.", candidate, second == "Qc4")
+        for mark, second in product(
+            ("!", "?", "!!", "??", "!?", "?!", " $1", "$14 $146"), ("Qc4", "e5")
+        )
+    ]
+    stated_results = [
+        (f"{side} wins {obj}.", line, side == "Black" and line == reply["line"])
+        for side, obj, line in product(
+            ("White", "Black"), ("this game", "that game"), (candidate, reply["line"])
+        )
+    ]
+    observations = [
+        ("Play Qc8+, and c5 is now controlled.", candidate, True),
+        ("Play Qc8+, and c5 falls under White's control.", candidate, True),
+        ("Play Qc8+ and e5 and Rc1+.", candidate, False),
+        ("Play Qc8+ and e5 to continue.", candidate, False),
+        ("White wins the exchange in this game.", candidate, True),
+        ("Black wins a tempo in this game.", reply["line"], True),
+        ("White still wins this hard-fought game after the check.", reply["line"], False),
+        ("In the end, White has won this game comfortably.", reply["line"], False),
+    ]
+    in_both_fields = [
+        (words if summary else neutral, neutral if summary else words, line, supported)
+        for (words, line, supported), summary in product(
+            annotated + stated_results + observations, (True, False)
+        )
+    ]
     for summary, claim, line, supported in (
         *orders,
+        *in_both_fields,
         ("The continuation is 1. e4 e5.", neutral, candidate, False),
         (neutral, "The continuation is 1. e4 e5.", candidate, False),
         ("The continuation is 1. Qc8+ Qc4 2. Rc1+.", neutral, candidate, True),
