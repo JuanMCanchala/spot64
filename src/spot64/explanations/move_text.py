@@ -33,7 +33,11 @@ _BRACE_COMMENT = r"\{[^}]*\}"
 _BRACED_ANNOTATIONS = re.compile(rf"(?:\s*(?:{_BRACE_COMMENT}|\$\d+))+")
 _PGN_ANNOTATIONS = re.compile(rf"(?:\s*(?:{_BRACE_COMMENT}|;[^\r\n]*|\$\d+))+")
 _ORDER_CUE = re.compile(rf"\b(?:{_CONTINUATION_VERB}|then|next)\b", re.I)
-_NEXT_SENTENCE = re.compile(r"\.\s*(?:and\s+)?(?:then|next|in reply)\s+", re.I)
+# The order cue belongs to the upcoming instruction. The preceding gap may
+# contain an entire observation about the board.
+_NEXT_SENTENCE = re.compile(
+    r"(?:^|[.!?;:,\n])\s*(?:and\s+)?(?:then|next|in reply)(?:\s+|[,;:]\s*)\Z", re.I
+)
 _SEQUENCE_GAP = re.compile(
     rf"\s*(?:{_MOVE_ADVERB}\b\s*)*(?:(?P<punct>[,;])\s*)?"
     rf"(?:(?:and\s+)?then\s+|(?P<and>and)\s+|followed\s+by\s+|→\s*)?(?:{_MOVE_ADVERB}\s+)*",
@@ -118,8 +122,7 @@ class DisplayedLine:
             next_instruction = bool(
                 gap is not None
                 and (
-                    _NEXT_SENTENCE.fullmatch(gap)
-                    or (token["cue"] and _ORDER_CUE.search(token["cue"]))
+                    _NEXT_SENTENCE.search(gap) or (token["cue"] and _ORDER_CUE.search(token["cue"]))
                 )
             )
             # A square in prose can name a location. Within a move list it
