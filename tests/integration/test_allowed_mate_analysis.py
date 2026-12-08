@@ -845,6 +845,8 @@ def test_saved_replay_checks_the_displayed_summary_and_claim(
         ("White plays Qc8+. Then the king is on c3. White plays Rc1+.", candidate, True),
         ("White plays Qc8+. White plays Rc2.", candidate, False),
         ("White plays Qc8+. Then Black plays Qc4.", candidate, True),
+        ("White plays Qc8+. Then White, without hesitation, plays Qc4.", candidate, False),
+        ("White plays Qc8+. Then Black, despite Rc2, plays Qc4.", candidate, False),
         ("White plays Qc8+. Then, without hesitation, e5.", candidate, False),
         ("White plays Qc8+. Then, without hesitation, Qc4.", candidate, True),
         (
@@ -889,6 +891,10 @@ def test_saved_replay_checks_the_displayed_summary_and_claim(
                 "Then Black plays",
                 "Next, Black plays",
                 "Then, without hesitation, Black plays",
+                "Then Black, without hesitation, plays",
+                "Then Black plays, without hesitation,",
+                "Then Black can, with the king on c3, play",
+                "Then Black—without hesitation—plays",
                 "Then, with the king on c3, Black plays",
                 "Next (after some thought), Black plays",
                 "After that, Black plays",
@@ -962,7 +968,7 @@ def test_saved_replay_checks_the_displayed_summary_and_claim(
             result = shown["explanation"]
             assert result["text"] == summary
             assert result["claims"][0]["text"] == claim
-            assert result["claims"][0]["line"] == (line if supported else [])
+            assert result["claims"][0]["line"] == (line if supported else []), (summary, claim)
 
 
 @pytest.mark.parametrize("saved_mate", ["widened"], indirect=True)

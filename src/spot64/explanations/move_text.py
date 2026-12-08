@@ -15,11 +15,17 @@ SAN_TOKEN = (
     r"|[PNBRQK]?@[a-h][1-8]|[a-h]x[a-h][1-8](?:=?[QRBN])?|[a-h][1-8]=?[QRBN]|[a-h][1-8](?=[+#]))"
     r"(?P<suffix>[+#])?(?![\w-]))"
 )
+# Parenthetical words can appear between the side, verb and move. Keep their
+# text so a chess move mentioned inside an aside still gets its own check.
+_ASIDE = r"(?:,\s*[^,.!?;()\n]+,|\([^.!?;()\n]*\)|[—-][^.!?;—\n-]+[—-])"
+_ASIDES = re.compile(_ASIDE)
+_SPACE = rf"(?:\s*(?:{_ASIDE}\s*)+|\s+)"
 _MOVE_ADVERB = r"(?:[a-z]+ly|now|next|here|first|then|at once|straight away|afterwards?)"
-_MODIFIERS = rf"(?:{_MOVE_ADVERB}\s+)*"
+_MODIFIERS = rf"(?:{_MOVE_ADVERB}{_SPACE})*"
 _CONTINUATION_VERB = r"(?:repl(?:y|ies|ied)|answer(?:s|ed)?|continu(?:e|es|ed)|respond(?:s|ed)?)"
-_ACTION = rf"(?:plays?|played|{_CONTINUATION_VERB})\s+{_MODIFIERS}(?:with\s+{_MODIFIERS})?"
-SIDE_MOVE = rf"\b(?P<side>white|black)\s+{_MODIFIERS}(?:(?:can|will|may)\s+{_MODIFIERS})?{_ACTION}"
+_BETWEEN = rf"{_SPACE}{_MODIFIERS}"
+_ACTION = rf"(?:plays?|played|{_CONTINUATION_VERB}){_BETWEEN}(?:with{_BETWEEN})?"
+SIDE_MOVE = rf"\b(?P<side>white|black){_BETWEEN}(?:(?:can|will|may){_BETWEEN})?{_ACTION}"
 # Without a move cue a bare square can also name the location of a piece.
 _BARE_PAWN = rf"(?<![\w-])(?P<pawn>{SQUARE_TOKEN})(?![\w-])"
 _MOVE = rf"(?:{UCI_TOKEN}(?P<uci_suffix>[+#])?|{SAN_TOKEN})"
@@ -36,7 +42,6 @@ _ORDER_CUE = re.compile(rf"\b(?:{_CONTINUATION_VERB}|then|next)\b", re.I)
 # Punctuation sets off an aside from the instruction it modifies. Within an
 # unfinished aside "on c3" names a square. After the aside a lone "e5" is a
 # pawn move. An ordinary main clause ("Then look at ...") has its own verb.
-_ASIDE = r"(?:,\s*[^,.!?;()\n]+,|\([^.!?;()\n]*\)|—[^.!?;—\n]+—)"
 _NEXT_SENTENCE = re.compile(
     r"(?:^|[.!?;:,\n])\s*(?:and\s+)?(?:then|next|in reply|after (?:that|this))\b"
     rf"(?:\s*{_ASIDE})*\s*[:,]?\s*{_MODIFIERS}\Z",
@@ -123,11 +128,12 @@ class DisplayedLine:
             cursor = trailing.end() if trailing else token.end()
             if numbered and text[cursor:].lstrip().startswith("{"):
                 return False
-            next_instruction = bool(
-                gap is not None
-                and (
-                    _NEXT_SENTENCE.search(gap) or (token["cue"] and _ORDER_CUE.search(token["cue"]))
-                )
+            cue = token["cue"] or ""
+            for aside in _ASIDES.finditer(cue):
+                if not self.supports_moves(aside[0][1:-1]):
+                    return False
+            next_instruction = gap is not None and bool(
+                _NEXT_SENTENCE.search(gap) or _ORDER_CUE.search(_ASIDES.sub(" ", cue))
             )
             # A square in prose can name a location. Within a move list it
             # names a pawn move, even when only the first ply has a number.
