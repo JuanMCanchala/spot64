@@ -31,9 +31,10 @@ from typing import Any, Literal
 import chess
 import httpx
 from chess_lesson_spec import Explanation, ExplanationClaim
-from pydantic import Field
+from pydantic import Field, PrivateAttr
 
 from spot64.chess.analysis.models import EngineAnalysis
+from spot64.chess.variants import STANDARD, VariantName, board_class, board_variant
 from spot64.explanations.assembly import (
     TemplateFallbackReason,
     record_narrator_accepted,
@@ -41,6 +42,7 @@ from spot64.explanations.assembly import (
     record_template_fallback,
     run_with_explanation_provider,
 )
+from spot64.explanations.citations import LineCitation
 from spot64.explanations.claims import ClaimFacts
 from spot64.explanations.factor_facts import (
     FactorFacts,
@@ -126,6 +128,7 @@ class ScoredLine:
     depth: int | None
     seldepth: int | None
     wdl: tuple[int, int, int] | None
+    citation: LineCitation | None
 
     @property
     def uci(self) -> tuple[str, ...]:
@@ -142,14 +145,26 @@ def _wdl(value: object) -> tuple[int, int, int] | None:
     return None
 
 
-def scored_legal_lines(board: chess.Board, analysis: EngineAnalysis) -> list[ScoredLine]:
+def scored_legal_lines(
+    board: chess.Board,
+    analysis: EngineAnalysis,
+    *,
+    stored_root: tuple[str, VariantName] | None = None,
+) -> list[ScoredLine]:
     """Engine-ranked lines with exactly one score kind and a fully legal PV.
 
     A line with any malformed, null or illegal move is dropped whole: a cut
     line would no longer be the line the engine scored.
     """
+    root = analysis.search_root or stored_root
+    if root is not None and root != (board.fen(), board_variant(board)):
+        return []
     lines: list[ScoredLine] = []
-    for result in analysis.raw_result:
+    if not isinstance(analysis.raw_result, list):
+        return lines
+    for rank, result in enumerate(analysis.raw_result):
+        if not isinstance(result, dict):
+            continue
         cp = result.get("score_cp")
         mate = result.get("score_mate")
         if not ((type(cp) is int and mate is None) or (cp is None and type(mate) is int)):
@@ -180,6 +195,17 @@ def scored_legal_lines(board: chess.Board, analysis: EngineAnalysis) -> list[Sco
                     depth=_strict_int(result.get("depth")),
                     seldepth=_strict_int(result.get("seldepth")),
                     wdl=_wdl(result.get("wdl")),
+                    citation=LineCitation(
+                        root[0],
+                        str(analysis.id),
+                        tuple(pv),
+                        root[1],
+                        rank=rank,
+                        score_cp=_strict_int(cp),
+                        score_mate=_strict_int(mate),
+                    )
+                    if root is not None
+                    else None,
                 )
             )
     return lines
@@ -248,6 +274,12 @@ class BoardLinesFacts(_Facts):
     schema_version: Literal["board-lines-facts/1"]
     position: BoardPositionFacts
     lines: tuple[BoardLineFacts, ...] = Field(min_length=1)
+    # The V1 fact sheet is display data. Only its producer has the search rows.
+    _citations: tuple[LineCitation, ...] = PrivateAttr(default=())
+
+    @property
+    def variant(self) -> VariantName:
+        return self._citations[0].variant if self._citations else STANDARD
 
     def to_prompt_json(self) -> str:
         """Compact JSON; fields equal to their schema default are omitted."""
@@ -318,7 +350,9 @@ def line_scores(
     """Position key -> ``(side to move, kind, score)`` of each completed search."""
     scores: dict[str, tuple[chess.Color, str, int]] = {}
     for position, analysis in zip(positions, analyses, strict=True):
-        best = analysis.raw_result[0] if analysis is not None and analysis.raw_result else {}
+        if analysis is None or analysis.search_root != (position.fen(), board_variant(position)):
+            continue
+        best = analysis.raw_result[0] if analysis.raw_result else {}
         mate, cp = _strict_int(best.get("score_mate")), _strict_int(best.get("score_cp"))
         if mate is not None:
             scores[_position_key(position)] = (position.turn, "mate", mate)
@@ -428,9 +462,20 @@ def build_board_lines_facts(
     if not lines:
         raise BoardLinesError("No engine line to explain")
     root = board.copy(stack=False)
+    citations = tuple(line.citation for line in lines if line.citation is not None)
+    if citations and (
+        len(citations) != len(lines)
+        or any(
+            c.root_fen != root.fen()
+            or c.variant != board_variant(root)
+            or c.analysis_id != citations[0].analysis_id
+            for c in citations
+        )
+    ):
+        raise BoardLinesError("Board lines must come from one search of this position")
     evaluations = _stored_evaluations(root, lines, scores or {})
     point_score = _board_point_score(root, lines, evaluations)
-    return BoardLinesFacts(
+    facts = BoardLinesFacts(
         schema_version=BOARD_SCHEMA_VERSION,
         position=BoardPositionFacts(
             fen=root.fen(),
@@ -443,6 +488,8 @@ def build_board_lines_facts(
             for rank, line in enumerate(lines, start=1)
         ),
     )
+    facts._citations = citations
+    return facts
 
 
 def _board_point_score(
@@ -478,12 +525,16 @@ def _multipv_entry(line: BoardLineFacts) -> dict[str, Any]:
 
 def board_lines_grounding(facts: BoardLinesFacts) -> GroundedExplanationContext:
     """One evidence item per displayed candidate."""
+    search_id = facts._citations[0].analysis_id if facts._citations else ""
+    sources: dict[str, tuple[LineCitation, ...]] = {
+        line.line_id: (source,) for line, source in zip(facts.lines, facts._citations)
+    }
     evidence = [
         Evidence(
             evidence_id=line.line_id,
             kind="engine_line",
             position_id=facts.position.fen,
-            engine_analysis_id="analysis-board",
+            engine_analysis_id=search_id,
             claim=f"Engine line {line.rank}",
             # A line's own facts include how far it trails line 1.
             payload={
@@ -500,8 +551,10 @@ def board_lines_grounding(facts: BoardLinesFacts) -> GroundedExplanationContext:
     }
     return GroundedExplanationContext(
         fen=facts.position.fen,
+        variant=facts.variant,
         evidence=tuple(evidence),
         verified_lines=verified,
+        citations=sources,
         requested_hint_level=_FULL_DISCLOSURE_HINT_LEVEL,
     )
 
@@ -584,7 +637,7 @@ def _board_line_slots(board: chess.Board, line: BoardLineFacts) -> list[Slot]:
 
 def board_slot_catalogue(facts: BoardLinesFacts) -> SlotCatalogue:
     """The facts, scores and moves of each candidate."""
-    board = chess.Board(facts.position.fen)
+    board = board_class(facts.variant)(facts.position.fen)
     by_evidence = {
         line.line_id: {slot.name: slot for slot in _board_line_slots(board, line)}
         for line in facts.lines
@@ -690,15 +743,16 @@ def _line_claim(board: chess.Board, line: BoardLineFacts) -> ExplanationClaim:
 
 
 def template_board_claims(facts: BoardLinesFacts) -> GeneratedExplanation:
-    board = chess.Board(facts.position.fen)
+    board = board_class(facts.variant)(facts.position.fen)
     return GeneratedExplanation(claims=tuple(_line_claim(board, line) for line in facts.lines))
 
 
 def template_board_explanation(facts: BoardLinesFacts) -> Explanation:
     """The template, validated like provider output; a rejection is a template bug."""
-    return validate_generated_explanation(
-        template_board_claims(facts), board_lines_grounding(facts)
-    )
+    generated = template_board_claims(facts)
+    if not facts._citations:
+        return Explanation(text=" ".join(claim.text for claim in generated.claims))
+    return validate_generated_explanation(generated, board_lines_grounding(facts))
 
 
 # --- Provider wording ----------------------------------------------------------------
@@ -828,12 +882,14 @@ async def resolve_board_lines_explanation(
     ``voice`` overrides the configured narrator voice (``run_with_explanation_provider``).
     """
     detail = template_board_explanation(facts)
+    if not detail.claims:
+        return BoardLinesExplanation(detail, "template", None)
     best = facts.lines[0]
     idea = (
         await reviewed_idea_for_line(
             facts.position.fen, best.uci, best.evaluation.centipawns, environment
         )
-        if isinstance(best.evaluation, CentipawnEvaluation)
+        if facts.variant == STANDARD and isinstance(best.evaluation, CentipawnEvaluation)
         else None
     )
     originals = list(detail.claims)

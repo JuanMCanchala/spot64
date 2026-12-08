@@ -281,7 +281,9 @@ def test_board_line_scores_come_from_the_engine_version_that_found_the_lines() -
 def _board_case(name: str, multipv: int) -> tuple[chess.Board, list[Any]]:
     entry = _BOARD[name]
     board = chess.Board(entry["fen"])
-    analysis = EngineAnalysis(config=entry["config"], raw_result=entry["raw_result"])
+    analysis = EngineAnalysis.from_search(
+        board, config=entry["config"], raw_result=entry["raw_result"]
+    )
     return board, scored_legal_lines(board, analysis)[:multipv]
 
 
@@ -292,7 +294,8 @@ def _recorded_board_searches(
         tuple(item["moves"]): item["raw_result"] for item in _BOARD_SEARCHES["positions"][name]
     }
     return [
-        EngineAnalysis(
+        EngineAnalysis.from_search(
+            position,
             config=_BOARD_SEARCHES["config"],
             raw_result=recorded[tuple(move.uci() for move in position.move_stack)],
         )

@@ -2,7 +2,7 @@ import type { LessonSpec } from '../api/types';
 import { Chess } from 'chess.js';
 
 // Older generated paragraphs contain SAN sequences, sometimes with move numbers.
-// Leave individual moves in their teaching sentence and keep the sequence available on request.
+// Keep the teaching sentence brief. Replay controls use the checked claim below.
 const san = String.raw`(?:O-O(?:-O)?|[KQRBN][a-h]?[1-8]?x?[a-h][1-8]|(?:[a-h]x)?[a-h][1-8](?:=[QRBN])?)[+#]?`;
 const move = String.raw`(?:\d+\.(?:\.\.)?\s*)?${san}`;
 // Capture the leading boundary so this module also loads in older WebKit.
@@ -13,10 +13,8 @@ export function LessonExplanationText({ lesson }: { lesson: LessonSpec }) {
   if (!text) return null;
   if (lesson.source.kind !== 'player_game') return <p>{text}</p>;
   const lines = new Set<string>();
-  const summary = text.replace(variation, (_match, boundary: string, line: string, first: string) => {
-    lines.add(line);
-    return boundary + first + ' …';
-  }).replace(/The engine's mating line is: (\S+)(?: …)?\./g, 'The threat starts with $1.');
+  const summary = text.replace(variation, '$1$3 …')
+    .replace(/The engine's mating line is: (\S+)(?: …)?\./g, 'The threat starts with $1.');
   // Modern lessons cite verified moves from the original board. Old or imported
   // records can lack a valid citation; their explanation still displays.
   for (const claim of lesson.explanation?.claims ?? []) {

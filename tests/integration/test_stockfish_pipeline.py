@@ -19,6 +19,7 @@ async def test_stockfish_fast_pass():
     # 1000 nodes is very fast
     result = await adapter.analyze_position(fen, nodes=1000)
 
+    assert result.search_root == (fen, "chess")
     assert result.config["engine_name"].startswith("Stockfish")
     assert result.config["engine_version"].startswith("sha256:")
     assert result.config["options"]["Threads"] == 1

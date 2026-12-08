@@ -119,6 +119,7 @@ def winning_position(
         or position.game_id != game.id
         or position.fen != board.fen()
         or analysis.position_id != position.id
+        or not isinstance(analysis.raw_result, list)
         or not analysis.raw_result
     ):
         return False

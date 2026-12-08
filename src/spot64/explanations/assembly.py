@@ -25,9 +25,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
+import chess
 import httpx
 from chess_lesson_spec import Diagnosis, Explanation
 
+from spot64.explanations.citations import lesson_citations
 from spot64.explanations.facts import (
     NarratorFacts,
     NarratorFactsError,
@@ -153,9 +155,12 @@ def _grounding_context(
     facts: NarratorFacts, evidence: Sequence[Evidence], fen: str
 ) -> GroundedExplanationContext:
     referenced_ids = {item.evidence_id for item in facts.evidence}
+    referenced = tuple(item for item in evidence if item.evidence_id in referenced_ids)
+    before = chess.Board(fen)
     return GroundedExplanationContext(
         fen=fen,
-        evidence=tuple(item for item in evidence if item.evidence_id in referenced_ids),
+        evidence=referenced,
+        citations={item.evidence_id: lesson_citations(item, before) for item in referenced},
         verified_lines=verified_lines_by_evidence(facts),
         requested_hint_level=_FULL_DISCLOSURE_HINT_LEVEL,
         slots=lesson_slot_catalogue(facts),

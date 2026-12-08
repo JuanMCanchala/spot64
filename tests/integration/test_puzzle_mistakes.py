@@ -365,10 +365,16 @@ def test_start_reverifies_once_reuses_review_session_and_preserves_lifetime_assi
     calls = []
 
     def counted(
-        opportunity: PersistedLessonOpportunity, session: Session, *, allow_fallback: bool
+        opportunity: PersistedLessonOpportunity,
+        session: Session,
+        *,
+        allow_fallback: bool,
+        for_display: bool = False,
     ) -> tuple[LessonSpec | None, bool]:
         calls.append((opportunity.id, allow_fallback))
-        return reverify(opportunity, session, allow_fallback=allow_fallback)
+        return reverify(
+            opportunity, session, allow_fallback=allow_fallback, for_display=for_display
+        )
 
     monkeypatch.setattr(mistakes_api, "_reverify_persisted_lesson", counted)
     monkeypatch.setattr(learning_api.StockfishAdapter, "analyze_position", _forbidden)

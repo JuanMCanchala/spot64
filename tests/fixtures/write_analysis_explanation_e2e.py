@@ -36,14 +36,17 @@ OUTPUT = ROOT / "apps/spot64-web/tests/e2e/fixtures/analysis-explanation-start.j
 async def main() -> None:
     entry = json.loads(RECORDING.read_text(encoding="utf-8"))["positions"]["start"]
     board = chess.Board(entry["fen"])
-    analysis = EngineAnalysis(config=entry["config"], raw_result=entry["raw_result"])
+    analysis = EngineAnalysis.from_search(
+        board, config=entry["config"], raw_result=entry["raw_result"]
+    )
     lines = scored_legal_lines(board, analysis)[:3]
     # The recorded per-move searches along the lines, as the endpoint scores them.
     recorded = json.loads(LINE_RECORDING.read_text(encoding="utf-8"))
     by_moves = {tuple(item["moves"]): item["raw_result"] for item in recorded["positions"]["start"]}
     positions = board_line_positions(board, lines)
     searches: list[EngineAnalysis | None] = [
-        EngineAnalysis(
+        EngineAnalysis.from_search(
+            position,
             config=recorded["config"],
             raw_result=by_moves[tuple(move.uci() for move in position.move_stack)],
         )

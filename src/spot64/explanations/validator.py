@@ -26,6 +26,8 @@ from typing import Any, Literal, get_args
 import chess
 from chess_lesson_spec import Explanation, ExplanationClaim, LessonSpec
 
+from spot64.chess.variants import STANDARD, VariantName, board_class
+from spot64.explanations.citations import LineCitation, supports_lesson_replay
 from spot64.explanations.claims import unsupported_claim
 from spot64.explanations.facts import (
     PIECE_LIST_FIELDS,
@@ -37,6 +39,7 @@ from spot64.explanations.facts import (
     StoredEvaluations,
     parse_played_move,
 )
+from spot64.explanations.score_text import EVALUATION, MATE_IN, centipawns, mate_distance
 from spot64.explanations.slots import (
     SLOT_TOKEN,
     Slot,
@@ -117,6 +120,8 @@ class GroundedExplanationContext:
     requested_hint_level: int
     maximum_certainty: Literal["observed", "likely", "certain"] = "observed"
     slots: SlotCatalogue | None = None
+    citations: Mapping[str, tuple[LineCitation, ...]] = field(default_factory=dict)
+    variant: VariantName = STANDARD
 
 
 _CERTAINTY_RANK = {"observed": 0, "likely": 1, "certain": 2}
@@ -133,7 +138,7 @@ def validate_generated_explanation(
             "Requested hint level must be at least one", reason="invalid_hint_level"
         )
     try:
-        board = chess.Board(context.fen)
+        board = board_class(context.variant)(context.fen)
     except ValueError as error:
         raise GroundedExplanationValidationError(
             "Grounding context contains an invalid FEN", reason="invalid_fen"
@@ -169,6 +174,22 @@ def validate_generated_explanation(
             )
             claims.append(claim.model_copy(update={"text": text, "line": line}))
 
+        cited = claims[-1].line
+        evidence = evidence_by_id[claim.evidence_ref]
+        if cited or "board_multipv" in evidence.payload:
+            sources = context.citations.get(claim.evidence_ref, ())
+            if "played_move" in evidence.payload:
+                named = _lesson_slot_sources(context, claim, cited, sources)
+                supported = supports_lesson_replay(
+                    tuple(named) if named is not None else sources, board, evidence, cited
+                )
+            else:
+                supported = any(source.supports(board, evidence, cited) for source in sources)
+            if not supported:
+                raise _reject(
+                    "unverified_line", "cannot tie the cited line to its position and search"
+                )
+
     # One illustrative bare move per variation. A different candidate is
     # fine, and a grounded clause can explain any further ply on the line.
     if any(moves[:ply] in bare_moves for moves in bare_moves for ply in range(1, len(moves))):
@@ -194,6 +215,33 @@ def _unexplained_moves(text: str, slots: Mapping[str, Slot]) -> set[tuple[str, .
         elif kind in _MOVE_EVENTS:
             explained.add(slot.citation)
     return named - explained
+
+
+def _lesson_slot_sources(
+    context: GroundedExplanationContext,
+    claim: ExplanationClaim,
+    cited: tuple[str, ...],
+    sources: tuple[LineCitation, ...],
+) -> set[LineCitation] | None:
+    """Resolve the named lesson variation before shortening it to the displayed move."""
+    if context.slots is None:
+        return None
+    slots = context.slots.slots_for(claim.evidence_ref)
+    named: set[LineCitation] = set()
+    has_source = False
+    for match in SLOT_TOKEN.finditer(claim.text):
+        slot = slots[match.group("name")]
+        if slot.citation != cited or not cited:
+            continue
+        if slot.group and (line := slots.get(f"line:{slot.group}")):
+            has_source = True
+            named.update(
+                s for s in sources if (s.lead_in + s.pv)[: len(line.citation)] == line.citation
+            )
+        elif slot.name == "best" or slot.name.endswith(":best"):
+            has_source = True
+            named.update(s for s in sources if s.analysis_field == "fast_analysis_id")
+    return named if has_source else None
 
 
 def _unquoted_evidence_ref(
@@ -345,6 +393,10 @@ def _validate_claim_contract(
             f"Explanation claim references unknown evidence {claim.evidence_ref!r}",
             reason="unknown_evidence",
         )
+    # A score-only sentence can have no replay moves. Its saved decision
+    # position must still be the one the player is looking at.
+    if evidence.payload.get("before_fen", board.fen()) != board.fen():
+        raise _reject("unverified_line", "cannot tie the claim to its starting position")
     if _CERTAINTY_RANK[claim.certainty] > _CERTAINTY_RANK[context.maximum_certainty]:
         raise GroundedExplanationValidationError(
             "Explanation claim exceeds supported certainty", reason="certainty_exceeded"
@@ -444,7 +496,7 @@ class _ClaimEvidence:
     ) -> _ClaimEvidence:
         payload: Mapping[str, Any] = evidence.payload
         facts = cls(learner=board.turn, boards=[board])
-        after = _payload_board(payload)
+        after = _payload_board(payload, board)
         lines: list[tuple[chess.Board, list[str]]] = [
             (board, list(line)) for line in verified_lines
         ]
@@ -568,7 +620,7 @@ class _ClaimEvidence:
         return self.gain_flag or any(gain >= 1 for gain in self.gains)
 
 
-def _payload_board(payload: Mapping[str, Any]) -> chess.Board | None:
+def _payload_board(payload: Mapping[str, Any], before: chess.Board) -> chess.Board | None:
     fen = payload.get("after_fen")
     if fen is None:
         return None
@@ -577,7 +629,7 @@ def _payload_board(payload: Mapping[str, Any]) -> chess.Board | None:
             "Evidence after_fen is not a FEN string", reason="invalid_evidence"
         )
     try:
-        return chess.Board(fen)
+        return type(before)(fen)
     except ValueError as error:
         raise GroundedExplanationValidationError(
             "Evidence contains an invalid after_fen", reason="invalid_evidence"
@@ -820,18 +872,13 @@ def _side_move(match: re.Match[str], facts: _ClaimEvidence) -> None:
 
 
 def _mate_in(match: re.Match[str], facts: _ClaimEvidence) -> None:
-    raw = (match.group("mate") or match.group("mate2") or match.group("mate3")).lower()
-    count = _NUMBER_WORDS[raw] if raw in _NUMBER_WORDS else int(raw)
-    if count not in facts.mates:
+    if mate_distance(match) not in facts.mates:
         raise _reject("mate_not_supported", f"states an unproved mate: {match[0]!r}")
 
 
 def _evaluation(match: re.Match[str], facts: _ClaimEvidence) -> None:
-    raw = match.group("value") or match.group("signed")
-    value = float(raw.replace("−", "-").replace("–", "-"))
-    unit = (match.group("unit") or "pawns").lower()
-    centipawns = abs(round(value if unit in ("cp", "centipawn", "centipawns") else value * 100))
-    if not any(abs(centipawns - known) <= EVALUATION_TOLERANCE_CP for known in facts.centipawns):
+    value = abs(centipawns(match))
+    if not any(abs(value - known) <= EVALUATION_TOLERANCE_CP for known in facts.centipawns):
         raise _reject("evaluation_not_supported", f"states an unrecorded evaluation: {match[0]!r}")
 
 
@@ -1042,14 +1089,7 @@ _RULES: tuple[tuple[re.Pattern[str], _Handler], ...] = (
     ),
     (re.compile(_UCI_TOKEN), _uci_move),
     (re.compile(_SAN_TOKEN), _san_move),
-    (
-        re.compile(
-            r"(?:\bmates?[-\s]+in[-\s]+(?P<mate>\d+|one|two|three|four|five)\b"
-            r"|(?<![\w#])#(?P<mate2>\d+)\b|\bM(?P<mate3>\d+)\b)",
-            _I,
-        ),
-        _mate_in,
-    ),
+    (MATE_IN, _mate_in),
     (
         re.compile(
             r"\b(?:material\s+(?:balance\s+)?(?:is|was|stays|remains)\s+(?:now\s+|still\s+)?"
@@ -1089,17 +1129,7 @@ _RULES: tuple[tuple[re.Pattern[str], _Handler], ...] = (
         ),
         _material,
     ),
-    (
-        re.compile(
-            r"(?<![\w.])(?P<value>[+\-−–]?\d+(?:\.\d+)?)\s*-?\s*"
-            r"(?P<unit>pawns?|points?|centipawns?|cp)\b"
-            # Any decimal is an evaluation, signed or not ("drops to 7.4"). A
-            # sentence-ending full stop after the number is still an evaluation.
-            r"|(?<![\w.])(?P<signed>[+\-−–]?\d+\.\d+)(?!\w|\.\d)",
-            _I,
-        ),
-        _evaluation,
-    ),
+    (EVALUATION, _evaluation),
     (re.compile(r"\b(?:hangs|hanging|hung|en\s+prise|undefended)\b", _I), _hanging),
     (
         re.compile(

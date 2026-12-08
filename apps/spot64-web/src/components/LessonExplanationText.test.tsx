@@ -9,14 +9,11 @@ describe('player-facing lesson explanations', () => {
     ['Consider 1.e4 e5 2.Nf3 before committing.', 'Consider 1.e4 … before committing.', '1.e4 e5 2.Nf3'],
     ['Kb3+ Kb1 Qb2# ends the game.', 'Kb3+ … ends the game.', 'Kb3+ Kb1 Qb2#'],
     ['Try (Kb3+ Kb1 Qb2#).', 'Try (Kb3+ …).', 'Kb3+ Kb1 Qb2#'],
-  ])('moves a saved variation behind Show continuation', (text, summary, line) => {
+  ])('keeps the summary when the saved prose has no verified replay', (text, summary, line) => {
     render(<LessonExplanationText lesson={{ ...reviewLesson, explanation: { text } }} />);
     expect(screen.getByText(summary)).toBeVisible();
-    const details = screen.getByText('Show continuation').closest('details')!;
-    expect(details.open).toBe(false);
-    fireEvent.click(screen.getByText('Show continuation'));
-    expect(details.open).toBe(true);
-    expect(screen.getByText(line)).toBeVisible();
+    expect(screen.queryByText('Show continuation')).toBeNull();
+    expect(screen.queryByText(line)).toBeNull();
   });
 
   it('leaves moves embedded in a word or after a dot alone', () => {

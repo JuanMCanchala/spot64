@@ -1,0 +1,641 @@
+"""The engine search behind a replay. A lesson can start one move before it."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
+from uuid import UUID
+
+import chess
+from chess_lesson_spec import ExplanationClaim, LessonSpec
+from sqlmodel import Session, select
+
+from spot64.chess.analysis.models import EngineAnalysis, GameMoveReview, PersistedLessonOpportunity
+from spot64.chess.games.models import Game
+from spot64.chess.positions.models import Position
+from spot64.chess.variants import (
+    STANDARD,
+    VariantName,
+    board_class,
+    board_variant,
+    variant_of,
+)
+from spot64.explanations.score_text import supports_stated_score
+from spot64.explanations.templates.provider import played_mate_sentence
+from spot64.learning.evidence.composer import mating_line_san
+from spot64.learning.evidence.models import Evidence
+
+
+@dataclass(frozen=True)
+class LineCitation:
+    root_fen: str
+    analysis_id: str
+    pv: tuple[str, ...]
+    variant: VariantName = STANDARD
+    lead_in: tuple[str, ...] = ()
+    # A lesson names each search in its own field. Board evidence names one
+    # search directly in engine_analysis_id.
+    analysis_field: str | None = None
+    rank: int | None = (
+        0  # Original zero-based rank, unknown for an excerpt of a saved MultiPV list.
+    )
+    score_cp: int | None = None
+    score_mate: int | None = None
+    # Possible origins can stop at the first unreadable move in an old result.
+    incomplete: bool = False
+
+    def could_supply(self, line: tuple[str, ...]) -> bool:
+        observed = self.lead_in + self.pv
+        return observed[: len(line)] == line or (
+            self.incomplete and line[: len(observed)] == observed
+        )
+
+    def witnessed_excerpt(self, excerpt: LineCitation) -> LineCitation | None:
+        if (
+            self.analysis_id != excerpt.analysis_id
+            or self.analysis_field != excerpt.analysis_field
+            or (excerpt.rank is not None and self.rank != excerpt.rank)
+        ):
+            return None
+        # Only the common prefix is witnessed. The original search supplies
+        # the rank and score even if the copied list omits earlier candidates.
+        plies = 0
+        for copied, searched in zip(excerpt.pv, self.pv, strict=False):
+            if copied != searched:
+                break
+            plies += 1
+        return replace(self, pv=self.pv[:plies], incomplete=False) if plies else None
+
+    def supports(self, board: chess.Board, evidence: Evidence, line: tuple[str, ...]) -> bool:
+        search_id = (
+            evidence.payload.get(
+                self.analysis_field,
+                evidence.engine_analysis_id
+                if self.analysis_field == "focused_analysis_id"
+                else None,
+            )
+            if self.analysis_field is not None
+            else evidence.engine_analysis_id
+        )
+        if not self.analysis_id or self.analysis_id != search_id:
+            return False
+        if evidence.payload.get("before_fen", board.fen()) != board.fen():
+            return False
+        entries = evidence.payload.get("board_multipv")
+        if "board_multipv" in evidence.payload and (
+            evidence.position_id != self.root_fen
+            or not isinstance(entries, list)
+            or not any(
+                entry.get("pv") == list(self.pv)
+                and entry.get("score_cp") == self.score_cp
+                and entry.get("score_mate") == self.score_mate
+                for entry in entries
+                if isinstance(entry, dict)
+            )
+        ):
+            return False
+        return self.replays(board, line)
+
+    def replays(self, board: chess.Board, line: tuple[str, ...]) -> bool:
+        if self.variant != board_variant(board) or (self.lead_in + self.pv)[: len(line)] != line:
+            return False
+        replay = board.copy(stack=False)
+        try:
+            for uci in self.lead_in:
+                if not replay.push_uci(uci):
+                    return False
+            if replay.fen() != self.root_fen:
+                return False
+            for uci in self.pv:
+                if not replay.push_uci(uci):
+                    return False
+        except ValueError:
+            return False
+        return True
+
+
+def lesson_citations(
+    evidence: Evidence, before: chess.Board, *, stored_roots: bool = False
+) -> tuple[LineCitation, ...]:
+    """Read each PV from its search before the narrator merges display prefixes."""
+    payload = evidence.payload
+    if not stored_roots and payload.get("before_fen", before.fen()) != before.fen():
+        return ()
+    after = before.copy(stack=False)
+    played_san = payload.get("played_move")
+    if not isinstance(played_san, str):
+        return ()
+    try:
+        played = after.push_san(played_san)
+    except ValueError:
+        return ()
+    if not played:
+        return ()
+    citations: list[LineCitation] = []
+
+    def append(role: str, pv: object, cp: object, mate: object, rank: int | None = 0) -> None:
+        field = f"{role}_analysis_id"
+        # The evidence row itself holds the focused search's foreign identity.
+        search_id = payload.get(field, evidence.engine_analysis_id if role == "focused" else None)
+        if stored_roots and role == "focused":
+            search_id = evidence.engine_analysis_id
+        if (
+            not isinstance(search_id, str)
+            or not search_id.strip()
+            or (role == "focused" and search_id != evidence.engine_analysis_id)
+        ):
+            # Keep the PV as a possible origin. A missing ID cannot authenticate
+            # it, and cannot resolve an overlapping prefix in favour of another PV.
+            search_id = ""
+        if not isinstance(pv, list) or not pv:
+            return
+        later = role in {"focused", "reply"}
+        root = after if later else before
+        if stored_roots:
+            moves, _ = _replay_prefix(root, pv)
+        elif all(isinstance(m, str) for m in pv):
+            moves = tuple(pv)
+        else:
+            return
+        if not moves:
+            return
+        recorded = payload.get("after_fen" if later else "before_fen")
+        if not stored_roots and recorded != root.fen():
+            search_id = ""
+        citations.append(
+            LineCitation(
+                root.fen(),
+                search_id,
+                moves,
+                board_variant(root),
+                (played.uci(),) if later else (),
+                field,
+                rank,
+                cp if type(cp) is int else None,
+                mate if type(mate) is int else None,
+            )
+        )
+
+    for role, field in (("fast", "fast_line"), ("reply", "proving_line")):
+        pv = payload.get(field)
+        append(role, pv, payload.get(f"{role}_score_cp"), payload.get(f"{role}_score_mate"))
+    # Each copy can be a different-length excerpt of the same search and
+    # rank. Inspect them independently so removing one cannot promote another.
+    if payload.get("blunder_type") == "allowed_mate":
+        append(
+            "reply",
+            payload.get("mating_line"),
+            payload.get("reply_score_cp"),
+            payload.get("reply_score_mate"),
+        )
+    focused = payload.get("focused_multipv")
+    top = (
+        focused[0]
+        if isinstance(focused, list) and focused and isinstance(focused[0], Mapping)
+        else {}
+    )
+    append("focused", payload.get("focused_line"), top.get("score_cp"), top.get("score_mate"))
+    for role in ("focused", "mate_source"):
+        entries = payload.get(f"{role}_multipv")
+        if isinstance(entries, list):
+            for rank, entry in enumerate(entries):
+                if isinstance(entry, Mapping):
+                    append(
+                        role,
+                        entry.get("pv"),
+                        entry.get("score_cp"),
+                        entry.get("score_mate"),
+                        None if stored_roots else rank,
+                    )
+    return tuple(dict.fromkeys(citations))
+
+
+@dataclass(frozen=True)
+class SavedLessonSources:
+    verified: tuple[LineCitation, ...] = ()
+    candidates: tuple[LineCitation, ...] = ()
+
+    def supports(
+        self,
+        board: chess.Board,
+        evidence: Evidence,
+        line: tuple[str, ...],
+        text: str = "",
+        *,
+        summary: str = "",
+    ) -> bool:
+        return supports_lesson_replay(
+            self.verified,
+            board,
+            evidence,
+            line,
+            candidates=self.candidates,
+            text=text,
+            summary=summary,
+        )
+
+
+def saved_lesson_citations(
+    session: Session,
+    opportunity: PersistedLessonOpportunity,
+    evidence: Evidence,
+    before: chess.Board,
+) -> SavedLessonSources:
+    """Verify the evidence excerpts against the searches and positions saved for this game."""
+    source = session.get(Position, opportunity.source_position_id)
+    game = session.get(Game, opportunity.game_id)
+    try:
+        if game is None or variant_of(game.headers) != board_variant(before):
+            return SavedLessonSources()
+        reached = session.get(Position, UUID(evidence.position_id))
+    except ValueError:
+        return SavedLessonSources()
+    if (
+        source is None
+        or reached is None
+        or source.game_id != opportunity.game_id
+        or reached.game_id != opportunity.game_id
+        or source.fen != before.fen()
+    ):
+        return SavedLessonSources()
+    played = evidence.payload.get("played_move")
+    if not isinstance(played, str):
+        return SavedLessonSources()
+    after = before.copy(stack=False)
+    try:
+        move = after.push_san(played)
+    except ValueError:
+        return SavedLessonSources()
+    if after.fen() != reached.fen:
+        return SavedLessonSources()
+    claimed = lesson_citations(evidence, before, stored_roots=True)
+    # The two fast-pass IDs belong to the reviewed move occurrence. Equivalent
+    # scores and PVs from another search at that position cannot identify it.
+    expected = {
+        "fast_analysis_id": "",
+        "reply_analysis_id": "",
+        "focused_analysis_id": evidence.engine_analysis_id,
+    }
+    diagnosis = opportunity.lesson_spec.get("diagnosis") or {}
+    mate_lesson = "threat_processing.allowed_mate" in (
+        diagnosis.get("primary"),
+        *diagnosis.get("secondary", []),
+    )
+    if mate_lesson:
+        expected["mate_source_analysis_id"] = ""
+    # The diagnostic producer also saves a separate engine_analysis evidence
+    # item for the exact focused search. It records the original fast and reply
+    # IDs even when a later review backfill creates new occurrence rows.
+    records = session.exec(
+        select(Evidence).where(
+            Evidence.kind == "engine_analysis",
+            Evidence.position_id == str(reached.id),
+            Evidence.engine_analysis_id == evidence.engine_analysis_id,
+            Evidence.evidence_id != evidence.evidence_id,
+        )
+    ).all()
+    if records:
+        if len(records) == 1:
+            record = records[0].payload
+            if record.get("played_move") == played:
+                for field in expected.keys() - {"focused_analysis_id"}:
+                    if isinstance(search_id := record.get(field), str):
+                        expected[field] = search_id
+    else:
+        reviews = session.exec(
+            select(GameMoveReview).where(
+                GameMoveReview.game_id == opportunity.game_id,
+                GameMoveReview.source_position_id == source.id,
+                GameMoveReview.reached_position_id == reached.id,
+                GameMoveReview.move_uci == move.uci(),
+            )
+        ).all()
+        if len(reviews) == 1:
+            expected["fast_analysis_id"] = str(reviews[0].before_analysis_id)
+            expected["reply_analysis_id"] = str(reviews[0].after_analysis_id)
+        elif not reviews and evidence.payload.get("analysis_depth") == "interactive":
+            # The interactive producer uses its one reply search for both roles.
+            expected["reply_analysis_id"] = evidence.engine_analysis_id
+            if not mate_lesson:
+                expected["fast_analysis_id"] = str(opportunity.verification_analysis_id)
+    # Only original search links define the possible origins. A copied
+    # excerpt may identify one, but its removal cannot eliminate a competitor.
+    candidates = []
+    originals = []
+    for field, analysis_id in expected.items():
+        later = field in {"reply_analysis_id", "focused_analysis_id"}
+        position = reached if later else source
+        root = LineCitation(
+            position.fen,
+            analysis_id,
+            (),
+            board_variant(before),
+            (move.uci(),) if later else (),
+            field,
+        )
+        try:
+            search = session.get(EngineAnalysis, UUID(analysis_id))
+        except ValueError:
+            search = None
+        raw: object = (
+            search.raw_result if search is not None and search.position_id == position.id else None
+        )
+        # Older rows may contain a single object. Its moves can rule out a
+        # competing prefix, but only ranked results can authenticate an excerpt.
+        ranked = isinstance(raw, list)
+        entries = raw if isinstance(raw, list) and raw else [raw]
+        # Fast and reply evidence cite the top PV. The other two roles expose
+        # all ranks from their MultiPV searches.
+        if field in {"fast_analysis_id", "reply_analysis_id"}:
+            entries = entries[:1]
+        for rank, entry in enumerate(entries):
+            pv = entry.get("pv") if isinstance(entry, dict) else None
+            if not isinstance(entry, dict) or not isinstance(pv, list) or not pv:
+                # Nothing records how this search continued from its root.
+                candidates.append(replace(root, rank=rank, incomplete=True))
+                continue
+            search_root = after if later else before
+            moves, final_board = _replay_prefix(search_root, pv)
+            candidate = replace(root, pv=moves, rank=rank, incomplete=len(moves) < len(pv))
+            candidates.append(candidate)
+            cp, mate = entry.get("score_cp"), entry.get("score_mate")
+            if type(mate) is int:
+                outcome = final_board.outcome()
+                if outcome is not None and (
+                    outcome.winner != (search_root.turn if mate > 0 else not search_root.turn)
+                    or abs(mate) != (len(moves) + 1) // 2
+                ):
+                    continue
+            if (
+                ranked
+                and (cp is None or type(cp) is int)
+                and (mate is None or type(mate) is int)
+                and (cp is None or mate is None)
+            ):
+                originals.append(replace(candidate, score_cp=cp, score_mate=mate))
+
+    known: dict[LineCitation, None] = {}
+    conflicts: set[tuple[str, int | None]] = set()
+    for original in originals:
+        score = original.score_cp, original.score_mate
+        for excerpt in claimed:
+            match = original.witnessed_excerpt(excerpt)
+            if match is None:
+                continue
+            copied = excerpt.score_cp, excerpt.score_mate
+            if score != (None, None) and copied != (None, None) and score != copied:
+                conflicts.add((original.analysis_id, original.rank))
+            else:
+                known[match] = None
+    # A shorter or unscored copy cannot clear a disagreement about the same
+    # original candidate. Other candidates and roles retain their own replays.
+    verified = tuple(line for line in known if (line.analysis_id, line.rank) not in conflicts)
+    return SavedLessonSources(verified, tuple(candidates))
+
+
+def supports_lesson_replay(
+    sources: tuple[LineCitation, ...],
+    board: chess.Board,
+    evidence: Evidence,
+    line: tuple[str, ...],
+    *,
+    candidates: tuple[LineCitation, ...] | None = None,
+    text: str = "",
+    summary: str = "",
+) -> bool:
+    """V1 claims name evidence, so identical prefixes alone cannot select between searches."""
+    possible = [s for s in (sources if candidates is None else candidates) if s.could_supply(line)]
+    # Persisted sources have already passed the game, position, original
+    # search, rank and excerpt checks. Fresh citations still need their
+    # supplied evidence checked against the caller's board.
+    matches = (
+        [s for s in sources if s.supports(board, evidence, line)]
+        if candidates is None
+        else [s for s in sources if s.replays(board, line)]
+    )
+    if not matches:
+        return False
+    # Board-result statements describe the last move shown to the player,
+    # which can be an excerpt of the longer search PV.
+    line_end = board.copy(stack=False)
+    shown_san = []
+    if text or summary:
+        for uci in line:
+            move = line_end.parse_uci(uci)
+            shown_san.append(line_end.san(move))
+            line_end.push(move)
+    reply_san = " ".join(shown_san[1:]).lower()
+    for words in dict.fromkeys(filter(None, (text, summary))):
+        # The template explicitly attributes its opening score to the played
+        # move. Check that sentence against the original reply even when the
+        # following sentence illustrates a different candidate.
+        played = evidence.payload.get("played_move")
+        if isinstance(played, str) and evidence.payload.get("blunder_type") == "allowed_mate":
+            for reply in sources:
+                if reply.analysis_field == "reply_analysis_id" and reply.score_mate is not None:
+                    words = words.removeprefix(played_mate_sentence(played, reply.score_mate))
+            # The displayed overview also describes the played move when the
+            # claim teaches a different candidate. A complete mating variation
+            # on the reached board verifies that context independently of the
+            # missing reply link. It never authorizes that missing replay.
+            mate_in = evidence.payload.get("mate_in")
+            if (
+                words == summary
+                and type(mate_in) is int
+                and words.startswith(played_mate_sentence(played, mate_in))
+            ):
+                reached = board.copy(stack=False)
+                try:
+                    moved = reached.push_san(played)
+                except ValueError:
+                    moved = None
+                if (
+                    moved
+                    and line[:1] != (moved.uci(),)
+                    and mating_line_san(reached, evidence.payload.get("mating_line"), mate_in)
+                ):
+                    words = words.removeprefix(played_mate_sentence(played, mate_in))
+        matches = [
+            source
+            for source in matches
+            if supports_stated_score(
+                words,
+                -source.score_cp
+                if source.lead_in and source.score_cp is not None
+                else source.score_cp,
+                -source.score_mate
+                if source.lead_in and source.score_mate is not None
+                else source.score_mate,
+                learner_white=board.turn,
+                line_end=line_end,
+                reply_san=reply_san,
+            )
+        ]
+    # A replay of just the played move cites the game action that reaches
+    # the search root. It has used no engine PV or candidate score yet.
+    if any(s.lead_in == line for s in matches):
+        return True
+    if evidence.payload.get("blunder_type") == "allowed_mate":
+        # The composer's mating_line comes from the reply pass, even if the
+        # independent focused search found exactly the same mate.
+        mate = evidence.payload.get("mating_line")
+        if (
+            isinstance(mate, list)
+            and len(line) > 1
+            and list(line[1:]) == mate[: len(line) - 1]
+            and any(
+                s.analysis_field == "reply_analysis_id" and s.lead_in == line[:1] for s in matches
+            )
+        ):
+            return True
+    roles = {(s.analysis_field, s.rank) for s in possible}
+    return (
+        len({(s.analysis_id, s.rank) for s in possible if s.analysis_id}) == 1
+        and roles == {(s.analysis_field, s.rank) for s in matches}
+        and len({(s.analysis_id, s.rank) for s in matches}) == 1
+    )
+
+
+def check_saved_replays(
+    spec: LessonSpec,
+    opportunity: PersistedLessonOpportunity,
+    evidence: list[Evidence],
+    session: Session,
+) -> None:
+    """Keep ordinary prose when a historical claim has no verifiable continuation."""
+    explanation = spec.explanation
+    claims = explanation.claims if explanation is not None else []
+    drawings = [hint.visualizations for hint in spec.hints]
+    if explanation is not None:
+        drawings.append(explanation.visualizations)
+    has_animations = any(d.command == "animate_line" for group in drawings for d in group)
+    # The legacy mate template named the reply in a fixed SAN sentence, before
+    # it emitted structured claims. Only that original evidence can restore it.
+    legacy = [
+        item
+        for item in evidence
+        if explanation is not None
+        and not claims
+        and spec.diagnosis is not None
+        and spec.diagnosis.primary == "threat_processing.allowed_mate"
+        and item.kind == "blunder_analysis"
+        and "The engine's mating line is: " in explanation.text
+    ]
+    if not legacy and not has_animations and not any(claim.line for claim in claims):
+        return
+    game = session.get(Game, opportunity.game_id)
+    try:
+        board = board_class(variant_of(game.headers))(spec.source.fen) if game else None
+    except ValueError:
+        board = None
+    by_id = {item.evidence_id: item for item in evidence}
+    sources = {
+        item.evidence_id: saved_lesson_citations(session, opportunity, item, board)
+        for item in evidence
+        if board is not None
+        and (item in legacy or any(c.line and c.evidence_ref == item.evidence_id for c in claims))
+    }
+    for index, claim in enumerate(claims):
+        if claim.line and not (
+            board is not None
+            and claim.evidence_ref in by_id
+            and sources[claim.evidence_ref].supports(
+                board,
+                by_id[claim.evidence_ref],
+                claim.line,
+                claim.text,
+                summary=explanation.text if explanation is not None else "",
+            )
+        ):
+            claims[index] = claim.model_copy(update={"line": ()})
+    if len(legacy) == 1 and board is not None and explanation is not None:
+        item = legacy[0]
+        saved = sources[item.evidence_id]
+        for source in saved.verified:
+            if source.analysis_field != "reply_analysis_id":
+                continue
+            mate = item.payload.get("mating_line")
+            san = mating_line_san(
+                board_class(source.variant)(source.root_fen), mate, source.score_mate
+            )
+            if (
+                not isinstance(mate, list)
+                or not san
+                or f"The engine's mating line is: {' '.join(san)}." not in explanation.text
+            ):
+                continue
+            line = source.lead_in + tuple(mate)
+            if source.replays(board, line) and saved.supports(board, item, line, explanation.text):
+                claims.append(
+                    ExplanationClaim(
+                        text=explanation.text,
+                        evidence_ref=item.evidence_id,
+                        line=line,
+                        disclosure_level=3,
+                    )
+                )
+                break
+    if has_animations:
+        verified = [tuple(c.line) for c in claims if c.line]
+        if board is not None:
+            verified.extend(_objective_lines(spec, opportunity, board, session))
+        for group in drawings:
+            group[:] = [
+                d
+                for d in group
+                if d.command != "animate_line"
+                or (d.moves and any(line[: len(d.moves)] == tuple(d.moves) for line in verified))
+            ]
+
+
+def _objective_lines(
+    spec: LessonSpec, opportunity: PersistedLessonOpportunity, board: chess.Board, session: Session
+) -> list[tuple[str, ...]]:
+    """The verified source search supplies the board animations for accepted moves."""
+    if (
+        opportunity.verification_analysis_id is None
+        or opportunity.verification_status != "verified"
+        or spec.verification.status != "verified"
+    ):
+        return []
+    analysis = session.get(EngineAnalysis, opportunity.verification_analysis_id)
+    source = session.get(Position, opportunity.source_position_id)
+    if (
+        source is None
+        or source.game_id != opportunity.game_id
+        or source.fen != board.fen()
+        or analysis is None
+        or analysis.position_id != source.id
+        or not isinstance(analysis.raw_result, list)
+    ):
+        return []
+    try:
+        accepted = {board.parse_san(m.san).uci() for m in spec.interaction.accepted_moves}
+    except ValueError:
+        return []
+    lines = []
+    for entry in analysis.raw_result:
+        pv = entry.get("pv") if isinstance(entry, dict) else None
+        if (
+            not isinstance(pv, list)
+            or not pv
+            or not isinstance(pv[0], str)
+            or pv[0] not in accepted
+        ):
+            continue
+        moves, _ = _replay_prefix(board, pv)
+        lines.append(moves)
+    return lines
+
+
+def _replay_prefix(board: chess.Board, pv: list[object]) -> tuple[tuple[str, ...], chess.Board]:
+    replay = board.copy(stack=False)
+    moves = []
+    for uci in pv:
+        try:
+            if not isinstance(uci, str) or not replay.push_uci(uci):
+                break
+        except ValueError:
+            break
+        moves.append(uci)
+    return tuple(moves), replay

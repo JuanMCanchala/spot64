@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Literal
 
+import chess.variant
 import pytest
 from chess_lesson_spec import Diagnosis, ExplanationClaim, LessonSpec
 
+from spot64.explanations.citations import LineCitation
 from spot64.explanations.validator import (
     GroundedExplanationContext,
     GroundedExplanationValidationError,
@@ -51,6 +54,7 @@ def _context(
         fen=_STARTING_FEN,
         evidence=(_evidence(),),
         verified_lines={"ev_1": (("e2e4", "e7e5"),)},
+        citations={"ev_1": (LineCitation(_STARTING_FEN, "analysis_1", ("e2e4", "e7e5")),)},
         requested_hint_level=requested_hint_level,
         maximum_certainty=maximum_certainty,
     )
@@ -111,6 +115,7 @@ def test_validator_accepts_evidence_referenced_verified_claim() -> None:
         fen=_STARTING_FEN,
         evidence=(_evidence(),),
         verified_lines={"ev_1": (("e2e4", "e7e5"),)},
+        citations={"ev_1": (LineCitation(_STARTING_FEN, "analysis_1", ("e2e4", "e7e5")),)},
         requested_hint_level=1,
     )
 
@@ -205,3 +210,20 @@ def test_line_verified_by_different_evidence_is_rejected() -> None:
 def test_unknown_evidence_reference_is_rejected() -> None:
     with pytest.raises(GroundedExplanationValidationError, match="unknown evidence"):
         validate_generated_explanation(_generated(evidence_ref="ev_missing"), _context())
+
+
+def test_crazyhouse_drop_replays_under_the_stored_variant() -> None:
+    board = chess.variant.CrazyhouseBoard("4k3/8/8/8/8/8/8/4K3[N] w - - 0 1")
+    moves = ("N@c3",)
+    citation = LineCitation(board.fen(), "analysis_1", moves, variant="crazyhouse")
+    context = replace(
+        _context(),
+        fen=board.fen(),
+        variant="crazyhouse",
+        verified_lines={"ev_1": (moves,)},
+        citations={"ev_1": (citation,)},
+    )
+    assert validate_generated_explanation(_generated(line=moves), context).claims[0].line == moves
+    wrong_rules = replace(context, citations={"ev_1": (replace(citation, variant="chess"),)})
+    with pytest.raises(GroundedExplanationValidationError, match="position and search"):
+        validate_generated_explanation(_generated(line=moves), wrong_rules)

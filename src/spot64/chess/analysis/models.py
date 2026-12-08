@@ -2,9 +2,12 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, ConfigDict
+import chess
+from pydantic import BaseModel, ConfigDict, PrivateAttr
 from sqlalchemy import UniqueConstraint
 from sqlmodel import JSON, Field, SQLModel
+
+from spot64.chess.variants import VariantName, board_variant
 
 
 class EngineAnalysisConfig(BaseModel):
@@ -59,6 +62,26 @@ class EngineAnalysis(SQLModel, table=True):
     # when the engine reports them, "wdl", "depth", "seldepth", "nodes", "nps"
     # and "multipv" (see ``EngineLine``). Absent keys mean "not reported".
     raw_result: list[dict[str, Any]] = Field(default_factory=list, sa_type=JSON)
+
+    # Fresh searches carry their root until persistence supplies the Position link.
+    _search_root: tuple[str, VariantName] | None = PrivateAttr(default=None)
+
+    @classmethod
+    def from_search(
+        cls,
+        board: chess.Board,
+        *,
+        raw_result: list[dict[str, Any]],
+        config: dict[str, Any] | None = None,
+    ) -> "EngineAnalysis":
+        analysis = cls(config=config or {}, raw_result=raw_result)
+        analysis._search_root = board.fen(), board_variant(board)
+        return analysis
+
+    @property
+    def search_root(self) -> tuple[str, VariantName] | None:
+        # SQLAlchemy loads saved rows without initializing Pydantic private attributes.
+        return self._search_root if self.__pydantic_private__ else None
 
     def lines(self) -> list[EngineLine]:
         return [EngineLine.model_validate(line) for line in self.raw_result]

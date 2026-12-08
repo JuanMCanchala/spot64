@@ -355,18 +355,24 @@ def _joined_evidence(
             or payload.get("analysis_depth") != "deep"
         ):
             continue
-        # Allowed-mate payloads additionally claim a source search: join it too.
+        # The companion identifies the search. The diagnostic also copies
+        # its settings and ranked result, which must match the stored row.
         mate_id = payload.get("mate_source_analysis_id")
         if mate_id is not None:
+            if not isinstance(mate_id, str):
+                continue
             try:
                 mate = analyses.get(UUID(mate_id))
-            except (TypeError, ValueError):
+            except ValueError:
                 continue
             if (
                 mate is None
                 or mate.position_id != row.source_position_id
-                or mate.config != payload.get("mate_source_config")
-                or mate.raw_result != payload.get("mate_source_multipv")
+                or item.kind != "engine_analysis"
+                and (
+                    mate.config != payload.get("mate_source_config")
+                    or mate.raw_result != payload.get("mate_source_multipv")
+                )
             ):
                 continue
         joined.append(item)

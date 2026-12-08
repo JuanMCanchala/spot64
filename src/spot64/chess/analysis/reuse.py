@@ -78,7 +78,7 @@ class BatchAnalysisAdapter:
                 for fen, saved_config, raw_result in rows:
                     config = dict(saved_config)
                     key = _key(fen, config)
-                    if key is not None:
+                    if key is not None and isinstance(raw_result, list):
                         # Prefer the first durable search at this exact key.
                         self._saved.setdefault(key, (config, list(raw_result)))
 
@@ -104,8 +104,8 @@ class BatchAnalysisAdapter:
                 saved = self._saved.get(key)
         if saved is not None:
             config, raw_result = saved
-            analysis = EngineAnalysis(
-                position_id=None, config=deepcopy(config), raw_result=deepcopy(raw_result)
+            analysis = EngineAnalysis.from_search(
+                board_from(fen), config=deepcopy(config), raw_result=deepcopy(raw_result)
             )
         else:
             analysis = await self.adapter.analyze_position(
