@@ -17,7 +17,7 @@ SAN_TOKEN = (
 )
 # Parenthetical words can appear between the side, verb and move. Keep their
 # text so a chess move mentioned inside an aside still gets its own check.
-_ASIDE = r"(?:,\s*[^,.!?;()\n]+,|\([^.!?;()\n]*\)|[—-][^.!?;—\n-]+[—-])"
+_ASIDE = r"(?:,\s*[^,.!?;()\n]+,|\([^()]*\)|[—-][^.!?;—\n-]+[—-])"
 _ASIDES = re.compile(_ASIDE)
 _TIMING = r"(?:(?:right|just|immediately|directly)\s+)?(?:before|after)"
 _RELATIVE_TIME = re.compile(rf"\b({_TIMING})\b", re.I)
@@ -33,25 +33,12 @@ SIDE_MOVE = rf"\b(?P<side>white|black){_BETWEEN}(?:(?:can|will|may){_BETWEEN})?{
 # Without a move cue a bare square can also name the location of a piece.
 _BARE_PAWN = rf"(?<![\w-])(?P<pawn>{SQUARE_TOKEN})(?![\w-])"
 _MOVE = rf"(?:{UCI_TOKEN}(?P<uci_suffix>[+#])?|{SAN_TOKEN})"
-_MOVE_WITH_CHECK = re.compile(
-    rf"(?P<move>{_MOVE}|{_BARE_PAWN})\s*\(\s*(?:a\s+|gives?\s+)?check\s*\)", re.I
-)
-
-
-def spell_check_as_san(text: str) -> str:
-    """Attach a parenthetical check to its own move for the normal board check."""
-
-    def mark_move(match: re.Match[str]) -> str:
-        move = match["move"]
-        return move if move.endswith(("+", "#")) else move + "+"
-
-    return _MOVE_WITH_CHECK.sub(mark_move, text)
-
-
 # PGN permits symbolic annotations on a move and numeric annotation glyphs
 # after it. They describe the move without consuming another ply.
 _ANNOTATIONS = r"(?:[!?]{1,2}|[‼⁇⁉⁈])?(?:\s*\$\d+)*"
 _TOKEN = re.compile(rf"(?:{_MOVE}|{_BARE_PAWN}){_ANNOTATIONS}")
+_CHECK_NOTE = r"\s*\(\s*(?:a\s+|gives?\s+)?check\s*\)"
+_ANNOTATED_CHECK = re.compile(rf"(?P<move>{_TOKEN.pattern}){_CHECK_NOTE}", re.I)
 # Brace comments may span lines. In numbered movetext, a semicolon
 # introduces a comment through the end of its line (including at EOF).
 _BRACE_COMMENT = r"\{[^}]*\}"
@@ -85,9 +72,15 @@ _MENTION = re.compile(
     rf"(?P<cue>{SIDE_MOVE}|\b{_ACTION}|\b(?:follow|{_TIMING})\s+"
     r"|\b(?:line|variation|continuation)(?:\s+(?:is|goes))?[:\s]+)?"
     rf"(?P<number>(?<!\w)\d+\.(?:\.\.)?\s*)?(?:{_MOVE}|{_BARE_PAWN}){_ANNOTATIONS}"
+    rf"(?P<check_note>{_CHECK_NOTE})?"
     rf"(?P<suffix_asides>(?:\s*{_TIMED_ASIDE})*)",
     re.IGNORECASE,
 )
+
+
+def without_verified_check_notes(text: str) -> str:
+    """A check attached to a verified move does not describe the final board."""
+    return _ANNOTATED_CHECK.sub(r"\g<move>", text)
 
 
 def _relative_plies(available: range, anchor: int, timing: str, *, leading: bool = False) -> range:
@@ -106,6 +99,8 @@ class DisplayedPly:
     san: str
 
     def matches(self, token: re.Match[str]) -> bool:
+        if token.groupdict().get("check_note") and not self.board.gives_check(self.move):
+            return False
         if number := token.groupdict().get("number"):
             numbered_side = chess.BLACK if number.rstrip().endswith("...") else chess.WHITE
             if self.board.turn != numbered_side or self.board.fullmove_number != int(
@@ -168,7 +163,7 @@ class DisplayedLine:
             )
             # A square in prose can name a location. Within a move list it
             # names a pawn move, even when only the first ply has a number.
-            if token["pawn"] and not (token["cue"] or token["number"]):
+            if token["pawn"] and not (token["cue"] or token["number"] or token["check_note"]):
                 following = text[cursor:].lstrip()
                 if (not linked and not next_instruction) or (
                     (next_instruction or (linked and (linked["and"] or linked["punct"])))
