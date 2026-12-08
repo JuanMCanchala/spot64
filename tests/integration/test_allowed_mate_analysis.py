@@ -842,6 +842,10 @@ def test_saved_replay_checks_the_displayed_summary_and_claim(
         ("Play Qc8+. Black immediately replies with Qc4. White plays Rc1+.", candidate, True),
         ("Play Rc1+. Black immediately replies with Qc4. White plays Qc8+.", candidate, False),
         ("White plays Qc8+. White plays Rc1+.", candidate, True),
+        ("White plays Qc8+ before White plays Rc1+.", candidate, True),
+        ("White plays Qc8+ right before White plays Rc1+.", candidate, False),
+        ("Before White plays Rc1+, White plays Qc8+.", candidate, True),
+        ("Right before White plays Rc1+, White plays Qc8+.", candidate, False),
         ("White plays Qc8+. Then the king is on c3. White plays Rc1+.", candidate, True),
         ("White plays Qc8+. White plays Rc2.", candidate, False),
         ("White plays Qc8+. Then Black plays Qc4.", candidate, True),
@@ -880,6 +884,19 @@ def test_saved_replay_checks_the_displayed_summary_and_claim(
     )
     for relation, move in product(("before", "after"), ("Qc8+", "Rc1+")):
         aside = f"({relation} White plays {move})"
+        supported = (relation == "after") == (move == "Qc8+")
+        for modifier in ("", "right "):
+            timing = modifier + relation
+            continuations.extend(
+                (
+                    (f"Black plays Qc4 {timing} White plays {move}.", candidate, supported),
+                    (
+                        f"{timing.capitalize()} White plays {move}, Black plays Qc4.",
+                        candidate,
+                        supported,
+                    ),
+                )
+            )
         for reply_text in (
             f"{aside} Black replies with Qc4",
             f"Black {aside} replies with Qc4",
@@ -891,7 +908,7 @@ def test_saved_replay_checks_the_displayed_summary_and_claim(
                 (
                     f"White plays Qc8+. Then {reply_text}.",
                     candidate,
-                    (relation == "after") == (move == "Qc8+"),
+                    supported,
                 )
             )
     continuations.extend(

@@ -19,8 +19,10 @@ SAN_TOKEN = (
 # text so a chess move mentioned inside an aside still gets its own check.
 _ASIDE = r"(?:,\s*[^,.!?;()\n]+,|\([^.!?;()\n]*\)|[—-][^.!?;—\n-]+[—-])"
 _ASIDES = re.compile(_ASIDE)
-_RELATIVE_TIME = re.compile(r"\b(before|after)\b", re.I)
-_TIMED_ASIDE = rf"(?=[(,—-]\s*(?:before|after)\b){_ASIDE}"
+_TIMING = r"(?:(?:right|just|immediately|directly)\s+)?(?:before|after)"
+_RELATIVE_TIME = re.compile(rf"\b({_TIMING})\b", re.I)
+_LEADING_TIME = re.compile(rf"(?:^|(?P<boundary>[.!?;\n]))\s*(?P<time>{_TIMING})\s*\Z", re.I)
+_TIMED_ASIDE = rf"(?=[(,—-]\s*{_TIMING}\b){_ASIDE}"
 _SPACE = rf"(?:\s*(?:{_ASIDE}\s*)+|\s+)"
 _MOVE_ADVERB = r"(?:[a-z]+ly|now|next|here|first|then|at once|straight away|afterwards?)"
 _MODIFIERS = rf"(?:{_MOVE_ADVERB}{_SPACE})*"
@@ -65,12 +67,21 @@ _SQUARE_PREDICATE = re.compile(
 )
 _MENTION = re.compile(
     rf"(?P<prefix>(?:{_TIMED_ASIDE}\s*,?\s*)*)"
-    rf"(?P<cue>{SIDE_MOVE}|\b{_ACTION}|\b(?:follow|before|after)\s+"
+    rf"(?P<cue>{SIDE_MOVE}|\b{_ACTION}|\b(?:follow|{_TIMING})\s+"
     r"|\b(?:line|variation|continuation)(?:\s+(?:is|goes))?[:\s]+)?"
     rf"(?P<number>(?<!\w)\d+\.(?:\.\.)?\s*)?(?:{_MOVE}|{_BARE_PAWN}){_ANNOTATIONS}"
     rf"(?P<suffix_asides>(?:\s*{_TIMED_ASIDE})*)",
     re.IGNORECASE,
 )
+
+
+def _relative_plies(available: range, anchor: int, timing: str, *, leading: bool = False) -> range:
+    """Plies for B in 'A after B', or A in a leading clause 'After B, A'."""
+    adjacent = len(timing.split()) > 1
+    earlier = timing.lower().endswith("after") != leading
+    if earlier:
+        return range(max(available.start, anchor - 1) if adjacent else available.start, anchor)
+    return range(anchor + 1, min(available.stop, anchor + 2) if adjacent else available.stop)
 
 
 @dataclass(frozen=True)
@@ -124,6 +135,7 @@ class DisplayedLine:
         numbered = False
         cursor = 0
         possible: set[int] = set()
+        leading_time = ""
         while token := _MENTION.search(text, cursor):
             gap: str | None = (
                 text[previous_end : token.start()] if previous_end is not None else None
@@ -155,16 +167,27 @@ class DisplayedLine:
             indices = {i for i in available if self.plies[i].matches(token)}
             # In "Qc4 after White plays Qc8+" the two moves are related in
             # time, but do not have to occupy consecutive plies.
-            connector = (gap or "").strip(" ,\t")
-            if gap is not None and not connector and _RELATIVE_TIME.fullmatch(cue.strip()):
-                connector = cue.strip()
-            if _RELATIVE_TIME.fullmatch(connector):
-                if connector.lower() == "after":
-                    indices = {i for i in indices if i < max(possible)}
-                else:
-                    indices = {i for i in indices if i > min(possible)}
+            words = text[: token.start()] if gap is None else gap
+            if _RELATIVE_TIME.fullmatch(cue.strip()):
+                words += cue
+            connector = words.strip(" ,\t") if gap is not None else ""
+            opening = _LEADING_TIME.search(words)
+            leading = bool(leading_time and gap is not None and not gap.strip(" ,\t"))
+            timing = leading_time if leading else connector
+            if _RELATIVE_TIME.fullmatch(timing):
+                indices = {
+                    i
+                    for i in indices
+                    if any(
+                        i in _relative_plies(available, j, timing, leading=leading)
+                        for j in possible
+                    )
+                }
             elif linked or next_instruction:
                 indices.intersection_update(i + 1 for i in possible)
+            leading_time = (
+                opening["time"] if opening and (gap is None or opening["boundary"]) else ""
+            )
             # A parenthesis can introduce the instruction, interrupt it or
             # follow its move. Each placement qualifies the same candidate ply.
             modifiers = " ".join((token["prefix"], cue, token["suffix_asides"]))
@@ -180,9 +203,7 @@ class DisplayedLine:
                         for i in indices
                         if self._supports_moves(
                             relation + clause,
-                            range(available.start, i)
-                            if relation.lower() == "after"
-                            else range(i + 1, available.stop),
+                            _relative_plies(available, i, relation),
                         )
                     }
             if not indices:
