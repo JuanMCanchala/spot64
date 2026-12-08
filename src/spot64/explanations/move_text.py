@@ -19,6 +19,8 @@ SAN_TOKEN = (
 # text so a chess move mentioned inside an aside still gets its own check.
 _ASIDE = r"(?:,\s*[^,.!?;()\n]+,|\([^.!?;()\n]*\)|[—-][^.!?;—\n-]+[—-])"
 _ASIDES = re.compile(_ASIDE)
+_RELATIVE_TIME = re.compile(r"\b(before|after)\b", re.I)
+_TIMED_ASIDE = rf"(?=[(,—-]\s*(?:before|after)\b){_ASIDE}"
 _SPACE = rf"(?:\s*(?:{_ASIDE}\s*)+|\s+)"
 _MOVE_ADVERB = r"(?:[a-z]+ly|now|next|here|first|then|at once|straight away|afterwards?)"
 _MODIFIERS = rf"(?:{_MOVE_ADVERB}{_SPACE})*"
@@ -62,9 +64,11 @@ _SQUARE_PREDICATE = re.compile(
     re.IGNORECASE,
 )
 _MENTION = re.compile(
-    rf"(?P<cue>{SIDE_MOVE}|\b{_ACTION}|\b(?:follow|after)\s+"
+    rf"(?P<prefix>(?:{_TIMED_ASIDE}\s*,?\s*)*)"
+    rf"(?P<cue>{SIDE_MOVE}|\b{_ACTION}|\b(?:follow|before|after)\s+"
     r"|\b(?:line|variation|continuation)(?:\s+(?:is|goes))?[:\s]+)?"
-    rf"(?P<number>(?<!\w)\d+\.(?:\.\.)?\s*)?(?:{_MOVE}|{_BARE_PAWN}){_ANNOTATIONS}",
+    rf"(?P<number>(?<!\w)\d+\.(?:\.\.)?\s*)?(?:{_MOVE}|{_BARE_PAWN}){_ANNOTATIONS}"
+    rf"(?P<suffix_asides>(?:\s*{_TIMED_ASIDE})*)",
     re.IGNORECASE,
 )
 
@@ -113,6 +117,9 @@ class DisplayedLine:
         return cls(tuple(plies), board)
 
     def supports_moves(self, text: str) -> bool:
+        return self._supports_moves(text, range(len(self.plies)))
+
+    def _supports_moves(self, text: str, available: range) -> bool:
         previous_end: int | None = None
         numbered = False
         cursor = 0
@@ -129,9 +136,6 @@ class DisplayedLine:
             if numbered and text[cursor:].lstrip().startswith("{"):
                 return False
             cue = token["cue"] or ""
-            for aside in _ASIDES.finditer(cue):
-                if not self.supports_moves(aside[0][1:-1]):
-                    return False
             next_instruction = gap is not None and bool(
                 _NEXT_SENTENCE.search(gap) or _ORDER_CUE.search(_ASIDES.sub(" ", cue))
             )
@@ -148,9 +152,39 @@ class DisplayedLine:
                     # A square named in prose is not a new move. A later
                     # explicit reply still follows the last move we matched.
                     continue
-            indices = {i for i, ply in enumerate(self.plies) if ply.matches(token)}
-            if linked or next_instruction:
+            indices = {i for i in available if self.plies[i].matches(token)}
+            # In "Qc4 after White plays Qc8+" the two moves are related in
+            # time, but do not have to occupy consecutive plies.
+            connector = (gap or "").strip(" ,\t")
+            if gap is not None and not connector and _RELATIVE_TIME.fullmatch(cue.strip()):
+                connector = cue.strip()
+            if _RELATIVE_TIME.fullmatch(connector):
+                if connector.lower() == "after":
+                    indices = {i for i in indices if i < max(possible)}
+                else:
+                    indices = {i for i in indices if i > min(possible)}
+            elif linked or next_instruction:
                 indices.intersection_update(i + 1 for i in possible)
+            # A parenthesis can introduce the instruction, interrupt it or
+            # follow its move. Each placement qualifies the same candidate ply.
+            modifiers = " ".join((token["prefix"], cue, token["suffix_asides"]))
+            for aside in _ASIDES.finditer(modifiers):
+                clauses = _RELATIVE_TIME.split(aside[0][1:-1])
+                if not self._supports_moves(clauses[0], available):
+                    return False
+                # A move played after an event needs that event earlier in
+                # the same line. A move played before it needs it later.
+                for relation, clause in zip(clauses[1::2], clauses[2::2], strict=True):
+                    indices = {
+                        i
+                        for i in indices
+                        if self._supports_moves(
+                            relation + clause,
+                            range(available.start, i)
+                            if relation.lower() == "after"
+                            else range(i + 1, available.stop),
+                        )
+                    }
             if not indices:
                 return False
             possible = indices

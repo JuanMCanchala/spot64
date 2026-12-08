@@ -878,6 +878,22 @@ def test_saved_replay_checks_the_displayed_summary_and_claim(
     continuations.append(
         ("White plays Rc1+ to make space. Black continues with Qc4.", candidate, False)
     )
+    for relation, move in product(("before", "after"), ("Qc8+", "Rc1+")):
+        aside = f"({relation} White plays {move})"
+        for reply_text in (
+            f"{aside} Black replies with Qc4",
+            f"Black {aside} replies with Qc4",
+            f"Black replies with Qc4 {aside}",
+            f"Black replies with Qc4 {relation} White plays {move}",
+            f"Black replies with Qc4 {relation} {move}",
+        ):
+            continuations.append(
+                (
+                    f"White plays Qc8+. Then {reply_text}.",
+                    candidate,
+                    (relation == "after") == (move == "Qc8+"),
+                )
+            )
     continuations.extend(
         (
             f"White plays {first}. Black's king is on c3. {instruction} Qc4.",
