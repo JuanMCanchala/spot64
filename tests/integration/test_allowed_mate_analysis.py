@@ -867,6 +867,14 @@ def test_saved_replay_checks_the_displayed_summary_and_claim(
     continuations.append(
         ("White plays Rc1+ to make space. Black continues with Qc4.", candidate, False)
     )
+    continuations.extend(
+        (
+            f"White plays {first}. Black's king is on c3. Black continues with Qc4.",
+            candidate,
+            first == "Qc8+",
+        )
+        for first in ("Qc8+", "Rc1+")
+    )
     in_both_fields = [
         (words if summary else neutral, neutral if summary else words, line, supported)
         for (words, line, supported), summary in product(

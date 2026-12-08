@@ -133,7 +133,8 @@ class DisplayedLine:
                     and not _MENTION.match(following)
                 ):
                     cursor = token.end()
-                    previous_end = None
+                    # A square named in prose is not a new move. A later
+                    # explicit reply still follows the last move we matched.
                     continue
             indices = {i for i, ply in enumerate(self.plies) if ply.matches(token)}
             if linked or next_instruction:
