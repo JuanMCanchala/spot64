@@ -17,7 +17,7 @@ SAN_TOKEN = (
 )
 # Parenthetical words can appear between the side, verb and move. Keep their
 # text so a chess move mentioned inside an aside still gets its own check.
-_ASIDE = r"(?:,\s*[^,.!?;()\n]+,|\([^()]*\)|[—-][^.!?;—\n-]+[—-])"
+_ASIDE = r"(?:,\s*[^,.!?;()\n]+,|\([^()]*\)|[—-][^—\n-]+[—-])"
 _ASIDES = re.compile(_ASIDE)
 _TIMING = r"(?:(?:right|just|immediately|directly)\s+)?(?:before|after)"
 _RELATIVE_TIME = re.compile(rf"\b({_TIMING})\b", re.I)
@@ -37,7 +37,7 @@ _MOVE = rf"(?:{UCI_TOKEN}(?P<uci_suffix>[+#])?|{SAN_TOKEN})"
 # after it. They describe the move without consuming another ply.
 _ANNOTATIONS = r"(?:[!?]{1,2}|[‼⁇⁉⁈])?(?:\s*\$\d+)*"
 _TOKEN = re.compile(rf"(?:{_MOVE}|{_BARE_PAWN}){_ANNOTATIONS}")
-_CHECK_NOTE = r"\s*\(\s*(?:a\s+|gives?\s+)?check\s*\)"
+_CHECK_NOTE = r"\s*\(\s*(?:(?:a|give|gives|giving)\s+)?check\s*\)"
 _ANNOTATED_CHECK = re.compile(rf"(?P<move>{_TOKEN.pattern}){_CHECK_NOTE}", re.I)
 # Brace comments may span lines. In numbered movetext, a semicolon
 # introduces a comment through the end of its line (including at EOF).
@@ -177,14 +177,14 @@ class DisplayedLine:
             indices = {i for i in available if self.plies[i].matches(token)}
             # In "Qc4 after White plays Qc8+" the two moves are related in
             # time, but do not have to occupy consecutive plies.
-            words = text[: token.start()] if gap is None else gap
+            # Both sentence orders use the same words outside intervening
+            # asides, including when the aside comes next to the timing word.
+            words = _ASIDES.sub(" ", text[: token.start()] if gap is None else gap)
             if _RELATIVE_TIME.fullmatch(cue.strip()):
                 words += cue
             connector = words.strip(" ,\t") if gap is not None else ""
             opening = _LEADING_TIME.search(words)
-            leading = bool(
-                leading_time and gap is not None and not _ASIDES.sub(" ", gap).strip(" ,\t")
-            )
+            leading = bool(leading_time and gap is not None and not connector)
             timing = leading_time if leading else connector
             if _RELATIVE_TIME.fullmatch(timing):
                 indices = {

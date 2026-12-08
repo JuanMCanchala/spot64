@@ -861,6 +861,9 @@ def test_saved_replay_checks_the_displayed_summary_and_claim(
         ("Before White plays Qc8+ (as expected!), Black plays Qc4.", candidate, False),
         ("Before White plays Rc1+ (as expected!), Black plays Qc4.", candidate, True),
         ("Black plays Qb2 (a check).", reply["line"], True),
+        ("White plays Rc1+ (giving check).", candidate, True),
+        ("Black plays Qc4 (giving check).", candidate, False),
+        ("Black plays Qb2 (giving check).", reply["line"], True),
         ("Black plays Qb2 $1 (a check).", reply["line"], True),
         ("White plays Rh1! (a check).", reply["line"], False),
         ("Before White plays Rc1+ $1 (a check), Black plays Qc4.", candidate, True),
@@ -904,6 +907,14 @@ def test_saved_replay_checks_the_displayed_summary_and_claim(
     for relation, move in product(("before", "after"), ("Qc8+", "Rc1+")):
         aside = f"({relation} White plays {move})"
         supported = (relation == "after") == (move == "Qc8+")
+        for aside_text in ("(as expected!)", "— as expected! —"):
+            for words in (
+                f"Black plays Qc4 {aside_text} {relation} White plays {move}.",
+                f"Black plays Qc4 {relation} {aside_text} White plays {move}.",
+                f"{relation.capitalize()} White plays {move} {aside_text}, Black plays Qc4.",
+                f"{relation.capitalize()} {aside_text} White plays {move}, Black plays Qc4.",
+            ):
+                continuations.append((words, candidate, supported))
         for modifier in ("", "right "):
             timing = modifier + relation
             continuations.extend(
