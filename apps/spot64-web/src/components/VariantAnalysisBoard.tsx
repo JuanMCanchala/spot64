@@ -16,6 +16,7 @@ import { useBoardChrome } from '../boardChrome';
 import { BoardIcon } from './BoardIcon';
 import { San } from './San';
 import { boardAnimation } from '../boardAppearance';
+import { PromotionPicker, promotionPieces } from './PromotionPicker';
 import '../pieces.css';
 import './WorkingScreens.css';
 import './AnalysisScreen.css';
@@ -170,6 +171,8 @@ export function VariantAnalysisBoard({ variant }: { variant: Exclude<VariantName
         events: { select: undefined } });
       return;
     }
+    // While its piece is chosen, the pawn stays where it was dropped; taking the move back runs this again.
+    if (promotions) return;
     const dests = new Map<Key, Key[]>();
     for (const uci of read.legal_moves) {
       if (uci.includes('@')) continue;
@@ -206,7 +209,7 @@ export function VariantAnalysisBoard({ variant }: { variant: Exclude<VariantName
         },
       },
     });
-  }, [read, moves, selected, pocketPiece, play]);
+  }, [read, moves, selected, pocketPiece, play, promotions]);
 
   const enterMove = () => {
     const uci = moveInput.trim();
@@ -230,6 +233,10 @@ export function VariantAnalysisBoard({ variant }: { variant: Exclude<VariantName
         <div className="coach-board__frame">
           <div ref={element} data-testid="variant-analysis-board" aria-hidden="true"
             aria-busy={position.state === 'loading'} className="coach-board__ground" />
+          {promotions && read && <PromotionPicker square={promotions[0].slice(2, 4)} orientation="white" colour={read.turn}
+            pieces={promotionPieces(promotions.map(uci => uci[4]))}
+            onChoose={piece => play([`${promotions[0].slice(0, 4)}${piece}`])}
+            onCancel={() => setPromotions(null)} />}
         </div>
         <div className="replay-rail" role="group" aria-label="Replay navigation">
           <Button disabled={selected === 0} onClick={() => goTo(0)} title="First" data-step="First"><BoardIcon name="First" /><span className="visually-hidden">First</span></Button>
@@ -287,13 +294,6 @@ export function VariantAnalysisBoard({ variant }: { variant: Exclude<VariantName
           </div>;
         })}
         {pocketPiece && <p role="status">Select a square to drop the {PIECE_NAMES[pocketPiece]}.</p>}
-      </section>}
-      {promotions && <section className="working-controls__section" aria-label="Promotion">
-        <h3>Promote to</h3>
-        <div className="working-actions">
-          {promotions.map(uci => <Button key={uci} disabled={!read} onClick={() => { if (read) play([uci]); }}>{PIECE_NAMES[uci[4]]}</Button>)}
-          <Button onClick={() => { setPromotions(null); board.current?.set({ fen: read ? boardFen(read.fen) : undefined }); }}>Cancel</Button>
-        </div>
       </section>}
       <section className="working-controls__section analysis-engine on-wood felt" data-testid="variant-engine-lines" aria-label="Engine evaluation"
         aria-busy={evaluation.state === 'loading'}>
