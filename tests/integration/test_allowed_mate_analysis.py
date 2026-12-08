@@ -842,6 +842,7 @@ def test_saved_replay_checks_the_displayed_summary_and_claim(
         ("Play Qc8+. Black immediately replies with Qc4. White plays Rc1+.", candidate, True),
         ("Play Rc1+. Black immediately replies with Qc4. White plays Qc8+.", candidate, False),
         ("White plays Qc8+. White plays Rc1+.", candidate, True),
+        ("White plays Qc8+. Then the king is on c3. White plays Rc1+.", candidate, True),
         ("White plays Qc8+. White plays Rc2.", candidate, False),
         ("White plays Qc8+. Then Black plays Qc4.", candidate, True),
         ("White plays Rc1+. Then Black plays Qc4.", candidate, False),
@@ -879,6 +880,10 @@ def test_saved_replay_checks_the_displayed_summary_and_claim(
                 "Black continues with",
                 "Then Black plays",
                 "Next, Black plays",
+                "Then, without hesitation, Black plays",
+                "Then, with the king on c3, Black plays",
+                "Next (after some thought), Black plays",
+                "After that, Black plays",
                 "In reply Black plays",
             ),
         )

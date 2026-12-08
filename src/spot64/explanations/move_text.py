@@ -33,10 +33,12 @@ _BRACE_COMMENT = r"\{[^}]*\}"
 _BRACED_ANNOTATIONS = re.compile(rf"(?:\s*(?:{_BRACE_COMMENT}|\$\d+))+")
 _PGN_ANNOTATIONS = re.compile(rf"(?:\s*(?:{_BRACE_COMMENT}|;[^\r\n]*|\$\d+))+")
 _ORDER_CUE = re.compile(rf"\b(?:{_CONTINUATION_VERB}|then|next)\b", re.I)
-# The order cue belongs to the upcoming instruction. The preceding gap may
-# contain an entire observation about the board.
+# A cue applies within its sentence, including across a parenthetical aside.
+# Naming a square in the aside does not itself announce a pawn move.
 _NEXT_SENTENCE = re.compile(
-    r"(?:^|[.!?;:,\n])\s*(?:and\s+)?(?:then|next|in reply)(?:\s+|[,;:]\s*)\Z", re.I
+    r"(?:^|[.!?;:,\n])\s*(?:and\s+)?(?:then|next|in reply|after (?:that|this))\b"
+    r"(?P<aside>[^.!?;\n]*)\Z",
+    re.I,
 )
 _SEQUENCE_GAP = re.compile(
     rf"\s*(?:{_MOVE_ADVERB}\b\s*)*(?:(?P<punct>[,;])\s*)?"
@@ -119,11 +121,10 @@ class DisplayedLine:
             cursor = trailing.end() if trailing else token.end()
             if numbered and text[cursor:].lstrip().startswith("{"):
                 return False
+            order = _NEXT_SENTENCE.search(gap) if gap is not None else None
             next_instruction = bool(
-                gap is not None
-                and (
-                    _NEXT_SENTENCE.search(gap) or (token["cue"] and _ORDER_CUE.search(token["cue"]))
-                )
+                (order and (not token["pawn"] or token["cue"] or not order["aside"].strip(" ,:")))
+                or (gap is not None and token["cue"] and _ORDER_CUE.search(token["cue"]))
             )
             # A square in prose can name a location. Within a move list it
             # names a pawn move, even when only the first ply has a number.
