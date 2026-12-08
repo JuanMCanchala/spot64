@@ -33,11 +33,13 @@ _BRACE_COMMENT = r"\{[^}]*\}"
 _BRACED_ANNOTATIONS = re.compile(rf"(?:\s*(?:{_BRACE_COMMENT}|\$\d+))+")
 _PGN_ANNOTATIONS = re.compile(rf"(?:\s*(?:{_BRACE_COMMENT}|;[^\r\n]*|\$\d+))+")
 _ORDER_CUE = re.compile(rf"\b(?:{_CONTINUATION_VERB}|then|next)\b", re.I)
-# A cue applies within its sentence, including across a parenthetical aside.
-# Naming a square in the aside does not itself announce a pawn move.
+# Punctuation sets off an aside from the instruction it modifies. Within an
+# unfinished aside "on c3" names a square. After the aside a lone "e5" is a
+# pawn move. An ordinary main clause ("Then look at ...") has its own verb.
+_ASIDE = r"(?:,\s*[^,.!?;()\n]+,|\([^.!?;()\n]*\)|—[^.!?;—\n]+—)"
 _NEXT_SENTENCE = re.compile(
     r"(?:^|[.!?;:,\n])\s*(?:and\s+)?(?:then|next|in reply|after (?:that|this))\b"
-    r"(?P<aside>[^.!?;\n]*)\Z",
+    rf"(?:\s*{_ASIDE})*\s*[:,]?\s*{_MODIFIERS}\Z",
     re.I,
 )
 _SEQUENCE_GAP = re.compile(
@@ -121,18 +123,18 @@ class DisplayedLine:
             cursor = trailing.end() if trailing else token.end()
             if numbered and text[cursor:].lstrip().startswith("{"):
                 return False
-            order = _NEXT_SENTENCE.search(gap) if gap is not None else None
             next_instruction = bool(
-                (order and (not token["pawn"] or token["cue"] or not order["aside"].strip(" ,:")))
-                or (gap is not None and token["cue"] and _ORDER_CUE.search(token["cue"]))
+                gap is not None
+                and (
+                    _NEXT_SENTENCE.search(gap) or (token["cue"] and _ORDER_CUE.search(token["cue"]))
+                )
             )
             # A square in prose can name a location. Within a move list it
             # names a pawn move, even when only the first ply has a number.
             if token["pawn"] and not (token["cue"] or token["number"]):
                 following = text[cursor:].lstrip()
                 if (not linked and not next_instruction) or (
-                    linked
-                    and (linked["and"] or linked["punct"])
+                    (next_instruction or (linked and (linked["and"] or linked["punct"])))
                     and _SQUARE_PREDICATE.match(following)
                     and not _MENTION.match(following)
                 ):
