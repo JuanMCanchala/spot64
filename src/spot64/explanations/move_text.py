@@ -25,6 +25,7 @@ _ASIDES = re.compile(_ASIDE)
 _ORDINALS = "first second third fourth fifth sixth seventh eighth ninth tenth".split()
 _PLACE = rf"(?:{'|'.join(_ORDINALS)}|last|\d+(?:st|nd|rd|th))"
 _CUE_PLY = re.compile(rf"\b(?P<place>{_PLACE})\b", re.I)
+_LEADING_PLY = re.compile(rf"(?:^|[.!?;\n])\s*(?P<place>{_PLACE})\s*[:,]?\s*\Z", re.I)
 _STATED_PLY = re.compile(
     rf"\s+(?:(?:is|was|comes|came)\s+(?:the\s+)?)?(?P<place>{_PLACE})"
     r"(?:\s+(?:move|ply))?(?=\s*(?:[,;:.!?)]|$)|\s+and\b)",
@@ -187,6 +188,9 @@ class DisplayedLine:
         numbered = False
         cursor = 0
         possible: set[int] = set()
+        # Successive comparisons can describe the same move: "B after A and
+        # before C". Keep the occurrences of B that satisfy every comparison.
+        subjects: set[int] = set()
         leading_time = ""
         unresolved_opening = False
         while token := _MENTION.search(text, cursor):
@@ -216,13 +220,16 @@ class DisplayedLine:
             # Leave the label in the gap. Independently labelled plies can
             # be mentioned in either order and need not be consecutive.
             ordinal = _STATED_PLY.match(text, cursor)
+            leading_ply = _LEADING_PLY.search(words)
             # A square in prose can name a location. Within a move list it
             # names a pawn move, even when only the first ply has a number.
             if token["pawn"] and not (cue or token["number"] or token["check_note"]):
                 following = text[cursor:].lstrip()
                 starts_move = not words.strip() or words.rstrip().endswith((".", "!", "?", ";"))
-                timed_pawn = has_order or (
-                    starts_move and (ordinal or _EVENT_TIME.match(following))
+                timed_pawn = (
+                    (leading_ply and not _SQUARE_PREDICATE.match(following))
+                    or has_order
+                    or (starts_move and (ordinal or _EVENT_TIME.match(following)))
                 )
                 if not timed_pawn and (
                     (not linked and not next_instruction)
@@ -238,6 +245,8 @@ class DisplayedLine:
                     continue
             indices = {i for i in available if self.plies[i].matches(token)}
             positions = list(_CUE_PLY.finditer(cue_words))
+            if leading_ply:
+                positions.append(leading_ply)
             if ordinal:
                 positions.append(ordinal)
             for position in positions:
@@ -258,14 +267,20 @@ class DisplayedLine:
             # asides, including when the aside comes next to the timing word.
             opening = _LEADING_TIME.search(words)
             leading = bool(leading_time and gap is not None and not connector)
-            timing = leading_time if leading else _event_time(connector)
+            conjunction = re.fullmatch(r"and\s+(.+)", connector, re.I)
+            shared_subject = bool(subjects and conjunction)
+            timing = (
+                leading_time
+                if leading
+                else _event_time(conjunction[1] if shared_subject and conjunction else connector)
+            )
+            anchors = subjects if shared_subject else possible
             if timing:
                 indices = {
                     i
                     for i in indices
                     if any(
-                        i in _relative_plies(available, j, timing, leading=leading)
-                        for j in possible
+                        i in _relative_plies(available, j, timing, leading=leading) for j in anchors
                     )
                 }
             elif has_order or (unresolved_opening and same_statement):
@@ -300,6 +315,14 @@ class DisplayedLine:
                     }
             if not indices:
                 return False
+            if timing and not leading:
+                subjects = {
+                    j
+                    for j in anchors
+                    if any(i in _relative_plies(available, j, timing) for i in indices)
+                }
+            else:
+                subjects = indices if leading else set()
             possible = indices
             previous_end = cursor
         return True
