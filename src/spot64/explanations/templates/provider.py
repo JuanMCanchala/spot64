@@ -59,18 +59,21 @@ def _move(payload: Mapping[str, Any], field: str, code: str) -> str:
     return board.san(parsed) if parsed in board.legal_moves else move
 
 
-def _better_move_sentence(payload: Mapping[str, Any]) -> str:
-    """Name the engine's first move from the position before the played move.
+def better_move_sentences(
+    payload: Mapping[str, Any], board: chess.Board | None = None
+) -> tuple[tuple[str, str], ...]:
+    """Each "better move" sentence the evidence can ground, with its UCI move.
 
-    The deep mate-source search is read first, then the stored fast line. A
-    move is named only if the lesson's retry accepts it (``accepted_moves``,
-    UCI, from the deep source search): the fast line can disagree with it.
-    Without accepted moves, or for an illegal or played move, no move is named.
+    The deep mate-source search comes first, then the stored fast line. Only a
+    legal move from the position before the played move, other than the
+    played move, is named. Saved-replay checks use this list to recognise the
+    sentence; the renderer also gates it on the retry's accepted moves.
+    ``board`` replaces the stored ``before_fen`` when the caller has the
+    verified position.
     """
-    fen = payload.get("before_fen")
-    accepted = payload.get(ACCEPTED_MOVES_FIELD)
-    if not isinstance(fen, str) or not isinstance(accepted, (list, tuple, frozenset, set)):
-        return ""
+    fen = board.fen() if board is not None else payload.get("before_fen")
+    if not isinstance(fen, str):
+        return ()
     candidates: list[object] = []
     deep = payload.get("mate_source_multipv")
     if isinstance(deep, list) and deep and isinstance(deep[0], Mapping):
@@ -84,7 +87,8 @@ def _better_move_sentence(payload: Mapping[str, Any]) -> str:
         board = chess.Board(fen)
         played = board.parse_san(str(payload.get("played_move")))
     except ValueError:
-        return ""
+        return ()
+    sentences: list[tuple[str, str]] = []
     for candidate in candidates:
         if not isinstance(candidate, str):
             continue
@@ -92,8 +96,24 @@ def _better_move_sentence(payload: Mapping[str, Any]) -> str:
             move = chess.Move.from_uci(candidate)
         except ValueError:
             continue
-        if move in board.legal_moves and move != played and candidate in accepted:
-            return f" A better move was {board.san(move)}."
+        if move in board.legal_moves and move != played:
+            sentences.append((candidate, f" A better move was {board.san(move)}."))
+    return tuple(sentences)
+
+
+def _better_move_sentence(payload: Mapping[str, Any]) -> str:
+    """Name the engine's first move from the position before the played move.
+
+    A move is named only if the lesson's retry accepts it (``accepted_moves``,
+    UCI, from the deep source search): the fast line can disagree with it.
+    Without accepted moves, or for an illegal or played move, no move is named.
+    """
+    accepted = payload.get(ACCEPTED_MOVES_FIELD)
+    if not isinstance(accepted, (list, tuple, frozenset, set)):
+        return ""
+    for candidate, sentence in better_move_sentences(payload):
+        if candidate in accepted:
+            return sentence
     return ""
 
 
