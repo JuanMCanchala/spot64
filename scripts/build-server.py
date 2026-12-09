@@ -161,18 +161,34 @@ def run(*args: str) -> None:
     subprocess.run(args, cwd=ROOT, check=True)
 
 
+def mingw_macros(compiler: str) -> str:
+    """The predefined macros of a MinGW compiler after it reads <_mingw.h>."""
+    return subprocess.check_output(
+        [compiler, "-dM", "-E", "-x", "c++", "-"],
+        cwd=ROOT,
+        input="#include <_mingw.h>\n",
+        text=True,
+    )
+
+
+def mingw_c_runtime(compiler: str) -> str:
+    """The C runtime that the engines link: __MSVCRT_VERSION__, 0xE00 on UCRT64, 0x600 on MINGW64.
+
+    MINGW64 and UCRT64 g++ print the same --version line, so only this macro tells them apart.
+    """
+    found = re.search(r"^#define __MSVCRT_VERSION__ (\S+)", mingw_macros(compiler), re.MULTILINE)
+    if found is None:
+        raise ValueError(f"No __MSVCRT_VERSION__ from {compiler}")
+    return found.group(1)
+
+
 def require_windows_compiler() -> None:
     """Windows engines need MSYS2 UCRT64's x64 g++, which targets the Universal C Runtime.
 
     MSYS2's MINGW64 g++ reports the same target but links the deprecated msvcrt.dll.
     """
     target = subprocess.check_output(["g++", "-dumpmachine"], cwd=ROOT, text=True).strip()
-    macros = subprocess.check_output(
-        ["g++", "-dM", "-E", "-x", "c++", "-"],
-        cwd=ROOT,
-        input="#include <_mingw.h>\n",
-        text=True,
-    )
+    macros = mingw_macros("g++")
     if (
         not target.startswith("x86_64-")
         or "mingw" not in target
@@ -214,6 +230,7 @@ def build_toolchain(target: BuildPlatform) -> dict[str, str]:
         tools["macos-sdk"] = output("xcrun", "--sdk", "macosx", "--show-sdk-version")
         tools["macos-sdk-build"] = output("xcrun", "--sdk", "macosx", "--show-sdk-build-version")
     elif sys.platform == "win32":
+        tools["engine-c-runtime"] = mingw_c_runtime(target.compiler_binary)
         # The Rust MSVC target uses Visual Studio's tools, not the MinGW engine compiler.
         program_files = Path(os.environ["ProgramFiles(x86)"])
         vswhere = str(program_files / "Microsoft Visual Studio" / "Installer" / "vswhere.exe")
