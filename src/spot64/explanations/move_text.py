@@ -22,6 +22,14 @@ _ASIDE = (
     r"(?<!\w)-\s+[^\n]+?\s+-(?!\w)|-[^-\n]+-)"
 )
 _ASIDES = re.compile(_ASIDE)
+# These parenthetical phrases can be removed without changing who plays
+# a move or when. Keep every other phrase for the move checker.
+_NEUTRAL_ASIDE = re.compile(
+    rf"as expected[!?]?|without hesitation|in this position|after some thought|"
+    rf"(?:(?:the|(?:white|black)['’]s)\s+)?best-known defen[cs]e|"
+    rf"with the (?:king|queen|rook|bishop|knight|pawn) on {SQUARE_TOKEN}",
+    re.I,
+)
 _ORDINALS = "first second third fourth fifth sixth seventh eighth ninth tenth".split()
 _PLACE = rf"(?:{'|'.join(_ORDINALS)}|last|\d+(?:st|nd|rd|th))"
 _CUE_PLY = re.compile(rf"\b(?P<place>{_PLACE})\b(?![\s-]+(?:ranks?|files?)\b)", re.I)
@@ -50,6 +58,7 @@ _OPENING_ORDER = re.compile(r"\b(?:before|after|following|preceding)\s*\Z", re.I
 _CLAUSE_END = re.compile(r"[.!?;\n]")
 _INDEPENDENT_INTRO = re.compile(
     r"(?:(?:then|next)\s+)?(?:look\s+at\s+how|consider|notice\s+how)|the\s+plan\s+is|"
+    r"(?:the\s+)?(?:line|variation)\s+ends\s+with|the\s+reply\s+is|the|"
     r"the\s+engine['’]s\s+mating|the\s+threat\s+starts\s+with",
     re.I,
 )
@@ -105,7 +114,7 @@ _ORDER_CUE = re.compile(rf"\b(?:{_CONTINUATION_VERB}|then|next)\b", re.I)
 _NEXT_SENTENCE = re.compile(
     r"(?:^|[.!?;:,\n])\s*(?:and\s+)?(?:only\s+then(?:\s+(?:do|does|did))?|"
     r"then|next|in reply|after (?:that|this))\b"
-    rf"(?:\s*{_ASIDE})*\s*[:,]?\s*{_MODIFIERS}\Z",
+    rf"\s*[:,]?\s*{_MODIFIERS}\Z",
     re.I,
 )
 _SEQUENCE_GAP = re.compile(
@@ -162,14 +171,12 @@ def without_verified_check_notes(text: str) -> str:
     return _ANNOTATED_CHECK.sub(r"\g<move>", text)
 
 
-def _actor_words(text: str) -> str:
-    """Keep actor qualifications when removing punctuation around an aside."""
+def _without_neutral_asides(text: str) -> str:
+    """Remove only neutral asides; preserve every other qualification."""
 
     def unquote(match: re.Match[str]) -> str:
         words = match[0][1:-1].strip()
-        if not _ACTOR.search(words) or re.fullmatch(
-            r"(?:white|black)['’]s\s+best-known\s+defen[cs]e", words, re.I
-        ):
+        if _NEUTRAL_ASIDE.fullmatch(words):
             return " "
         return " " + words + " "
 
@@ -302,11 +309,11 @@ class DisplayedLine:
         unresolved_opening = False
         while token := _MENTION.search(text, cursor):
             gap: str | None = (
-                _ASIDES.sub(" ", text[previous_end : token.start()])
+                _without_neutral_asides(text[previous_end : token.start()])
                 if previous_end is not None
                 else None
             )
-            actor_gap = _actor_words(text[actor_cursor : token.start()])
+            actor_gap = _without_neutral_asides(text[actor_cursor : token.start()])
             if previous_end is not None and (boundary := _CLAUSE_END.search(actor_gap)):
                 possible = self._plies_for_final_actor(
                     actor_gap[: boundary.start()], possible, complete_clause=True
@@ -321,11 +328,11 @@ class DisplayedLine:
             if numbered and text[cursor:].lstrip().startswith("{"):
                 return False
             cue = token["cue"] or ""
-            cue_words = _ASIDES.sub(" ", cue)
+            cue_words = _without_neutral_asides(cue)
             next_instruction = gap is not None and bool(
                 _NEXT_SENTENCE.search(gap) or _ORDER_CUE.search(cue_words)
             )
-            words = _ASIDES.sub(" ", text[: token.start()]) if gap is None else gap
+            words = actor_gap if gap is None else gap
             if _RELATIVE_TIME.fullmatch(cue.strip()):
                 words += cue
             connector = words.strip(" ,\t") if gap is not None else ""
@@ -352,8 +359,9 @@ class DisplayedLine:
                 predicate = text[subject_end:].lstrip()
                 if location := _LOCATION_STATEMENT.match(predicate):
                     if previous_end is not None and not _CLAUSE_END.search(actor_gap):
-                        possible = self._plies_for_final_actor(actor_gap, possible)
-                        if not possible:
+                        # A square observation can follow a move. It cannot
+                        # absorb an unverified instruction between the two.
+                        if not re.fullmatch(r"\s*,?\s*(?:and\s+)?", actor_gap, re.I):
                             return False
                     cursor = len(text) - len(predicate) + location.end()
                     ordinal_cursor = cursor
@@ -434,6 +442,20 @@ class DisplayedLine:
             # A time modifier can come before the side, inside the move cue
             # or after the move. All three qualify the same ply.
             intro = _CLAUSE_END.split(words)[-1].strip()
+            if (
+                not same_statement
+                and intro
+                and not (
+                    (actor_cursor and intro.lower() == "and")
+                    or opening
+                    or leading_ply
+                    or _INDEPENDENT_INTRO.fullmatch(intro.strip(" ,:"))
+                    or _WHEN.fullmatch(intro.strip(" ,:"))
+                    or _NEXT_SENTENCE.fullmatch(intro + " ")
+                    or _RELATIVE_TIME.fullmatch(intro)
+                )
+            ):
+                return False
             relative = _WHEN.findall(cue_words)
             if _WHEN.fullmatch(intro.strip(", ")):
                 relative.append(intro.strip(", "))
@@ -451,20 +473,18 @@ class DisplayedLine:
             suffix = text[ordinal.end() if ordinal else cursor :].lstrip()
             if suffix.startswith(("(", "—", "–")) and (aside := _ASIDES.match(suffix)):
                 if not _TOKEN.search(aside[0]):
-                    words_in_aside = aside[0][1:-1].strip()
-                    if not (
-                        _WHEN.fullmatch(words_in_aside)
-                        or _ACTOR.search(words_in_aside)
-                        or re.fullmatch(
-                            r"(?:as expected[!?]?|(?:the )?best-known defen[cs]e)",
-                            words_in_aside,
-                            re.I,
-                        )
-                    ):
-                        return False
                     asides.append(aside)
+                    verified_end = len(text) - len(suffix) + aside.end()
             for aside in asides:
                 contents = aside[0][1:-1].strip()
+                if _NEUTRAL_ASIDE.fullmatch(contents):
+                    continue
+                if not (
+                    _WHEN.fullmatch(contents)
+                    or _ACTOR.search(contents)
+                    or (_RELATIVE_TIME.match(contents) and _TOKEN.search(contents))
+                ):
+                    return False
                 if _WHEN.search(contents) and not _TOKEN.search(contents):
                     if not _WHEN.fullmatch(contents):
                         return False
@@ -493,7 +513,14 @@ class DisplayedLine:
                 # The words tie these two moves together. If the relation is
                 # unresolved, finding both moves independently is insufficient.
                 return False
-            elif linked or next_instruction:
+            elif linked or (
+                next_instruction
+                and (
+                    not same_statement
+                    or _SEQUENCE_GAP.fullmatch(actor_gap)
+                    or _NEXT_SENTENCE.fullmatch(actor_gap.lstrip())
+                )
+            ):
                 indices.intersection_update(i + 1 for i in possible)
             elif same_statement:
                 # Only independently labelled plies may share a sentence
@@ -507,15 +534,6 @@ class DisplayedLine:
                 ):
                     return False
             elif gap is not None:
-                # A sentence break permits independent observations. Words
-                # introducing the next move can still impose an order.
-                if intro and not (
-                    leading_ply
-                    or opening
-                    or _INDEPENDENT_INTRO.fullmatch(intro)
-                    or _WHEN.fullmatch(intro.strip(", "))
-                ):
-                    return False
                 # Without another verified relation, read moves in playback
                 # order across sentence breaks too. Only a stated ply or an
                 # explicit backward reference can justify going back.
@@ -544,7 +562,9 @@ class DisplayedLine:
             for aside in asides:
                 clauses = _RELATIVE_TIME.split(aside[0][1:-1])
                 if len(clauses) == 1 and not _TOKEN.search(clauses[0]):
-                    indices = self._plies_for_final_actor(_actor_words(aside[0]), indices)
+                    indices = self._plies_for_final_actor(
+                        _without_neutral_asides(aside[0]), indices
+                    )
                 if not self._supports_moves(clauses[0], available):
                     return False
                 # A move played after an event needs that event earlier in
@@ -573,7 +593,7 @@ class DisplayedLine:
             actor_cursor = verified_end
             previous_ordinal_end = ordinal.end() if ordinal else (cursor if positions else None)
         if previous_end is not None:
-            tail = _CLAUSE_END.split(_actor_words(text[actor_cursor:]), maxsplit=1)[0]
+            tail = _CLAUSE_END.split(_without_neutral_asides(text[actor_cursor:]), maxsplit=1)[0]
             if not self._plies_for_final_actor(tail, possible, complete_clause=True):
                 return False
         return not _CUE_PLY.search(text, ordinal_cursor)

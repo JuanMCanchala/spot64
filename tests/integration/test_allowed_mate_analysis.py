@@ -1002,6 +1002,14 @@ def test_saved_replay_checks_the_displayed_summary_and_claim(
                 (f"White plays Qc8+. {move}{separator}{timing}.", candidate, supported)
             )
     continuations.append(("White plays Qc8+. White plays Rc1+, without a reply.", candidate, False))
+    for first in (
+        "White (without a reply) plays Rc1+",
+        "White plays (without a reply) Rc1+",
+        "White plays Rc1+, without a reply, and c5 becomes available",
+        "(without a reply), White plays Rc1+",
+    ):
+        continuations.append((f"White plays Qc8+. {first}.", candidate, False))
+    continuations.append(("Avoid playing Qc8+.", candidate, False))
     continuations.append(
         ("White plays Qc8+. White plays Rc1+ (without a reply).", candidate, False)
     )
