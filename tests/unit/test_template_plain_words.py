@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import re
+from pathlib import Path
 from typing import Any
 
 import chess
@@ -11,6 +13,7 @@ from chess_lesson_spec import Diagnosis
 
 from spot64.chess.analysis.models import EngineAnalysis
 from spot64.explanations.templates import provider
+from spot64.learning.evidence.composer import compose_candidate_evidence
 from spot64.learning.evidence.models import Evidence
 from spot64.learning.exercises.sound_moves import sound_moves
 
@@ -26,7 +29,9 @@ def _payload(**fields: Any) -> dict[str, Any]:
     return {"played_move": "Nf3", "before_fen": BEFORE, "after_fen": AFTER, **fields}
 
 
-async def _explain(code: str, payload: dict[str, Any]) -> str:
+async def _explain(
+    code: str, payload: dict[str, Any], accepted: list[chess.Move] | None = None
+) -> str:
     evidence = Evidence(
         evidence_id="e1",
         kind="motif",
@@ -36,7 +41,10 @@ async def _explain(code: str, payload: dict[str, Any]) -> str:
         payload=payload,
     )
     diagnosis = Diagnosis(primary=code, confidence=1, evidence_refs=["e1"])
-    return (await provider.TemplateExplanationProvider().explain(diagnosis, [evidence])).text
+    explanation = await provider.TemplateExplanationProvider().explain(
+        diagnosis, [evidence], accepted_moves=accepted
+    )
+    return explanation.text
 
 
 @pytest.mark.asyncio
@@ -119,17 +127,16 @@ def test_other_templates_avoid_engine_notation_and_jargon(
 async def test_a_won_piece_names_the_better_move_from_the_stored_engine_line() -> None:
     # #43: what the move loses, how, and what was better.
     fields = {"threat_move": "d5e4", "threatened_square": "e4", "threatened_piece": "P"}
-    text = await _explain(
-        "threat_processing.missed_direct_threat", _payload(fast_line=["e4d5", "d8d5"], **fields)
-    )
+    code = "threat_processing.missed_direct_threat"
+    exd5 = [chess.Move.from_uci("e4d5")]
+    text = await _explain(code, _payload(fast_line=["e4d5", "d8d5"], **fields), exd5)
     assert text.endswith("to capture your pawn on e4. A better move was exd5.")
     # No better move is named when the engine line is the played move, is not
-    # legal before it, or is missing.
+    # legal before it, or is missing, or when the retry's accepted moves are unknown.
     for line in (["g1f3"], ["e2e4"], []):
-        text = await _explain(
-            "threat_processing.missed_direct_threat", _payload(fast_line=line, **fields)
-        )
+        text = await _explain(code, _payload(fast_line=line, **fields), exd5)
         assert "better move" not in text
+    assert "better move" not in await _explain(code, _payload(fast_line=["e4d5"], **fields))
 
 
 def test_a_hanging_piece_names_the_better_move() -> None:
@@ -144,6 +151,7 @@ def test_a_hanging_piece_names_the_better_move() -> None:
         "hanging_piece": "B",
         "proving_line": ["d5c4"],
         "fast_line": ["e4d5"],
+        provider.ACCEPTED_MOVES_FIELD: frozenset({"e4d5"}),
     }
     code = "board_awareness.hanging_piece"
     text = provider._TEMPLATES[code](payload, code)
@@ -159,10 +167,56 @@ async def test_an_allowed_mate_names_a_move_that_avoids_it() -> None:
     for case in CASES[:3]:
         board, evidence = evidence_for(case)
         proof = next(e for e in evidence if e.payload.get("blunder_type") == "allowed_mate")
-        text = provider._TEMPLATES[CODE](proof.payload, CODE)
+        accepted = sound_moves(board, EngineAnalysis(raw_result=case["source"]), avoid_mate=True)
+        payload = {
+            **proof.payload,
+            provider.ACCEPTED_MOVES_FIELD: frozenset(move.uci() for move in accepted),
+        }
+        text = provider._TEMPLATES[CODE](payload, CODE)
         better = board.san(chess.Move.from_uci(case["mate_source"][0]["pv"][0]))
         assert text.endswith(f"A better move was {better}.")
         assert "keeps your king safe" not in text
         # The named move does not allow the mate the played move allows.
-        accepted = sound_moves(board, EngineAnalysis(raw_result=case["source"]), avoid_mate=True)
         assert better in {board.san(move) for move in accepted}
+
+
+RECORDED = Path(__file__).resolve().parents[1] / "fixtures/real_games/fresh80_recorded.json"
+
+
+@pytest.mark.asyncio
+async def test_the_better_move_is_one_the_retry_accepts() -> None:
+    # Review of #287: lichess uhzv1c29, ply 33 (17.Qd2). The 10,000-node line
+    # starts with Ng5; the deep source search accepts only b4 on the retry.
+    games = json.loads(RECORDED.read_text())["games"]
+    game = next(game for game in games if game["id"].endswith("uhzv1c29"))
+    index = 32
+    before = chess.Board()
+    for san in game["moves"][:index]:
+        before.push_san(san)
+    after = before.copy()
+    after.push_san(game["moves"][index])
+    evidence = compose_candidate_evidence(
+        before_board=before,
+        after_board=after,
+        history_san=game["moves"][: index + 1],
+        initial_fen=None,
+        position_id="uhzv1c29-33",
+        fast_analysis=EngineAnalysis(raw_result=game["fast"][index]),
+        reply_analysis=EngineAnalysis(raw_result=game["fast"][index + 1]),
+        focused_analysis=EngineAnalysis(raw_result=game["focused"][str(index + 1)]),
+        mate_source_analysis=None,
+        played_move="Qd2",
+        swing_cp=300,
+    )
+    proof = next(e for e in evidence if e.payload.get("blunder_type") == "missed_direct_threat")
+    assert proof.payload["fast_line"][0] == before.parse_san("Ng5").uci()
+    accepted = sound_moves(before, EngineAnalysis(raw_result=game["deep_before"][str(index)]))
+    assert [before.san(move) for move in accepted] == ["b4"]
+
+    code = "threat_processing.missed_direct_threat"
+    text = await _explain(code, dict(proof.payload), accepted)
+    assert "Ng5" not in text
+    assert "better move" not in text
+    # When the fast line's first move is accepted, it is named.
+    with_ng5 = await _explain(code, dict(proof.payload), [*accepted, before.parse_san("Ng5")])
+    assert with_ng5.endswith("A better move was Ng5.")

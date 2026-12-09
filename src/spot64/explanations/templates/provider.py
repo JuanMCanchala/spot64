@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from typing import Any
 
 import chess
@@ -22,6 +22,8 @@ class ExplanationTemplateError(ValueError):
 
 
 _AFTER_MOVE_FIELDS = frozenset({"threat_move", "incoming_threat"})
+# Render-time key, never stored: the UCI moves the lesson's retry accepts.
+ACCEPTED_MOVES_FIELD = "accepted_moves"
 
 
 def _piece_name(symbol: str) -> str:
@@ -61,10 +63,13 @@ def _better_move_sentence(payload: Mapping[str, Any]) -> str:
     """Name the engine's first move from the position before the played move.
 
     The deep mate-source search is read first, then the stored fast line. A
-    move that is not legal there, or that is the played move, is not named.
+    move is named only if the lesson's retry accepts it (``accepted_moves``,
+    UCI, from the deep source search): the fast line can disagree with it.
+    Without accepted moves, or for an illegal or played move, no move is named.
     """
     fen = payload.get("before_fen")
-    if not isinstance(fen, str):
+    accepted = payload.get(ACCEPTED_MOVES_FIELD)
+    if not isinstance(fen, str) or not isinstance(accepted, (list, tuple, frozenset, set)):
         return ""
     candidates: list[object] = []
     deep = payload.get("mate_source_multipv")
@@ -87,7 +92,7 @@ def _better_move_sentence(payload: Mapping[str, Any]) -> str:
             move = chess.Move.from_uci(candidate)
         except ValueError:
             continue
-        if move in board.legal_moves and move != played:
+        if move in board.legal_moves and move != played and candidate in accepted:
             return f" A better move was {board.san(move)}."
     return ""
 
@@ -307,7 +312,14 @@ class TemplateExplanationProvider:
     ``ExplanationTemplateError`` rather than rendering a generic sentence.
     """
 
-    async def explain(self, diagnosis: Diagnosis, evidence: Sequence[Evidence]) -> Explanation:
+    async def explain(
+        self,
+        diagnosis: Diagnosis,
+        evidence: Sequence[Evidence],
+        *,
+        accepted_moves: Collection[chess.Move] | None = None,
+    ) -> Explanation:
+        """Render the template; ``accepted_moves`` gates the "better move" sentence."""
         if diagnosis.primary not in TRUSTED_CODES:
             raise ExplanationTemplateError(f"Untrusted detector diagnosis: {diagnosis.primary!r}")
         if diagnosis.secondary:
@@ -318,7 +330,12 @@ class TemplateExplanationProvider:
                 f"No grounded template is registered for taxonomy code {diagnosis.primary!r}"
             )
         matched = _matched_evidence(diagnosis, evidence)
-        payload = matched.payload
+        payload: Mapping[str, Any] = matched.payload
+        if accepted_moves is not None:
+            payload = {
+                **payload,
+                ACCEPTED_MOVES_FIELD: frozenset(move.uci() for move in accepted_moves),
+            }
         text = render(payload, diagnosis.primary)
         if (
             diagnosis.primary == "threat_processing.allowed_mate"
