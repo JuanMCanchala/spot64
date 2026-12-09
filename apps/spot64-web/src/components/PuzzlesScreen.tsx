@@ -9,6 +9,7 @@ import type { PuzzleMode, PuzzleModesRead, PuzzleMistakesRead, PuzzleMistakeStar
 import { browserUpdateStatus } from '../platform';
 import { PuzzleRound, type RoundBaseline } from './PuzzleRound';
 import { CriticalMomentReview } from './CriticalMomentReview';
+import { openBoardAnchor } from './useBoardFit';
 import './PuzzlesScreen.css';
 import { skillLabel } from '../labels';
 import { Column } from './Layout';
@@ -208,7 +209,7 @@ export function PuzzlesScreen() {
   }, [run?.state, practiceRequest, start]);
 
   useEffect(() => {
-    if (mistake) retryPanel.current?.focus();
+    if (mistake) openBoardAnchor(retryPanel.current);
     else (retryButton.current?.isConnected ? retryButton.current : mistakeHeading.current)?.focus();
   }, [mistake]);
 
@@ -385,7 +386,7 @@ export function PuzzlesScreen() {
       className="puzzles-retry"
       id={`mistake-${entry.moment.lesson_id}`}
       ref={mistake?.moment.lesson_id === entry.moment.lesson_id ? retryPanel : undefined}
-      role="region" aria-label={`Retry mistake at ply ${entry.moment.ply}`} tabIndex={-1}
+      data-board-anchor role="region" aria-label={`Retry mistake at ply ${entry.moment.ply}`} tabIndex={-1}
       hidden={mode !== 'mistakes' || mistake?.moment.lesson_id !== entry.moment.lesson_id}
       onKeyDown={event => { if (event.key === 'Escape' && !event.defaultPrevented) setMistake(null); }}>
       <Button onClick={() => setMistake(null)}>Close retry</Button>

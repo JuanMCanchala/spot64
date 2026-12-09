@@ -16,6 +16,7 @@ import { DEFAULT_BOT_LEVEL } from '../api/opponent';
 import type { BotRead, GameAnalysisStatusRead, GameReviewRead, PlaySessionRead, PositionExplanationClaim, ReviewBand } from '../api/types';
 import { CoachBoard } from './CoachBoard';
 import { CriticalMomentReview } from './CriticalMomentReview';
+import { openBoardAnchor } from './useBoardFit';
 import { ReviewProbabilityGraph } from './ReviewProbabilityGraph';
 import { ReviewMoveExplanation } from './ReviewMoveExplanation';
 import { reviewTurningPoints } from './turningPoints';
@@ -105,7 +106,7 @@ export function OwnedGameReview({ gameId, initialPly = 0, onPlayFromHere, onGame
   const reviewHeading = useRef<HTMLHeadingElement>(null);
   const keyMoments = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (retryLessonId) retryPanel.current?.focus();
+    if (retryLessonId) openBoardAnchor(retryPanel.current);
     else if (retryButton.current) (retryButton.current.isConnected ? retryButton.current : reviewHeading.current)?.focus();
   }, [retryLessonId]);
 
@@ -383,7 +384,7 @@ export function OwnedGameReview({ gameId, initialPly = 0, onPlayFromHere, onGame
             }}>{retryLessonId === moment.lesson_id ? 'Close retry' : 'Retry this moment'}</button>}
           {openedRetries.includes(moment.lesson_id) && review.session_id !== null && <div
             id={`retry-${moment.lesson_id}`} ref={retryLessonId === moment.lesson_id ? retryPanel : undefined}
-            tabIndex={-1} role="region" aria-label={`Retry key moment at ply ${moment.ply}`}
+            tabIndex={-1} data-board-anchor role="region" aria-label={`Retry key moment at ply ${moment.ply}`}
             hidden={retryLessonId !== moment.lesson_id} onKeyDown={event => {
               if (event.key === 'Escape' && !event.defaultPrevented) setRetryLessonId(null);
             }}>

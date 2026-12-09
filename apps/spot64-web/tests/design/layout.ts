@@ -7,7 +7,9 @@
    - Wide windows: board pages use the wide canvas, text pages keep the reading canvas, and text keeps a
      readable line length.
    - Board fit: on a desktop, a board page's first board and what its column holds under it (the status line,
-     the moves) end inside the window, so a board page opens without scrolling.
+     the moves) end inside the window, so a board page opens without scrolling. A board that opens below other
+     content (a retry under a list) is measured where the page scrolls it to: the focused board anchor's board. It
+     starts inside the window too, and does not stay at the 400 px floor while the window has room under it.
    - Bar fit: on a phone, every button of the replay bar, fixed to the foot of the window, ends inside the
      window, down to a 320 px phone.
 
@@ -47,6 +49,9 @@ const WIDE_CANVAS = 1600;
 const TEXT_CANVAS = 1360;
 /** The longest readable line of text, in characters. */
 const MEASURE = 80;
+/** The narrowest board a board page gives (App.css), and the unused window height that says it should grow. */
+const BOARD_FLOOR = 400;
+const UNUSED = 48;
 
 interface Screen {
   name: string;
@@ -126,11 +131,7 @@ type Check = 'text case' | 'empty block' | 'wide window' | 'board fit' | 'bar fi
 interface Known { screen: string; check: Check; sizes: Size[]; detail: RegExp; issue: string }
 
 /** Failures with an open issue each. Remove an entry with the fix; a stale entry fails the check. */
-const KNOWN: Known[] = [{
-  screen: 'puzzles retry', check: 'board fit', sizes: ['small', 'desktop', 'wide', 'very wide'],
-  detail: /^the board's column ends \d+px too low for the window$/,
-  issue: '#130',
-}];
+const KNOWN: Known[] = [];
 
 interface Problem { check: Check; detail: string }
 
@@ -232,16 +233,31 @@ for (const screen of SCREENS) {
           if (!screen.board && canvas > TEXT_CANVAS) problems.push({ check: 'wide window', detail: `text page canvas ${Math.round(canvas)}px of ${size.width}px` });
         }
         if (screen.board && !('touch' in size)) {
-          const overflow = await page.evaluate(() => {
-            const frame = document.querySelector<HTMLElement>('main :is(.coach-board__frame, .play-setup__board)');
+          const { above, overflow, unused } = await page.evaluate(({ floor }) => {
+            // A board that opened below other content sits in a board anchor that holds the focus, and the
+            // page has scrolled to it (useBoardFit).
+            const boards = ':is(.coach-board__frame, .play-setup__board)';
+            const region = document.activeElement?.closest<HTMLElement>('main [data-board-anchor]');
+            const focused = region?.querySelector<HTMLElement>(boards);
+            const frame = focused ?? document.querySelector<HTMLElement>(`main ${boards}`);
             const column = frame?.closest<HTMLElement>('.board-workspace__board');
             const end = column?.getClientRects().length ? column : frame;
-            if (!end) return 0;
+            if (!end || !frame) return { above: 0, overflow: 0, unused: 0 };
             const styles = getComputedStyle(end);
             const below = (parseFloat(styles.getPropertyValue('--shell-clearance')) || 0) + (parseFloat(styles.getPropertyValue('--page-padding')) || 0);
-            return Math.round(end.getBoundingClientRect().bottom + window.scrollY + below - window.innerHeight);
-          });
+            // Where the page shows the board: the unscrolled position for a page's first board, the scrolled one for an opened board.
+            const box = end.getBoundingClientRect();
+            const overflow = Math.round(box.bottom + (focused ? 0 : window.scrollY) + below - window.innerHeight);
+            // An opened board sized from its unscrolled position stays at the floor however tall the window.
+            // The room it leaves is measured with its region at the window's top, where the page can scroll it.
+            const atFloor = region && focused && frame.getBoundingClientRect().width <= floor + 1;
+            const room = atFloor ? window.innerHeight - below - (parseFloat(getComputedStyle(region).scrollMarginTop) || 0)
+              - (box.bottom - region.getBoundingClientRect().top) : 0;
+            return { above: focused ? Math.round(-box.top) : 0, overflow, unused: Math.round(room) };
+          }, { floor: BOARD_FLOOR });
+          if (above > 0) problems.push({ check: 'board fit', detail: `the board's column starts ${above}px above the window` });
           if (overflow > 0) problems.push({ check: 'board fit', detail: `the board's column ends ${overflow}px too low for the window` });
+          if (unused > UNUSED) problems.push({ check: 'board fit', detail: `the board stays at the ${BOARD_FLOOR}px floor with ${unused}px of the window unused under its column` });
         }
         if ('touch' in size) {
           const outside = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.replay-rail > button')]
