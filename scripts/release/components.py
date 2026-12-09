@@ -165,6 +165,12 @@ ASSETS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("mpchess pieces", "GPL-3.0-or-later", ("pieces/mpchess/*",)),
     ("Sophia pieces", "W3C", ("pieces/sophia/*",)),
     ("Notation figurines", "GPL-2.0-or-later", ("pieces/figurines/*",)),
+    ("Satin Wood Staunton pieces", "GPL-3.0-or-later", ("pieces/satin-wood/*",)),
+    ("Ivory and Charcoal Staunton pieces", "GPL-3.0-or-later", ("pieces/staunton-ivory/*",)),
+    ("Porcelain and Navy Staunton pieces", "GPL-3.0-or-later", ("pieces/porcelain-and-navy/*",)),
+    ("Maple and Mahogany Staunton pieces", "GPL-3.0-or-later", ("pieces/maple-and-mahogany/*",)),
+    ("Deep Sea pieces", "GPL-3.0-or-later", ("pieces/deep-sea/*",)),
+    ("Arcade Robots pieces", "GPL-3.0-or-later", ("pieces/arcade-robots/*",)),
     ("Material board textures", "CC0-1.0", ("boards/*", "textures/board-*")),
 )
 # Shipped web files that belong to a listed asset only through its notice, not its pattern.
