@@ -44,6 +44,7 @@ describe('playbackFrames', () => {
     const frames = playbackFrames(FEN, ['d1d4', 'e1e8'], '');
     expect(frames).toHaveLength(2);
     expect(frames[0].fen).toBe(FEN);
+    expect(playbackFrames('not a position', ['e2e4'])).toHaveLength(1);
   });
 });
 

@@ -46,12 +46,14 @@ function relations(before: Chess, after: Chess, from: Square, to: Square, named:
 /**
  * Every position of an example line, without changing the live game.
  * The explanation's named squares choose what each step points at, so the emphasis follows the idea being taught.
- * Moves are UCI or SAN. An illegal move ends the line where it stands.
+ * Moves are UCI or SAN. An illegal move ends the line where it stands; a position that does not load gives no moves.
  */
 export function playbackFrames(fen: string, moves: string[], explanation = '', markMove = false): PlaybackFrame[] {
   const named = new Set(namedSquares(explanation));
-  const game = new Chess(fen);
   const frames: PlaybackFrame[] = [{ step: 0, fen, moves: [], focus: [], marks: [] }];
+  let game: Chess;
+  // A position that does not load has no example to play.
+  try { game = new Chess(fen); } catch { return frames; }
   for (const text of moves) {
     const before = new Chess(game.fen());
     let move;
