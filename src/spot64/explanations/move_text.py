@@ -58,11 +58,12 @@ _TIMED_ASIDE = rf"(?=[(,–—-]\s*{_TIMING}\b){_ASIDE}"
 _SPACE = rf"(?:\s*(?:{_ASIDE}\s*)+|\s+)"
 _RELATIVE_ADVERB = r"(?:afterwards?|later|subsequently|earlier|beforehand|previously)"
 _MOVE_ADVERB = (
-    rf"(?:{_RELATIVE_ADVERB}|immediately|directly|quietly|quickly|calmly|accurately|"
+    rf"(?:{_RELATIVE_ADVERB}|immediately|directly|quietly|quickly|calmly|carefully|accurately|"
     r"now|next|here|first|then|at once|straight away)"
 )
 _WHEN = re.compile(rf"\b{_RELATIVE_ADVERB}\b", re.I)
-_WHEN_AFTER_MOVE = re.compile(rf"\s*,?\s*(?P<when>{_RELATIVE_ADVERB})\b", re.I)
+_ACTOR = re.compile(r"\b(?:white|black)\b", re.I)
+_WHEN_AFTER_MOVE = re.compile(rf"\s*,?\s*(?P<when>{_RELATIVE_ADVERB}|next)\b", re.I)
 _MODIFIERS = rf"(?:(?:{_MOVE_ADVERB}|{_PLACE}){_SPACE})*"
 _CONTINUATION_VERB = r"(?:repl(?:y|ies|ied)|answer(?:s|ed)?|continu(?:e|es|ed)|respond(?:s|ed)?)"
 _BETWEEN = rf"{_SPACE}{_MODIFIERS}"
@@ -75,6 +76,15 @@ _MOVE = rf"(?:{UCI_TOKEN}(?P<uci_suffix>[+#])?|{SAN_TOKEN})"
 # after it. They describe the move without consuming another ply.
 _ANNOTATIONS = r"(?:[!?]{1,2}|[‼⁇⁉⁈])?(?:\s*\$\d+)*"
 _TOKEN = re.compile(rf"(?:{_MOVE}|{_BARE_PAWN}){_ANNOTATIONS}")
+# Only plain, independently labelled move facts may be read out of playback
+# order without an explicit "before" or "after". Replace notation with a
+# marker for this syntax check; the board still verifies each actual move.
+_FACT = (
+    rf"(?:(?:(?:on|at|as|for)\s+)?(?:the\s+)?{_PLACE}(?:\s+(?:move|ply))?\s*[:,]?\s*)?"
+    rf"(?:(?:white|black)\s+(?:{_PLACE}\s+)?plays?\s+)?\x00"
+    rf"(?:\s+(?:(?:is|was|comes|came|goes|went)\s+(?:the\s+)?)?{_PLACE}(?:\s+(?:move|ply))?)?"
+)
+_INDEPENDENT_FACTS = re.compile(rf"\s*{_FACT}(?:\s*[,.;]\s*(?:and\s+)?{_FACT})+\s*[.!?]?\s*", re.I)
 _CHECK_NOTE = r"\s*\(\s*(?:(?:a|give|gives|giving)\s+)?check\s*\)"
 _ANNOTATED_CHECK = re.compile(rf"(?P<move>{_TOKEN.pattern}){_CHECK_NOTE}", re.I)
 # Brace comments may span lines. In numbered movetext, a semicolon
@@ -223,13 +233,42 @@ class DisplayedLine:
     def supports_moves(self, text: str) -> bool:
         return self._supports_moves(text, range(len(self.plies)))
 
+    def _plies_for_final_actor(self, words: str, possible: set[int]) -> set[int]:
+        if not _ACTOR.search(words):
+            return possible
+        # An actor after the notation must also agree with the board.
+        if allowed := re.fullmatch(r"\s*,\s*(white|black)\s+allows?\s+mate\s*", words, re.I):
+            side = allowed[1].lower() == "white"
+            if self.end.is_checkmate() and self.end.turn == side:
+                return {i for i in possible if self.plies[i].board.turn == side}
+            return set()
+        if played := re.fullmatch(
+            r"\s*(?:(?:is|was)\s+played\s+)?by\s+(white|black)\s*", words, re.I
+        ):
+            return {
+                i for i in possible if self.plies[i].board.turn == (played[1].lower() == "white")
+            }
+        if after := re.fullmatch(r"\s*after\s+(white|black)['’]s\s+(?:reply|move)\s*", words, re.I):
+            return {
+                i
+                for i in possible
+                if any(ply.board.turn == (after[1].lower() == "white") for ply in self.plies[:i])
+            }
+        return set()
+
     def _supports_moves(self, text: str, available: range) -> bool:
         previous_end: int | None = None
+        actor_cursor = 0
         pawn_list_end = 0
         # Account for every ordinal, including words outside recognised move
         # instructions. An unsupported attachment cannot authorise a replay.
         ordinal_cursor = 0
         previous_ordinal_end: int | None = None
+        independent_facts = (
+            "\x00" not in text
+            and _CUE_PLY.search(text) is not None
+            and _INDEPENDENT_FACTS.fullmatch(_TOKEN.sub("\x00", text)) is not None
+        )
         numbered = False
         cursor = 0
         possible: set[int] = set()
@@ -245,6 +284,11 @@ class DisplayedLine:
                 if previous_end is not None
                 else None
             )
+            actor_gap = _ASIDES.sub(" ", text[actor_cursor : token.start()])
+            if previous_end is not None and (boundary := _CLAUSE_END.search(actor_gap)):
+                possible = self._plies_for_final_actor(actor_gap[: boundary.start()], possible)
+                if not possible:
+                    return False
             linked: re.Match[str] | None = _SEQUENCE_GAP.fullmatch(gap) if gap is not None else None
             numbered = bool(token["number"] or (numbered and linked))
             annotations = _PGN_ANNOTATIONS if numbered else _BRACED_ANNOTATIONS
@@ -283,8 +327,13 @@ class DisplayedLine:
                 subject_end = others.end() if others else cursor
                 predicate = text[subject_end:].lstrip()
                 if location := _LOCATION_STATEMENT.match(predicate):
+                    if previous_end is not None and not _CLAUSE_END.search(actor_gap):
+                        possible = self._plies_for_final_actor(actor_gap, possible)
+                        if not possible:
+                            return False
                     cursor = len(text) - len(predicate) + location.end()
                     ordinal_cursor = cursor
+                    actor_cursor = cursor
                     continue
                 if _SQUARE_PREDICATE.match(predicate):
                     if not (
@@ -316,6 +365,12 @@ class DisplayedLine:
                     # explicit reply still follows the last move we matched.
                     continue
             indices = {i for i in available if self.plies[i].matches(token)}
+            # Searching for notation can recover the verb or SAN alone if
+            # the complete side-and-move instruction was not recognised.
+            # Never discard that actor and validate the remaining SAN alone.
+            unconsumed = _CLAUSE_END.split(actor_gap)[-1]
+            if _ACTOR.search(unconsumed):
+                return False
             positions = list(_CUE_PLY.finditer(cue_words))
             if leading_ply:
                 positions.append(leading_ply)
@@ -391,7 +446,8 @@ class DisplayedLine:
                 # without an understood link, e.g. "Qc4 is second, Qc8+ is
                 # first". Unknown words between moves cannot establish order.
                 if (
-                    previous_ordinal_end is None
+                    not independent_facts
+                    or previous_ordinal_end is None
                     or not positions
                     or not _SEQUENCE_GAP.fullmatch(text[previous_ordinal_end : token.start()])
                 ):
@@ -409,10 +465,15 @@ class DisplayedLine:
                 # Without another verified relation, read moves in playback
                 # order across sentence breaks too. Only a stated ply or an
                 # explicit backward reference can justify going back.
-                if not (relative or positions or previous_ordinal_end is not None):
+                if not (
+                    relative
+                    or (independent_facts and (positions or previous_ordinal_end is not None))
+                ):
                     indices = {i for i in indices if any(i > j for j in possible)}
             for modifier in relative:
-                if modifier.lower() in {"earlier", "beforehand", "previously"}:
+                if modifier.lower() == "next":
+                    indices.intersection_update(j + 1 for j in possible)
+                elif modifier.lower() in {"earlier", "beforehand", "previously"}:
                     indices = {i for i in indices if any(i < j for j in possible)}
                 else:
                     indices = {i for i in indices if any(i > j for j in possible)}
@@ -454,7 +515,12 @@ class DisplayedLine:
                 subjects = indices if leading else set()
             possible = indices
             previous_end = cursor
+            actor_cursor = cursor
             previous_ordinal_end = ordinal.end() if ordinal else (cursor if positions else None)
+        if previous_end is not None:
+            tail = _CLAUSE_END.split(_ASIDES.sub(" ", text[actor_cursor:]), maxsplit=1)[0]
+            if not self._plies_for_final_actor(tail, possible):
+                return False
         return not _CUE_PLY.search(text, ordinal_cursor)
 
     @staticmethod
