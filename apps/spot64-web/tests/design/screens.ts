@@ -214,6 +214,18 @@ test.describe('review and analysis', () => {
     await photograph(page, info, 'review-retry');
   });
 
+  test('review-only-move', async ({ page, data }, info) => {
+    // The third seeded game has only-moves; select the first and open the rule behind it.
+    await page.goto(`/games/${data.games[2]}/analysis`);
+    await expect(page.getByTestId('review-only-moves')).toBeVisible({ timeout: 60_000 });
+    await page.locator('button[data-testid^="review-move-"]').filter({ hasText: '□' }).first().click();
+    await expect(page.getByText(/· Only move/).filter({ visible: true }).first()).toBeVisible();
+    const rule = page.getByText('How only moves are found');
+    await rule.click();
+    await rule.scrollIntoViewIfNeeded();
+    await photograph(page, info, 'review-only-move');
+  });
+
   test('analysis and analysis-explained', async ({ page }, info) => {
     await page.goto('/analysis');
     const entry = page.getByRole('main').getByRole('textbox', { name: /Move/ }).first();
