@@ -1,4 +1,5 @@
 from chess_lesson_spec import (
+    SPEC_VERSION,
     AcceptedMove,
     Diagnosis,
     Hint,
@@ -52,7 +53,7 @@ async def generate_exact_replay_exercise(
     )
 
     return LessonSpec(
-        schema_version="1.0.0",
+        schema_version=SPEC_VERSION,
         lesson_id=lesson_id,
         source=source,
         diagnosis=diagnosis,
