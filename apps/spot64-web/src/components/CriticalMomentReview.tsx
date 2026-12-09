@@ -1,9 +1,11 @@
 import { errorNotice } from './ErrorNotice';
 import type { ReactNode } from 'react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ApiClient } from '../api/client';
 import { CoachBoard } from './CoachBoard';
 import { LessonExplanationText } from './LessonExplanationText';
+import { LessonTrustLabel } from './LessonTrustLabel';
+import { hintsByLevel } from '../utils/lessonHints';
 import type { LessonSpec } from '../api/types';
 import { Panel } from './Primitives';
 import { BoardWithPanel } from './Layout';
@@ -22,10 +24,11 @@ interface Props {
 export function CriticalMomentReview({ lesson, opportunityId, sessionId, onComplete,
   initialAttemptsUsed = 0, initialAttemptsRemaining = lesson.interaction.maximum_attempts - initialAttemptsUsed,
   onAttemptRecorded }: Props) {
+  const hints = useMemo(() => hintsByLevel(lesson.hints), [lesson.hints]);
   const attemptLimit = Math.min(lesson.interaction.maximum_attempts, initialAttemptsUsed + initialAttemptsRemaining);
   const [step, setStep] = useState<number>(initialAttemptsRemaining === 0 ? 6 : initialAttemptsUsed > 0 ? 4 : 1);
   const [intent, setIntent] = useState('');
-  const [hintIndex, setHintIndex] = useState(Math.min(initialAttemptsUsed - 1, lesson.hints.length - 1));
+  const [hintIndex, setHintIndex] = useState(Math.min(initialAttemptsUsed - 1, hints.length - 1));
   const [submittedMove, setSubmittedMove] = useState<string | null>(null);
   const [attemptCount, setAttemptCount] = useState(initialAttemptsUsed);
   const [feedback, setFeedback] = useState<ReactNode>(null);
@@ -60,8 +63,8 @@ export function CriticalMomentReview({ lesson, opportunityId, sessionId, onCompl
         setSubmittedMove(move);
         setFeedback('Correct. Attempt recorded.');
       } else {
-        const nextHintExists = hintIndex < lesson.hints.length - 1;
-        setHintIndex(value => Math.min(value + 1, lesson.hints.length - 1));
+        const nextHintExists = hintIndex < hints.length - 1;
+        setHintIndex(value => Math.min(value + 1, hints.length - 1));
         setStep(value => attemptCount + 1 >= attemptLimit ? 6 : Math.max(value, 4));
         setFeedback(
           nextHintExists
@@ -82,19 +85,19 @@ export function CriticalMomentReview({ lesson, opportunityId, sessionId, onCompl
     } else if (step === 2) {
       setStep(3);
     } else if (step === 3) {
-      if (lesson.hints.length > 0) {
+      if (hints.length > 0) {
         setStep(4);
         setHintIndex(value => Math.max(value, 0));
       } else {
         setStep(6);
       }
     } else if (step >= 4 && step <= 5) {
-      if (hintIndex < lesson.hints.length - 2) {
+      if (hintIndex < hints.length - 2) {
         setStep(5);
         setHintIndex(hintIndex + 1);
       } else {
         setStep(6);
-        setHintIndex(lesson.hints.length - 1);
+        setHintIndex(hints.length - 1);
       }
     } else if (step === 6) {
       setStep(7);
@@ -102,9 +105,9 @@ export function CriticalMomentReview({ lesson, opportunityId, sessionId, onCompl
   };
 
   const finished = submittedMove !== null || attemptCount >= attemptLimit;
-  const currentHint = lesson.hints[hintIndex];
+  const currentHint = hints[hintIndex];
   const requestHint = () => {
-    setHintIndex(value => Math.min(value + 1, lesson.hints.length - 1));
+    setHintIndex(value => Math.min(value + 1, hints.length - 1));
     setStep(value => Math.max(value, 4));
   };
 
@@ -115,6 +118,7 @@ export function CriticalMomentReview({ lesson, opportunityId, sessionId, onCompl
         <CoachBoard
           key={lesson.lesson_id}
           fen={lesson.source.fen}
+          orientation={lesson.source.fen.split(' ')[1] === 'b' ? 'black' : 'white'}
           resetAfterAttempt
           testId="lesson-board"
           visualizations={finished || step >= 6 ? lesson.explanation?.visualizations : currentHint?.visualizations}
@@ -128,6 +132,7 @@ export function CriticalMomentReview({ lesson, opportunityId, sessionId, onCompl
       }>
       <div className="objective">
         <strong>Objective:</strong> {lesson.objective.instruction}
+        <LessonTrustLabel verification={lesson.verification} />
         <p role="status" aria-atomic="true">Review step {step} of 7</p>
       </div>
       {(initialAttemptsUsed > 0 || initialAttemptsRemaining < lesson.interaction.maximum_attempts) && (
@@ -164,9 +169,9 @@ export function CriticalMomentReview({ lesson, opportunityId, sessionId, onCompl
         )}
 
         <div className="hints-container" data-testid="hints-container">
-          {lesson.hints.map((hint, idx) => (
+          {hints.map((hint, idx) => (
             <div key={idx} role="status" aria-atomic="true">
-              {step >= 4 && idx <= hintIndex ? <div className="hint" data-testid={`hint-${idx}`}>{hint.text}</div> : null}
+              {step >= 4 && idx <= hintIndex ? <div className="hint" data-testid={`hint-${idx}`} data-level={hint.level}>Hint {hint.level}: {hint.text}</div> : null}
             </div>
           ))}
         </div>
@@ -188,7 +193,7 @@ export function CriticalMomentReview({ lesson, opportunityId, sessionId, onCompl
 
       <div className="actions">
         <button type="button" className="btn btn--secondary" data-testid="request-next-hint" onClick={requestHint}
-          disabled={submitting || finished || hintIndex >= lesson.hints.length - 1}>Next hint</button>
+          disabled={submitting || finished || hintIndex >= hints.length - 1}>Next hint</button>
         {step < 3 && (
           <button className="btn btn--primary" onClick={handleNextStep} data-testid="next-step-btn">
             Continue
@@ -199,7 +204,7 @@ export function CriticalMomentReview({ lesson, opportunityId, sessionId, onCompl
         )}
         {step >= 4 && step <= 5 && (
           <button className="btn btn--primary" onClick={handleNextStep} data-testid="request-assist-btn">
-            {hintIndex < lesson.hints.length - 2 ? 'Request Assistance' : 'Show Answer'}
+            {hintIndex < hints.length - 2 ? 'Request Assistance' : 'Show Answer'}
           </button>
         )}
         {step === 6 && (

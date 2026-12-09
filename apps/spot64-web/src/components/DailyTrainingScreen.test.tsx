@@ -367,6 +367,26 @@ describe('DailyTrainingScreen', () => {
     expect(JSON.parse(submit.getAttribute('data-visualizations')!)).toEqual(visualizations[2]);
   });
 
+  it('shows each lesson\'s trust label and its hints by level', async () => {
+    vi.mocked(ApiClient.getTrainingSession).mockResolvedValueOnce({
+      contexts: {}, move_choices: {},
+      attempts_used: { 'lesson-1': 0, 'imported': 0 },
+      session_id: 'levels', lessons: [{
+        ...mockLesson, verification: { status: 'verified', engine: 'stockfish' },
+        hints: [{ level: 3, kind: 'moves', text: 'Play e4.' }, { level: 1, kind: 'nudge', text: 'Look at the centre.' }],
+      }, { ...mockLesson, lesson_id: 'imported', verification: { status: 'source_verified' } }],
+    });
+    render(<DailyTrainingScreen />);
+    const hint = await screen.findByTestId('request-hint-button');
+    expect(screen.getByTestId('lesson-trust')).toHaveTextContent('Checked by an engine.');
+    fireEvent.click(hint);
+    expect(screen.getByTestId('lesson-hint')).toHaveTextContent('Hint 1: Look at the centre.');
+    fireEvent.click(hint);
+    expect(screen.getByTestId('lesson-hint')).toHaveTextContent('Hint 3: Play e4.');
+    fireEvent.click(screen.getByTestId('next-lesson-button'));
+    expect(screen.getByTestId('lesson-trust')).toHaveTextContent('Line from the source. Only its legality is checked; no engine judged it.');
+  });
+
   it('lets a player request the entire ladder before attempting a move', async () => {
     vi.mocked(ApiClient.getTrainingSession).mockResolvedValueOnce({
       contexts: {}, move_choices: {},
@@ -455,7 +475,7 @@ describe('DailyTrainingScreen', () => {
       const lesson: LessonSpec = {
         ...mockLesson,
         explanation: { text: 'The central pawn move is sound.', visualizations: [],
-          claims: [{ text: 'The central pawn move is sound.', line: ['e2e4', 'e7e5', 'g1f3'] }] },
+          claims: [{ text: 'The central pawn move is sound.', evidence_ref: 'line-1', disclosure_level: 1, line: ['e2e4', 'e7e5', 'g1f3'] }] },
       };
       const session: TrainingSessionRead = {
         session_id: 'last-attempt-session',

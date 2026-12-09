@@ -10,7 +10,7 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); });
 describe('board visualizations', () => {
   it('draws numbered arrows and square, piece and defence overlays', () => {
     const { container } = render(<BoardVisualizations fen={new Chess().fen()} orientation="white" visualizations={[
-      { command: 'draw_arrow', description: 'First', origin: 'e2', target: 'e4', label: '1' },
+      { command: 'draw_arrow', description: 'First', origin: 'e2', target: 'e4' },
       { command: 'draw_arrow', description: 'Second', origin: 'd2', target: 'd4' },
       { command: 'highlight_square', description: 'Square', square: 'e4' },
       { command: 'highlight_piece', description: 'Piece', square: 'g1' },
@@ -21,6 +21,15 @@ describe('board visualizations', () => {
     expect(container.querySelectorAll('line')).toHaveLength(2);
     expect(container.querySelectorAll('[data-square] > rect[fill="var(--board-mark)"]')).toHaveLength(1);
     expect(screen.getByLabelText('Piece').querySelector('circle')).toBeTruthy();
+  });
+  it('marks every square of a highlight_region from the side shown', () => {
+    const region = [{ command: 'highlight_region', description: 'Centre', squares: ['d4', 'e4', 'd5', 'e5'] }];
+    const view = render(<BoardVisualizations fen={new Chess().fen()} orientation="white" visualizations={region} />);
+    const corners = () => [...screen.getByLabelText('Centre').querySelectorAll('rect')].map(rect => `${rect.getAttribute('x')},${rect.getAttribute('y')}`);
+    expect(corners()).toEqual(['37.5,50', '50,50', '37.5,37.5', '50,37.5']);
+    expect(screen.getByLabelText('Centre').querySelector('rect')).toHaveAttribute('fill', 'var(--board-mark)');
+    view.rerender(<BoardVisualizations fen={new Chess().fen()} orientation="black" visualizations={region} />);
+    expect(corners()).toEqual(['50,37.5', '37.5,37.5', '50,50', '37.5,50']);
   });
   it('draws friendly defenders with orientation-correct coordinates', () => {
     const fen = '4k3/8/8/8/4P3/3P4/8/4K3 w - - 0 1';
@@ -46,9 +55,9 @@ describe('board visualizations', () => {
   });
   it('labels all three candidate arrows separately even when their origin is shared', () => {
     const { container } = render(<BoardVisualizations fen={new Chess().fen()} orientation="white" visualizations={[
-      { command: 'draw_arrow', description: 'First', origin: 'g1', target: 'f3', label: '1' },
-      { command: 'draw_arrow', description: 'Second', origin: 'g1', target: 'h3', label: '2' },
-      { command: 'draw_arrow', description: 'Third', origin: 'b1', target: 'c3', label: '3' },
+      { command: 'draw_arrow', description: 'First', origin: 'g1', target: 'f3' },
+      { command: 'draw_arrow', description: 'Second', origin: 'g1', target: 'h3' },
+      { command: 'draw_arrow', description: 'Third', origin: 'b1', target: 'c3' },
     ]} />);
     expect([...container.querySelectorAll('text')].map(text => text.textContent)).toEqual(['1', '2', '3']);
     expect(['1: First', '2: Second', '3: Third'].map(label => screen.getByLabelText(label))).toHaveLength(3);
@@ -60,6 +69,7 @@ describe('board visualizations', () => {
       { command: 'draw_arrow', description: 'Arrow description', origin: 'g1', target: 'f3' },
       { command: 'highlight_square', description: 'Square description', square: 'e4' },
       { command: 'highlight_piece', description: 'Piece description', square: 'g1' },
+      { command: 'highlight_region', description: 'Region description', squares: ['d4', 'e4'] },
       { command: 'draw_defence_map', description: 'Defence description', square: 'e2' },
       { command: 'animate_line', description: 'Animation description', moves: ['e2e4'] },
       { command: 'future_command', description: 'Unsupported description' },

@@ -1,13 +1,17 @@
 import { useId, useMemo } from 'react';
 import { Chess, type Square } from 'chess.js';
 import type { Visualization } from '../api/types';
+import { DRAWN_COMMANDS } from './boardCommands';
 
 function annotationKind(visualization: Visualization, game: Chess, arrow: number) {
   const origin = visualization.origin;
   const piece = origin && /^[a-h][1-8]$/.test(origin) ? game.get(origin as Square) : undefined;
   if (piece && piece.color !== game.turn()) return 'threat';
-  return (visualization.label ? visualization.label !== '1' : arrow > 1) ? 'alternative' : 'best';
+  return arrow > 1 ? 'alternative' : 'best';
 }
+
+const SQUARE_MARKS = ['highlight_square', 'highlight_region', 'highlight_piece'];
+const marked = (v: Visualization) => v.square ? [v.square] : v.squares ?? [];
 
 const annotationNames = { best: 'Main move', threat: 'Threat', alternative: 'Alternative' } as const;
 
@@ -33,13 +37,13 @@ function defenders(fen: string, target: string): string[] {
 
 export function VisualizationDescriptions({ visualizations, fen }: { visualizations: Visualization[]; fen: string }) {
   const game = useMemo(() => new Chess(fen), [fen]);
-  const graphical = visualizations.filter(v => ['draw_arrow', 'draw_defence_map', 'highlight_square', 'highlight_piece'].includes(v.command))
+  const graphical = visualizations.filter(v => DRAWN_COMMANDS.includes(v.command))
     // Square marks that say the same thing read as one line naming every square.
     .reduce<Visualization[]>((merged, v) => {
-      const same = v.command === 'highlight_square' || v.command === 'highlight_piece'
-        ? merged.find(item => item.command === v.command && item.description === v.description && item.label === v.label) : undefined;
+      const same = SQUARE_MARKS.includes(v.command)
+        ? merged.find(item => item.command === v.command && item.description === v.description) : undefined;
       if (!same) return [...merged, v];
-      const squares = [...new Set([...(same.square ? [same.square] : same.squares ?? []), ...(v.square ? [v.square] : v.squares ?? [])])];
+      const squares = [...new Set([...marked(same), ...marked(v)])];
       return merged.map(item => item === same ? { ...same, square: undefined, squares } : item);
     }, []);
   if (!graphical.length) return null;
@@ -47,8 +51,8 @@ export function VisualizationDescriptions({ visualizations, fen }: { visualizati
   return <ul aria-label="Board annotations" className="board-annotation-text">
     {graphical.map((v, index) => {
       if (v.command === 'draw_arrow') arrow += 1;
-      const label = v.command === 'draw_arrow' ? v.label ?? String(arrow) : v.label;
-      const squares = v.square ? [v.square] : v.squares ?? [];
+      const label = v.command === 'draw_arrow' ? String(arrow) : undefined;
+      const squares = marked(v);
       const kind = v.command === 'draw_arrow' ? annotationKind(v, game, arrow) : null;
       const prefix = label && !v.description.trimStart().startsWith(`${label}.`) ? `${label}. ` : '';
       return <li key={index}>{kind ? `${annotationNames[kind]}: ` : ''}{prefix}{v.description}
@@ -78,7 +82,7 @@ export function BoardVisualizations({ visualizations, orientation, fen }: { visu
     {visualizations.map((v, index) => {
       if (v.command === 'draw_arrow') {
         arrow += 1;
-        const from = point(v.origin); const to = point(v.target); const label = v.label ?? String(arrow);
+        const from = point(v.origin); const to = point(v.target); const label = String(arrow);
         if (!from || !to) return null;
         // Number the arrow near its destination: candidates can share an origin.
         const labelX = from[0] + (to[0] - from[0]) * 0.75;
@@ -87,7 +91,7 @@ export function BoardVisualizations({ visualizations, orientation, fen }: { visu
         return <g key={index} aria-label={`${label}: ${v.description}`}><line x1={from[0]} y1={from[1]} x2={to[0]} y2={to[1]} stroke={`var(--annotation-${kind})`} strokeWidth="1.4" strokeLinecap="round" markerEnd={`url(#${id}-${kind})`} opacity="0.8" /><circle cx={labelX} cy={labelY} r="2.7" fill="var(--ground)" /><text x={labelX} y={labelY} dy="1.3" textAnchor="middle" fontSize="3.8" fill="var(--ink)">{label}</text></g>;
       }
       if (v.command === 'draw_defence_map') {
-        return <g key={index} aria-label={v.description}>{(v.square ? [v.square] : v.squares ?? []).flatMap(square => {
+        return <g key={index} aria-label={v.description}>{marked(v).flatMap(square => {
           const to = point(square);
           if (!to) return [];
           return defenders(fen, square).map(origin => {
@@ -98,8 +102,8 @@ export function BoardVisualizations({ visualizations, orientation, fen }: { visu
           });
         })}</g>;
       }
-      if (['highlight_square', 'highlight_piece'].includes(v.command)) {
-        return <g key={index} aria-label={v.description}>{(v.square ? [v.square] : v.squares ?? []).map(square => {
+      if (SQUARE_MARKS.includes(v.command)) {
+        return <g key={index} aria-label={v.description}>{marked(v).map(square => {
           const p = point(square); if (!p) return null;
           if (v.command === 'highlight_piece') return <g key={square} data-square={square}>
             <circle data-ring="halo" cx={p[0]} cy={p[1]} r="5.2" stroke="var(--board-mark-halo)" strokeWidth="1.6" fill="var(--transparent)" />

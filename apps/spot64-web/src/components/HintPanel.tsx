@@ -52,9 +52,9 @@ export function HintPanel({ playerId, sessionId, fen, disabled = false, onPrevie
   }, [fen, sessionId, playerId, disabled, onPreview]);
   const arrows = (insight: MoveInsight): Visualization[] => {
     const visuals = insight.visualizations.filter(v => v.command !== 'draw_arrow');
-    insight.candidates.slice(0, 3).forEach((candidate, index) => {
+    insight.candidates.slice(0, 3).forEach(candidate => {
       visuals.push({ command: 'draw_arrow', description: candidate.san,
-        origin: candidate.move.slice(0, 2), target: candidate.move.slice(2, 4), label: String(index + 1) });
+        origin: candidate.move.slice(0, 2), target: candidate.move.slice(2, 4) });
     });
     return visuals;
   };

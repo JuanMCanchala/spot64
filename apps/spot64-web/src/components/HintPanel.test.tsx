@@ -84,7 +84,7 @@ describe('HintPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Hint' }));
     await screen.findByText('engine preference');
     expect(request).toHaveBeenLastCalledWith({ player_id: 'p', play_session_id: 's', step: 3 });
-    expect(onPreview).toHaveBeenLastCalledWith(expect.objectContaining({ visualizations: [expect.objectContaining({ label: '1', origin: 'e2', target: 'e4' })] }));
+    expect(onPreview).toHaveBeenLastCalledWith(expect.objectContaining({ visualizations: [expect.objectContaining({ origin: 'e2', target: 'e4' })] }));
     fireEvent.click(screen.getByText('Preview candidate 1'));
     expect(onPreview).toHaveBeenLastCalledWith(expect.objectContaining({ fen: linePosition(fen, ['e2e4'], 1) }));
     fireEvent.click(screen.getByText('Next step'));

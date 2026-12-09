@@ -27,7 +27,7 @@ describe('Board annotation alternatives', () => {
   });
   it('hides graphical decoration and supplies one coordinate-based text equivalent', () => {
     const visualizations: Visualization[] = [
-      { command: 'draw_arrow', description: 'Advance the pawn', origin: 'e2', target: 'e4', label: '1' },
+      { command: 'draw_arrow', description: 'Advance the pawn', origin: 'e2', target: 'e4' },
       { command: 'highlight_piece', description: 'Inspect the pawn', square: 'e2' },
       { command: 'draw_defence_map', description: 'Pawn defenders', square: 'e2' },
     ];
@@ -76,6 +76,13 @@ describe('Board annotation alternatives', () => {
     expect([...container.querySelectorAll('svg line')].map(line => line.getAttribute('stroke'))).toEqual([
       'var(--annotation-best)', 'var(--annotation-alternative)', 'var(--annotation-threat)',
     ]);
+  });
+
+  it('names every square of a highlight_region in its text line', () => {
+    render(<VisualizationDescriptions fen={fen} visualizations={[
+      { command: 'highlight_region', description: 'Highlight central squares', squares: ['d5', 'e5', 'd4', 'e4'] },
+    ]} />);
+    expect(screen.getAllByRole('listitem').map(item => item.textContent)).toEqual(['Highlight central squares (d5, e5, d4, e4)']);
   });
 
   it('does not repeat non-graphical descriptions or expose unrevealed annotations', () => {
