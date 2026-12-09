@@ -996,6 +996,15 @@ def test_saved_replay_checks_the_displayed_summary_and_claim(
             ("Qc8+", "Rc1+"),
         )
     ]
+    for separator, timing in product((", ", " — ", ": "), ("next", "immediately", "at once")):
+        for move, supported in (("White plays Rc1+", False), ("Black plays Qc4", True)):
+            continuations.append(
+                (f"White plays Qc8+. {move}{separator}{timing}.", candidate, supported)
+            )
+    continuations.append(("White plays Qc8+. White plays Rc1+, without a reply.", candidate, False))
+    continuations.append(
+        ("White plays Qc8+. White plays Rc1+ (without a reply).", candidate, False)
+    )
     continuations.append(
         ("White plays Rc1+ to make space. Black continues with Qc4.", candidate, False)
     )

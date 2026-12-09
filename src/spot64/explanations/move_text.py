@@ -63,7 +63,12 @@ _MOVE_ADVERB = rf"(?:{_RELATIVE_ADVERB}|quietly|quickly|calmly|carefully|accurat
 _WHEN = re.compile(rf"\b{_RELATIVE_ADVERB}\b", re.I)
 _ACTOR = re.compile(r"\b(?:white|black)\b", re.I)
 _WHEN_AFTER_MOVE = re.compile(
-    rf"\s+(?P<when>{_RELATIVE_ADVERB})(?=\s*(?:[,;.!?)]|$)|\s+and\b)", re.I
+    rf"(?:\s*[,–—:]\s*|\s+)(?P<when>{_RELATIVE_ADVERB})(?=\s*(?:[,;.!?)]|$)|\s+and\b)", re.I
+)
+# Unknown words after a move can change the instruction. Only drop these
+# neutral endings after checking its stated side, timing and ply.
+_NEUTRAL_ENDING = re.compile(
+    r"\s*(?:(?:to\s+continue|in)\s+(?:this|the)\s+(?:variation|line))?\s*", re.I
 )
 _MODIFIERS = rf"(?:(?:{_MOVE_ADVERB}|{_PLACE}){_SPACE})*"
 _CONTINUATION_VERB = r"(?:repl(?:y|ies|ied)|answer(?:s|ed)?|continu(?:e|es|ed)|respond(?:s|ed)?)"
@@ -248,9 +253,11 @@ class DisplayedLine:
     def supports_moves(self, text: str) -> bool:
         return self._supports_moves(text, range(len(self.plies)))
 
-    def _plies_for_final_actor(self, words: str, possible: set[int]) -> set[int]:
+    def _plies_for_final_actor(
+        self, words: str, possible: set[int], *, complete_clause: bool = False
+    ) -> set[int]:
         if not _ACTOR.search(words):
-            return possible
+            return possible if not complete_clause or _NEUTRAL_ENDING.fullmatch(words) else set()
         # An actor after the notation must also agree with the board.
         if allowed := re.fullmatch(r"\s*,\s*(white|black)\s+allows?\s+mate\s*", words, re.I):
             side = allowed[1].lower() == "white"
@@ -301,7 +308,9 @@ class DisplayedLine:
             )
             actor_gap = _actor_words(text[actor_cursor : token.start()])
             if previous_end is not None and (boundary := _CLAUSE_END.search(actor_gap)):
-                possible = self._plies_for_final_actor(actor_gap[: boundary.start()], possible)
+                possible = self._plies_for_final_actor(
+                    actor_gap[: boundary.start()], possible, complete_clause=True
+                )
                 if not possible:
                     return False
             linked: re.Match[str] | None = _SEQUENCE_GAP.fullmatch(gap) if gap is not None else None
@@ -428,7 +437,12 @@ class DisplayedLine:
             relative = _WHEN.findall(cue_words)
             if _WHEN.fullmatch(intro.strip(", ")):
                 relative.append(intro.strip(", "))
-            if suffix_when := _WHEN_AFTER_MOVE.match(text, ordinal.end() if ordinal else cursor):
+            verified_end = ordinal.end() if ordinal else cursor
+            if token["pawn"] and cursor == pawn_list_end:
+                # The checked list predicate belongs to its final pawn move.
+                verified_end = max(verified_end, ordinal_cursor)
+            if suffix_when := _WHEN_AFTER_MOVE.match(text, verified_end):
+                verified_end = suffix_when.end()
                 relative.append(suffix_when["when"])
             modifiers = " ".join((token["prefix"], cue, token["suffix_asides"]))
             asides = list(_ASIDES.finditer(modifiers))
@@ -437,6 +451,17 @@ class DisplayedLine:
             suffix = text[ordinal.end() if ordinal else cursor :].lstrip()
             if suffix.startswith(("(", "—", "–")) and (aside := _ASIDES.match(suffix)):
                 if not _TOKEN.search(aside[0]):
+                    words_in_aside = aside[0][1:-1].strip()
+                    if not (
+                        _WHEN.fullmatch(words_in_aside)
+                        or _ACTOR.search(words_in_aside)
+                        or re.fullmatch(
+                            r"(?:as expected[!?]?|(?:the )?best-known defen[cs]e)",
+                            words_in_aside,
+                            re.I,
+                        )
+                    ):
+                        return False
                     asides.append(aside)
             for aside in asides:
                 contents = aside[0][1:-1].strip()
@@ -545,11 +570,11 @@ class DisplayedLine:
                 subjects = indices if leading else set()
             possible = indices
             previous_end = cursor
-            actor_cursor = cursor
+            actor_cursor = verified_end
             previous_ordinal_end = ordinal.end() if ordinal else (cursor if positions else None)
         if previous_end is not None:
             tail = _CLAUSE_END.split(_actor_words(text[actor_cursor:]), maxsplit=1)[0]
-            if not self._plies_for_final_actor(tail, possible):
+            if not self._plies_for_final_actor(tail, possible, complete_clause=True):
                 return False
         return not _CUE_PLY.search(text, ordinal_cursor)
 
