@@ -433,6 +433,10 @@ export interface GameMoveReviewRead {
   white_probability: number | null;
   loss: number | null;
   band: ReviewBand | null;
+  /** Win probability of the best move minus the second-best, before this move. Null: no second line. */
+  best_gap?: number | null;
+  /** The best move when every other move loses a lot. Null: unavailable for this analysis. */
+  only_move?: boolean | null;
   is_owner_move: boolean;
   credit?: Record<string, unknown> | null;
   credit_exclusion?: string | null;

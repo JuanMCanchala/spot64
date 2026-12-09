@@ -24,4 +24,15 @@ describe('turning points', () => {
     // 2 swings 22 points; 4 is the opponent's blunder; 5 swings only 14; 7 has no score before it but ends the game.
     expect(reviewTurningPoints(review)).toEqual([2, 3, 4, 6, 7]);
   });
+
+  it('include only-moves by either side, but not unavailable or ordinary moves', () => {
+    const quiet = (ply: number, only_move: boolean | null) => ({ ...move(ply, 'sound', 0.5), only_move });
+    const review = {
+      initial_white_probability: 0.5,
+      moves: [quiet(1, false), quiet(2, true), quiet(3, null), quiet(4, true), quiet(5, false)],
+      key_moments: [],
+      good_moments: [],
+    } as Pick<GameReviewRead, 'initial_white_probability' | 'moves' | 'key_moments' | 'good_moments'>;
+    expect(reviewTurningPoints(review)).toEqual([2, 4, 5]);
+  });
 });
