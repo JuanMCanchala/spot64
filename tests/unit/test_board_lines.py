@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -691,7 +692,10 @@ def test_a_later_mate_names_the_mating_colour_and_move(
     board = chess.Board(fen)
     facts = build_board_lines_facts(
         board,
-        scored_legal_lines(board, EngineAnalysis(raw_result=[{"pv": pv, "score_mate": mate}])),
+        scored_legal_lines(
+            board,
+            EngineAnalysis.from_search(board, raw_result=[{"pv": pv, "score_mate": mate}]),
+        ),
     )
     replay = board.copy()
     for move in pv:
@@ -703,3 +707,42 @@ def test_a_later_mate_names_the_mating_colour_and_move(
     assert expected.split(" plays")[0].endswith(winner)
     assert list(claim.line) == pv
     assert "side to move" not in claim.text
+
+
+_BARE_MOVE = re.compile(r"^\S+ moves the (king|queen|rook|bishop|knight|pawn) to [a-h][1-8]\.$")
+
+
+@pytest.mark.parametrize(
+    ("name", "rank", "expected"),
+    [
+        ("king_pawn", 1, "1.Kd1 is the engine's first choice."),
+        ("king_pawn", 2, "1.Kd2 scores 0.03 pawns less than line 1."),
+        ("king_pawn", 3, "1.Kf1 scores the same as line 1."),
+        ("rook_vs_knight_black", 4, "1...Rb8 scores 0.02 pawns more than line 1."),
+        # Line 1 mates, so the line gives its own score.
+        ("back_rank", 3, "1.Kf1 keeps an advantage of 6.25 pawns."),
+    ],
+)
+def test_a_quiet_move_states_its_score_change_not_its_destination(
+    name: str, rank: int, expected: str
+) -> None:
+    # #43: "1.Kf1 moves the king to f1." only restated the move.
+    explanation = template_board_explanation(_facts(name, 5))
+    assert explanation.claims[rank - 1].text == expected
+
+
+def test_a_losing_quiet_move_names_the_opponent_as_ahead() -> None:
+    entry = POSITIONS["back_rank"]
+    board = chess.Board(entry["fen"])
+    raw = [dict(line) for line in entry["raw_result"]]
+    raw[2]["score_cp"] = -625
+    analysis = EngineAnalysis.from_search(board, config=entry["config"], raw_result=raw)
+    facts = build_board_lines_facts(board, scored_legal_lines(board, analysis)[:5])
+    texts = [claim.text for claim in template_board_explanation(facts).claims]
+    assert "1.Kf1 leaves the opponent ahead by 6.25 pawns." in texts
+
+
+def test_no_recorded_line_only_restates_its_move() -> None:
+    for name in POSITIONS:
+        for claim in template_board_explanation(_facts(name, 5)).claims:
+            assert not _BARE_MOVE.match(claim.text), (name, claim.text)
