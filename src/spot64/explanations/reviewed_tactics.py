@@ -1,8 +1,8 @@
 """Tactical readings for groups whose motif map records forks and loose pieces.
 
 Each reading names the pieces and squares that the displayed moves use. A gain
-counts only when the material lead it creates still stands on the last ply
-that the short explanation may cite.
+counts only when the material lead it creates, counted from the board the player
+sees, still stands on the last ply that the short explanation may cite.
 """
 
 from collections.abc import Callable, Sequence
@@ -23,8 +23,12 @@ def _balance(board: chess.Board, side: chess.Color) -> int:
 
 
 def _kept(boards: Sequence[chess.Board], start: int, end: int, side: chess.Color) -> bool:
-    """Does the side keep at least a minor piece more from `end` to the last displayed ply?"""
-    floor = _balance(boards[start], side) + 2
+    """Does the side keep at least a minor piece more from `end` to the last displayed ply?
+
+    The gain counts from the shown board and from `start`, so neither an earlier
+    trade in the line nor a recapture at `start` reads as a won piece.
+    """
+    floor = max(_balance(boards[0], side), _balance(boards[start], side)) + 2
     return all(_balance(board, side) >= floor for board in boards[end:])
 
 
@@ -90,10 +94,17 @@ def double_attack(boards: Sequence[chess.Board], favoured: chess.Color) -> Evide
             # Only the side the engine favours can show a defence that works.
             # A capture taken back at once is an exchange, not a failed attack.
             # A target that takes the attacker back is a trade, not a defence.
+            # A recapture on the next ply makes it a trade, not a defence.
+            following = reply.following()
             if (
                 reply.move.to_square == at
                 and reply.move.from_square not in targets
                 and not attack.before.is_capture(attack.move)
+                and not (
+                    following
+                    and following.move.to_square == at
+                    and following.before.is_capture(following.move)
+                )
             ):
                 return (
                     reply.index,
@@ -128,31 +139,25 @@ def double_attack(boards: Sequence[chess.Board], favoured: chess.Color) -> Evide
     return None
 
 
-def _cover_lost(boards: Sequence[chess.Board], take: Ply) -> str | None:
-    """Explain how a guarded piece lost its last defender in the displayed line."""
-    target = take.move.to_square
-    owner = take.after.turn
-    for k in range(take.index - 1, 0, -1):
-        earlier = Ply(boards, k)
-        if earlier.before.piece_at(target) != take.before.piece_at(target):
-            return None
-        defenders = earlier.before.attackers(owner, target)
-        if not defenders or earlier.after.attackers(owner, target):
-            continue
-        if earlier.before.turn == owner and earlier.move.from_square in defenders:
-            moved = _name(earlier.after, earlier.move.to_square)
-            return (
-                f"{earlier.san} takes {earlier.side}’s {moved} away from guarding "
-                f"the {_name(take.before, target)} on {square(target)}."
-            )
-        if earlier.before.turn != owner and earlier.before.is_capture(earlier.move):
-            gone = earlier.move.to_square
-            if gone in defenders:
-                return (
-                    f"{earlier.san} removes the {_name(earlier.before, gone)} on {square(gone)}, "
-                    f"which guarded the {_name(take.before, target)} on {square(target)}."
-                )
+def _cover_lost(boards: Sequence[chess.Board], k: int, target: int, name: str) -> str | None:
+    """Name how ply `k` took the last defender away from the piece on `target`."""
+    earlier = Ply(boards, k)
+    piece = earlier.after.piece_at(target)
+    if piece is None or earlier.before.piece_at(target) != piece:
         return None
+    defenders = earlier.before.attackers(piece.color, target)
+    if earlier.before.turn == piece.color and earlier.move.from_square in defenders:
+        moved = _name(earlier.after, earlier.move.to_square)
+        return (
+            f"{earlier.san} takes {earlier.side}’s {moved} away from guarding "
+            f"the {name} on {square(target)}."
+        )
+    gone = earlier.move.to_square
+    if earlier.before.turn != piece.color and gone in defenders:
+        return (
+            f"{earlier.san} removes the {_name(earlier.before, gone)} on {square(gone)}, "
+            f"which guarded the {name} on {square(target)}."
+        )
     return None
 
 
@@ -161,8 +166,16 @@ def loose_piece(boards: Sequence[chess.Board], favoured: chess.Color) -> Evidenc
     for i in range(1, len(boards)):
         take = Ply(boards, i)
         target = take.move.to_square
-        victim = take.before.piece_type_at(target)
-        if take.before.turn != favoured or victim in (None, chess.PAWN, chess.KING):
+        piece = take.before.piece_at(target)
+        if (
+            take.before.turn != favoured
+            or piece is None
+            or piece.piece_type
+            in (
+                chess.PAWN,
+                chess.KING,
+            )
+        ):
             continue
         if take.before.attackers(not favoured, target) or take.after.attackers(
             not favoured, target
@@ -178,11 +191,23 @@ def loose_piece(boards: Sequence[chess.Board], favoured: chess.Color) -> Evidenc
             or not _kept(boards, i - 1, i, favoured)
         ):
             continue
-        name = chess.piece_name(victim)
-        cause = _cover_lost(boards, take)
+
+        def loose(board: chess.Board) -> bool:
+            return board.piece_at(target) == piece and not board.attackers(piece.color, target)
+
+        # The sentence is true from board `k` to the capture: on the shown board,
+        # or after the move that the text names.
+        k = i - 1
+        while k > 0 and loose(boards[k - 1]):
+            k -= 1
+        name = chess.piece_name(piece.piece_type)
         observation = f"{take.opponent}’s {name} on {square(target)} has no defender."
-        if cause:
-            observation = f"{cause} From then on, the {name} has no defender."
+        if k > 0:
+            cause = _cover_lost(boards, k, target, name)
+            if cause:
+                observation = f"{cause} From then on, the {name} has no defender."
+            else:
+                observation = f"After {Ply(boards, k).san}, {observation}"
         return (
             i,
             observation,
@@ -216,11 +241,14 @@ def discovered_check(boards: Sequence[chess.Board], favoured: chess.Color) -> Ev
         if taken := reveal.before.piece_type_at(at):
             steps = f"{reveal.san} takes the {chess.piece_name(taken)} on {square(at)} and moves"
             steps += f" {reveal.side}’s {mover}"
+        # "Must" only when the reply is forced.
+        forced = reveal.after.legal_moves.count() == 1
+        verb = "must answer" if forced else "answers"
         return (
             take.index,
             f"{steps} out of the way, so the "
             f"{_name(reveal.after, behind)} on {square(behind)} gives check.",
-            f"{take.opponent} must answer the check with {answer.san}, and the {mover} "
+            f"{take.opponent} {verb} the check with {answer.san}, and the {mover} "
             f"takes the {chess.piece_name(victim)} on {square(take.move.to_square)} "
             f"with {take.san}.",
         )

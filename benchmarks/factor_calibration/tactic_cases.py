@@ -14,7 +14,8 @@ import chess
 from benchmarks.engines.compat import code_provenance
 from spot64.explanations.group_lines import idea_for_group
 
-from .evaluate_weak_squares import ASSIGNMENTS, check_digest, pinned_text
+from .evaluate_weak_squares import ASSIGNMENTS, INPUT_SHA256, check_digest, pinned_text
+from .record_positions import config_sha256
 
 # Four lines where the idea works, from four games, and one where a defence stops it.
 CASES = {
@@ -36,6 +37,9 @@ def record(dataset: Path) -> dict:
     with closing(sqlite3.connect(uri, uri=True)) as db:
         db.execute("BEGIN")
         check_digest(Path("registry.sqlite"), hashlib.sha256(db.serialize()).hexdigest())
+        (engine,) = (
+            json.loads(config) for (config,) in db.execute("SELECT config FROM engine_settings")
+        )
         for pid, outcome in CASES.items():
             fen, score, uci = db.execute(
                 "SELECT p.fen, e.cp_white, e.pv_uci FROM positions p "
@@ -89,8 +93,18 @@ def record(dataset: Path) -> dict:
                     ],
                 }
             )
+    # The same input, engine and configuration digests as the coverage replay.
+    config = {
+        "inputs_sha256": {path.as_posix(): digest for path, digest in INPUT_SHA256.items()},
+        "engine": engine,
+        "network_sha256": None,
+        "evidence_plies": 12,
+    }
     output = Path(__file__).with_name("group-tactic-cases.json")
-    return {"provenance": code_provenance(output), "cases": cases}
+    return {
+        "provenance": {**code_provenance(output), **config, "config_sha256": config_sha256(config)},
+        "cases": cases,
+    }
 
 
 def main() -> None:
