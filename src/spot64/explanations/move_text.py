@@ -79,6 +79,21 @@ _WHEN_AFTER_MOVE = re.compile(
 _NEUTRAL_ENDING = re.compile(
     r"\s*(?:(?:to\s+continue|in)\s+(?:this|the)\s+(?:variation|line))?\s*", re.I
 )
+# A plain predicate ("develops the knight", "is checkmate") describes the
+# move. These words can change who plays it, when, or whether it is played.
+_QUALIFIER = re.compile(
+    r"\b(?:before|after|then|next|later|earlier|again|instead|without|unless|if|only|"
+    r"when(?:ever)?|until|once|repl(?:y|ies|ied)|answer\w*|respon\w*|continu\w*|follow\w*|"
+    r"preced\w*|moves?|ply|plies|turns?|lines?|variations?|immediately|directly|"
+    r"afterwards?|previously|beforehand|subsequently|eventually|soon|never|not|no|"
+    r"can|could|would|might|may|must|should|shall|will|plays?|played|playing|"
+    r"wins?|won|loses?|lost|draws?|drawn|threat\w*)\b|n['’]t\b|[\d()\[\]{}—–:+#=@]",
+    re.I,
+)
+_PLAIN_PREDICATE = re.compile(r"\s+[a-z][a-z'’ -]*?\s*", re.I)
+# "g4 opens the door and Qh4# is checkmate": the predicate ends at "and".
+_PLAIN_CLAUSE_END = re.compile(r"[.!?;\n]|,?\s+and\s+", re.I)
+_PLAIN_LINK = re.compile(r"(?P<predicate>\s+[^,]*?)\s*,?\s+and\s+", re.I)
 _MODIFIERS = rf"(?:(?:{_MOVE_ADVERB}|{_PLACE}){_SPACE})*"
 _CONTINUATION_VERB = r"(?:repl(?:y|ies|ied)|answer(?:s|ed)?|continu(?:e|es|ed)|respond(?:s|ed)?)"
 _BETWEEN = rf"{_SPACE}{_MODIFIERS}"
@@ -169,6 +184,18 @@ _MENTION = re.compile(
 def without_verified_check_notes(text: str) -> str:
     """A check attached to a verified move does not describe the final board."""
     return _ANNOTATED_CHECK.sub(r"\g<move>", text)
+
+
+def _neutral_ending(words: str) -> bool:
+    """Accept a known neutral ending or a plain predicate without qualifiers."""
+    return bool(
+        _NEUTRAL_ENDING.fullmatch(words)
+        or (
+            _PLAIN_PREDICATE.fullmatch(words)
+            and not _QUALIFIER.search(words)
+            and not _CUE_PLY.search(words)
+        )
+    )
 
 
 def _without_neutral_asides(text: str) -> str:
@@ -264,7 +291,7 @@ class DisplayedLine:
         self, words: str, possible: set[int], *, complete_clause: bool = False
     ) -> set[int]:
         if not _ACTOR.search(words):
-            return possible if not complete_clause or _NEUTRAL_ENDING.fullmatch(words) else set()
+            return possible if not complete_clause or _neutral_ending(words) else set()
         # An actor after the notation must also agree with the board.
         if allowed := re.fullmatch(r"\s*,\s*(white|black)\s+allows?\s+mate\s*", words, re.I):
             side = allowed[1].lower() == "white"
@@ -372,6 +399,13 @@ class DisplayedLine:
                         _STATED_PLY.match(text, subject_end)
                         or _EVENT_TIME.match(predicate)
                         or _PAWN_STATEMENT.match(predicate)
+                        # One pawn move with a plain predicate: "e4 claims
+                        # the centre". The board still verifies the move.
+                        or (
+                            starts_move
+                            and subject_end == cursor
+                            and _neutral_ending(" " + _PLAIN_CLAUSE_END.split(predicate, 1)[0])
+                        )
                     ):
                         return False
                     pawn_list_end = subject_end
@@ -522,6 +556,15 @@ class DisplayedLine:
                 )
             ):
                 indices.intersection_update(i + 1 for i in possible)
+            elif (
+                same_statement
+                and gap is not None
+                and (plain := _PLAIN_LINK.fullmatch(gap))
+                and _neutral_ending(plain["predicate"])
+            ):
+                # "g4 opens the door and Qh4# is checkmate" joins two
+                # descriptions. Read them in playback order.
+                indices = {i for i in indices if any(i > j for j in possible)}
             elif same_statement:
                 # Only independently labelled plies may share a sentence
                 # without an understood link, e.g. "Qc4 is second, Qc8+ is

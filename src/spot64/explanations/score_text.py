@@ -97,6 +97,10 @@ _MATE_SENTENCE = re.compile(
     + rf"(?:[-\s]+(?:in|after)[-\s]+(?P<mate>{_COUNT})(?:\s+moves?)?)?"
     r"(?:\s+(?P<relation>for|by|against)\s+(?P<side>white|black))?"
 )
+_MOVE_MATES = re.compile(
+    r"(?P<move>\S+)\s+(?:(?:is|gives|delivers)\s+(?:a\s+)?(?:check)?mate|(?:check)?mates)",
+    re.IGNORECASE,
+)
 EVALUATION = re.compile(
     r"(?<![\w.])(?P<value>[+\-−–]?\d+(?:\.\d+)?)\s*-?\s*"
     r"(?P<unit>pawns?|points?|centipawns?|cp)\b"
@@ -140,7 +144,25 @@ def _supports_mate_sentence(
             return False
         if displayed.is_move(opening[1]) or opening[1].lower() == "that":
             sentence = sentence[opening.end() :]
+    if _supports_mate_clause(sentence, mate, learner_white, displayed):
+        return True
+    # "You played g4, and Qh4# is checkmate": each joined clause must hold.
+    clauses = re.split(r",?\s+and\s+", sentence, flags=re.IGNORECASE)
+    return len(clauses) > 1 and all(
+        _supports_mate_clause(clause, mate, learner_white, displayed) for clause in clauses
+    )
+
+
+def _supports_mate_clause(
+    sentence: str,
+    mate: int | None,
+    learner_white: bool,
+    displayed: DisplayedLine,
+) -> bool:
     words = sentence.lower()
+    if final := _MOVE_MATES.fullmatch(sentence):
+        # The named move must be the last move shown, and it must mate.
+        return displayed.at_ply(final["move"], -1) and displayed.end.is_checkmate()
     line_end = displayed.end
     if result := _LINE_RESULT.fullmatch(words):
         if result["side"] and (result["side"] == "white") != line_end.turn:
