@@ -11,7 +11,7 @@ const COLOURS: [title: string, tokens: string[]][] = [
   ['Actions and states', ['--primary', '--primary-top', '--primary-bottom', '--primary-edge', '--primary-ink', '--selected', '--selected-ink', '--accent', '--success', '--danger', '--transparent']],
   ['On wood and felt', ['--wood-ink', '--wood-muted', '--wood-line', '--wood-button-top', '--wood-button-bottom', '--wood-edge', '--wood-sheen']],
   ['Meters', ['--meter-unlit', '--meter-good', '--meter-fair', '--meter-low']],
-  ['Board', ['--board-light', '--board-dark', '--board-selection', '--board-checkerboard', '--board-frame', '--board-mark', '--board-mark-edge', '--board-select', '--frame-light', '--frame-side', '--frame-shade', '--frame-edge', '--board-mark-mistake', '--board-dest', '--board-dest-halo', '--board-check', '--board-premove', '--piece-lift', '--annotation-best', '--annotation-threat', '--annotation-alternative']],
+  ['Board', ['--board-light', '--board-dark', '--board-selection', '--board-checkerboard', '--board-frame', '--board-mark', '--board-mark-halo', '--board-mark-ring', '--board-mark-edge', '--board-select', '--frame-light', '--frame-side', '--frame-shade', '--frame-edge', '--board-mark-mistake', '--board-dest', '--board-dest-halo', '--board-check', '--board-premove', '--piece-lift', '--annotation-best', '--annotation-threat', '--annotation-alternative']],
   ['Light and shade', ['--edge-light', '--edge-shadow', '--wood-shade', '--scrim', '--page-vignette']],
 ];
 const TEXTURES = ['--tex-walnut', '--tex-walnut-tall', '--tex-maple', '--tex-mahogany', '--tex-grain', '--mark-check'];

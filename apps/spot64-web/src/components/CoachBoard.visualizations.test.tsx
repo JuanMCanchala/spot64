@@ -19,7 +19,7 @@ describe('board visualizations', () => {
     expect(screen.getByLabelText('1: First')).toBeTruthy();
     expect(screen.getByLabelText('2: Second')).toBeTruthy();
     expect(container.querySelectorAll('line')).toHaveLength(2);
-    expect(container.querySelectorAll('rect')).toHaveLength(1);
+    expect(container.querySelectorAll('[data-square] > rect[fill="var(--board-mark)"]')).toHaveLength(1);
     expect(screen.getByLabelText('Piece').querySelector('circle')).toBeTruthy();
   });
   it('draws friendly defenders with orientation-correct coordinates', () => {

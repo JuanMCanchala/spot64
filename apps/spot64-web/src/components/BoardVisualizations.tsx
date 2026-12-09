@@ -101,9 +101,22 @@ export function BoardVisualizations({ visualizations, orientation, fen }: { visu
       if (['highlight_square', 'highlight_piece'].includes(v.command)) {
         return <g key={index} aria-label={v.description}>{(v.square ? [v.square] : v.squares ?? []).map(square => {
           const p = point(square); if (!p) return null;
-          return v.command === 'highlight_piece'
-            ? <circle key={square} cx={p[0]} cy={p[1]} r="5.2" stroke="var(--mark-ink)" strokeWidth="1" fill="var(--transparent)" />
-            : <rect key={square} x={p[0] - 6.25} y={p[1] - 6.25} width="12.5" height="12.5" fill="var(--board-mark)" />;
+          if (v.command === 'highlight_piece') return <g key={square} data-square={square}>
+            <circle data-ring="halo" cx={p[0]} cy={p[1]} r="5.2" stroke="var(--board-mark-halo)" strokeWidth="1.6" fill="var(--transparent)" />
+            <circle data-ring="ring" cx={p[0]} cy={p[1]} r="5.2" stroke="var(--board-mark-ring)" strokeWidth="0.8" fill="var(--transparent)" />
+          </g>;
+          // The rings match the last-move square's: 2 px of light ring at the edge, then 2 px of dark ring, at any board size.
+          // Each stroke is centred on the square's edge, so the clip keeps only its inner half.
+          const clip = `${id}-${index}-${square}`;
+          const box = { x: p[0] - 6.25, y: p[1] - 6.25, width: 12.5, height: 12.5 };
+          return <g key={square} data-square={square}>
+            <clipPath id={clip}><rect {...box} /></clipPath>
+            <rect {...box} fill="var(--board-mark)" />
+            <g clipPath={`url(#${clip})`} fill="var(--transparent)">
+              <rect data-ring="ring" {...box} stroke="var(--board-mark-ring)" strokeWidth="8" vectorEffect="non-scaling-stroke" />
+              <rect data-ring="halo" {...box} stroke="var(--board-mark-halo)" strokeWidth="4" vectorEffect="non-scaling-stroke" />
+            </g>
+          </g>;
         })}</g>;
       }
       return null;

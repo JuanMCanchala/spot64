@@ -120,7 +120,10 @@
   --frame-side: rgba(20, 8, 0, .28);
   --frame-shade: rgba(20, 8, 0, .38);
   --frame-edge: rgba(20, 8, 0, .18);
-  --board-mark: rgba(206, 112, 30, .34);
+  --board-mark: rgba(206, 112, 30, .42);
+  /* A mark's two solid rings: the light ring stands out on dark squares, the dark ring on light ones (boardMarkContrast.test.ts). */
+  --board-mark-halo: #fbf2d8;
+  --board-mark-ring: #2a1407;
   --board-mark-edge: rgba(150, 66, 10, .42);
   --board-select: rgba(226, 150, 50, .50);
   --board-mark-mistake: rgba(176, 38, 24, .55);
