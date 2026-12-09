@@ -13,6 +13,14 @@ interface Props {
   onPreview: (moves: string[] | null, marks?: Visualization[]) => void;
 }
 
+// One moves array per branch, so a render does not rebuild the example and restart its timer.
+const branchMoves = new WeakMap<ReviewBranchRead, string[]>();
+function movesOf(line: ReviewBranchRead): string[] {
+  let moves = branchMoves.get(line);
+  if (!moves) { moves = line.moves.map(step => step.uci); branchMoves.set(line, moves); }
+  return moves;
+}
+
 export function ReviewMoveExplanation({ gameId, move, preview, onPreview }: Props) {
   const [result, setResult] = useState<ReviewComparisonRead | null>();
   const [loading, setLoading] = useState(false);
@@ -36,7 +44,7 @@ export function ReviewMoveExplanation({ gameId, move, preview, onPreview }: Prop
   const branch = (title: string, line: ReviewBranchRead) => <div role="group" aria-label={title}>
     <h4>{title} · {number}{black ? '…' : '.'} {line.moves[0].san}</h4>
     <p>{line.explanation}</p>
-    <LinePlayback fen={move.source_fen} moves={line.moves.map(step => step.uci)} explanation={line.explanation} label={title}
+    <LinePlayback fen={move.source_fen} moves={movesOf(line)} explanation={line.explanation} label={title}
       active={playing === title && preview !== null}
       onFrame={frame => { setPlaying(title); onPreview(frame.moves, frame.marks); }} />
     <details><summary>Show moves on the board</summary>

@@ -1,4 +1,4 @@
-import { useId, useState, type KeyboardEvent } from 'react';
+import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import { Chess } from 'chess.js';
 import type { PositionExplanationClaim, Visualization } from '../api/types';
 import type { Engine } from './useEngine';
@@ -74,7 +74,13 @@ export function EnginePane({ engine, fen, onPlay, onPreview, selectedClaim }: Pr
   const selected = claims.find(claim => claim === selectedClaim);
   // Opening a long row can put another claim under a stationary pointer.
   const highlight = selected ?? claims.find(claim => claim === hovered);
-  const restorePreview = () => onPreview(selected?.moves ?? null, selected);
+  // The step an example of the selected claim shows: leaving the lines returns to it, not to the claim's end.
+  const example = useRef<{ claim: PositionExplanationClaim; moves: string[]; marks: Visualization[] } | null>(null);
+  const restorePreview = () => {
+    const shown = example.current?.claim === selected ? example.current : null;
+    if (shown) onPreview(shown.moves, selected, shown.marks);
+    else onPreview(selected?.moves ?? null, selected);
+  };
   const cites = (index: number, move: number) =>
     highlight !== undefined && highlight.line_id === engineLineId(index) && move < highlight.moves.length;
   const result = explanation.state === 'ready' ? explanation.result : null;
@@ -142,6 +148,7 @@ export function EnginePane({ engine, fen, onPlay, onPreview, selectedClaim }: Pr
               const label = `Line ${candidate.rank} · ${candidate.moves[0].san}`;
               const select = () => {
                 const next = selected === claim ? undefined : claim;
+                example.current = null;
                 onPreview(next?.moves ?? null, next);
                 if (next && claim.moves.length > 1 && !open.includes(row)) {
                   setOpened({ of: fen, lines: [...open, row] });
@@ -157,7 +164,10 @@ export function EnginePane({ engine, fen, onPlay, onPreview, selectedClaim }: Pr
                   <span>{claim.text}</span>
                 </button>
                 {selected === claim && <LinePlayback fen={fen} moves={claim.moves} explanation={claim.text} label={label}
-                  active onFrame={frame => onPreview(frame.moves, claim, frame.marks)} />}
+                  active onFrame={frame => {
+                    example.current = { claim, moves: frame.moves, marks: frame.marks };
+                    onPreview(frame.moves, claim, frame.marks);
+                  }} />}
               </li>;
             })}
           </ol>

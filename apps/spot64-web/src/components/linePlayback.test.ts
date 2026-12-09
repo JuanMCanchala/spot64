@@ -53,3 +53,13 @@ describe('namedSquares', () => {
     expect(namedSquares('Qd4 defends e5; e5 is safe. Not h9 or e55.')).toEqual(['d4', 'e5']);
   });
 });
+
+describe('playbackFrames with a pin', () => {
+  it('does not say that a pinned bishop defends', () => {
+    // The rook on e8 pins Be2 to the king on e1, so the bishop cannot recapture on f3.
+    const frames = playbackFrames('4r2k/8/8/8/8/5N2/8/4KB2 w - - 0 1', ['f1e2'], 'Be2 defends the knight on f3.');
+    expect(frames[1].san).toBe('Be2');
+    expect(frames[1].focus).toEqual([]);
+    expect(frames[1].marks).toEqual([]);
+  });
+});

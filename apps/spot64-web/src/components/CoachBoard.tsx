@@ -112,7 +112,7 @@ export function CoachBoard({ fen, pgn, orientation = 'white', disabled = false, 
   const ended = useRef(gameEnded);
   const submittedMove = useRef(false);
   const [ready, setReady] = useState(false);
-  const [animation, setAnimation] = useState<{ fen: string; step: number; marks: Visualization[] } | null>(null);
+  const [animation, setAnimation] = useState<{ line: number; fen: string; step: number; marks: Visualization[] } | null>(null);
   const animationFen = animation?.fen;
   const animationRef = useRef<string | undefined>(undefined);
   animationRef.current = animationFen;
@@ -426,9 +426,9 @@ export function CoachBoard({ fen, pgn, orientation = 'white', disabled = false, 
       || !DRAWN_COMMANDS.includes(visualization.command)).map((visualization, index) => <div key={index}>
       <p className="board-visualization-description">{visualization.description}</p>
       {visualization.command === 'animate_line' && visualization.moves?.length ? <LinePlayback fen={lineStart} moves={visualization.moves}
-        explanation={visualization.description} label={visualization.description} markMove active={animation !== null}
-        onFrame={frame => setAnimation({ fen: frame.fen, step: frame.step, marks: frame.marks })} /> : null}
-      {visualization.command === 'animate_line' && animation && <button type="button" onClick={() => setAnimation(null)}>Return to original position</button>}
+        explanation={visualization.description} label={visualization.description} markMove active={animation?.line === index}
+        onFrame={frame => setAnimation({ line: index, fen: frame.fen, step: frame.step, marks: frame.marks })} /> : null}
+      {visualization.command === 'animate_line' && animation?.line === index && <button type="button" onClick={() => setAnimation(null)}>Return to original position</button>}
     </div>)}
     {showMoves && <ol aria-label="Moves" data-testid={`${testId}-san-move-list`} className="coach-board__moves">
       {controlled && <li><button type="button" aria-current={selectedPly === 0 ? 'step' : undefined}

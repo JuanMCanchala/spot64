@@ -27,6 +27,17 @@ export function namedSquares(text: string): string[] {
   return [...new Set(text.match(SQUARE) ?? [])];
 }
 
+/** True when the piece on `origin` can legally take on `target`: a pinned piece cannot. */
+function canLegallyTake(position: Chess, origin: Square, target: Square): boolean {
+  const probe = new Chess(position.fen());
+  const piece = probe.remove(origin);
+  if (!piece) return false;
+  probe.remove(target);
+  probe.put(piece, target);
+  const king = probe.board().flat().find(item => item?.type === 'k' && item.color === piece.color);
+  return !!king && !probe.isAttacked(king.square, piece.color === 'w' ? 'b' : 'w');
+}
+
 function relations(before: Chess, after: Chess, from: Square, to: Square, named: Set<string>): PlaybackFocus[] {
   const mover = after.get(to);
   if (!mover) return [];
@@ -34,6 +45,8 @@ function relations(before: Chess, after: Chess, from: Square, to: Square, named:
   for (const piece of after.board().flat()) {
     if (!piece || piece.square === to || piece.type === 'k' || !named.has(piece.square)) continue;
     if (!after.attackers(piece.square, mover.color).includes(to)) continue;
+    // Only a piece that can legally take there defends or attacks it; a pinned piece does neither.
+    if (!canLegallyTake(after, to, piece.square)) continue;
     // A relation the piece already had from its origin is not news.
     if (before.attackers(piece.square, mover.color).includes(from)) continue;
     const relation = piece.color === mover.color ? 'defends' : 'attacks';

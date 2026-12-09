@@ -31,7 +31,11 @@ const BAR_ROOM = 220;
 function bringBoardIntoView(from: HTMLElement | null) {
   // On a phone the board sits above the explanation; show it, and the fixed bar keeps the words beside it.
   if (!from || !window.matchMedia?.('(max-width: 959px)').matches) return;
-  const board = from.closest('main, [role="main"], body')?.querySelector<HTMLElement>('.coach-board__frame');
+  // The board this example drives is the one nearest to it: walk up to the first container that holds a board.
+  let board: HTMLElement | null = null;
+  for (let node = from.parentElement; node && !board; node = node.parentElement) {
+    board = node.querySelector<HTMLElement>('.coach-board__frame');
+  }
   if (!board || typeof board.scrollIntoView !== 'function') return;
   const box = board.getBoundingClientRect();
   const header = document.querySelector<HTMLElement>('.app-header');
@@ -74,7 +78,7 @@ export function LinePlayback({ fen, moves, explanation = '', label, markMove = f
     setPlaying(false);
   }, [active]);
   useEffect(() => {
-    if (!playing || step === null) return;
+    if (!playing || step === null || !active) return;
     const timer = window.setTimeout(() => {
       const next = step + 1;
       if (next > last) { setPlaying(false); return; }
@@ -84,7 +88,7 @@ export function LinePlayback({ fen, moves, explanation = '', label, markMove = f
       if (frames[next].focus.length || next === last) setPlaying(false);
     }, step === 0 ? PLAYBACK_START_MS : PLAYBACK_STEP_MS);
     return () => window.clearTimeout(timer);
-  }, [playing, step, frames, last]);
+  }, [playing, step, frames, last, active]);
 
   if (last === 0) return null;
   const shown = active && step !== null ? frames[step] : null;
@@ -103,6 +107,7 @@ export function LinePlayback({ fen, moves, explanation = '', label, markMove = f
         <Button variant={playing ? 'secondary' : 'primary'} onClick={() => {
           if (playing) { setPlaying(false); return; }
           if (shown === null || shown.step === last) go(0);
+          else bringBoardIntoView(root.current);
           setPlaying(true);
         }}>{toggle}</Button>
         <Button disabled={!shown || shown.step === 0} onClick={() => { setPlaying(false); go(shown!.step - 1); }}>Previous move</Button>

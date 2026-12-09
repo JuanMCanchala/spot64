@@ -77,6 +77,30 @@ describe('LinePlayback', () => {
     expect(button('Play example')).toBeTruthy();
   });
 
+  it('on a phone, brings into view the board nearest to the example, also on Continue', () => {
+    vi.stubGlobal('scrollBy', vi.fn());
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 959px)', media: query,
+      onchange: null, addListener: vi.fn(), removeListener: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn() }));
+    const scrolled: Element[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) { scrolled.push(this); };
+    // Two boards on one page, as in Review with a key-moment lesson open: the example drives the second.
+    render(<main>
+      <section><div className="coach-board__frame" data-testid="review-board" /></section>
+      <section><div className="coach-board__frame" data-testid="lesson-board" />
+        <div><LinePlayback fen={FEN} moves={MOVES} label="Line 1" active onFrame={vi.fn()} /></div></section>
+    </main>);
+    const lesson = screen.getByTestId('lesson-board');
+    // jsdom lays nothing out: every box is at 0, so each step counts as out of view.
+    lesson.getBoundingClientRect = () => ({ top: -500, bottom: -100, left: 0, right: 0, width: 0, height: 400, x: 0, y: -500, toJSON: () => ({}) });
+    fireEvent.click(button('Next move'));
+    expect(scrolled).toEqual([lesson]);
+    fireEvent.click(button('Continue'));
+    expect(scrolled).toEqual([lesson, lesson]);
+    Element.prototype.scrollIntoView = original;
+    vi.unstubAllGlobals();
+  });
+
   it('opens at a preview step and shows nothing for a line without moves', () => {
     const onFrame = vi.fn();
     const { rerender } = render(<LinePlayback fen={FEN} moves={MOVES} label="Line 1" initialStep={1} active onFrame={onFrame} />);
