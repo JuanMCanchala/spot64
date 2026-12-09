@@ -25,13 +25,22 @@ interface Props {
   onFrame: (frame: PlaybackFrame) => void;
 }
 
+/** Room the example's own bar and the phone's bottom bar take at the foot of the window. */
+const BAR_ROOM = 220;
+
 function bringBoardIntoView(from: HTMLElement | null) {
   // On a phone the board sits above the explanation; show it, and the fixed bar keeps the words beside it.
   if (!from || !window.matchMedia?.('(max-width: 959px)').matches) return;
   const board = from.closest('main, [role="main"], body')?.querySelector<HTMLElement>('.coach-board__frame');
   if (!board || typeof board.scrollIntoView !== 'function') return;
   const box = board.getBoundingClientRect();
-  if (box.top < 0 || box.bottom > window.innerHeight) board.scrollIntoView({ block: 'start' });
+  const header = document.querySelector<HTMLElement>('.app-header');
+  // A phone's board page keeps its header at the top of the window; the board goes just below it.
+  const top = header && getComputedStyle(header).position === 'sticky' ? header.getBoundingClientRect().bottom : 0;
+  if (box.top >= top && box.bottom <= window.innerHeight - BAR_ROOM) return;
+  board.scrollIntoView({ block: 'start' });
+  const hidden = top - board.getBoundingClientRect().top;
+  if (hidden > 0) window.scrollBy(0, -hidden);
 }
 
 /** Start, pause, step through and replay an example line beside the words that explain it. */
@@ -46,7 +55,7 @@ export function LinePlayback({ fen, moves, explanation = '', label, markMove = f
   const opened = useRef(false);
 
   const go = (next: number) => {
-    if (step === null) bringBoardIntoView(root.current);
+    bringBoardIntoView(root.current);
     setStep(next);
     emit.current(frames[next]);
   };
@@ -55,6 +64,7 @@ export function LinePlayback({ fen, moves, explanation = '', label, markMove = f
     if (opened.current || initialStep === undefined || !active) return;
     opened.current = true;
     const start = Math.min(initialStep, last);
+    bringBoardIntoView(root.current);
     setStep(start);
     emit.current(frames[start]);
   }, [initialStep, active, last, frames]);
