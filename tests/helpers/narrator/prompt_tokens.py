@@ -51,7 +51,9 @@ def board_requests(count: int = 3, voice: NarratorVoice = "coach") -> dict[str, 
     out = {}
     for name, entry in raw["positions"].items():
         board = chess.Board(entry["fen"])
-        analysis = EngineAnalysis(config=entry["config"], raw_result=entry["raw_result"])
+        analysis = EngineAnalysis.from_search(
+            board, config=entry["config"], raw_result=entry["raw_result"]
+        )
         lines = scored_legal_lines(board, analysis)[:count]
         out[name] = board_lines_request(build_board_lines_facts(board, lines), voice)
     return out

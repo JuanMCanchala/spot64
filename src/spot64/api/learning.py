@@ -169,7 +169,11 @@ def _objective_analysis_for_lesson(
 
 
 def _reverify_persisted_lesson(
-    opportunity: PersistedLessonOpportunity, db: Session, *, allow_fallback: bool
+    opportunity: PersistedLessonOpportunity,
+    db: Session,
+    *,
+    allow_fallback: bool,
+    for_display: bool = False,
 ) -> tuple[LessonSpec | None, bool]:
     used_fallback = False
     spec = read_stored_lesson(opportunity, db)
@@ -198,6 +202,9 @@ def _reverify_persisted_lesson(
     verified_spec = spec.model_dump(mode="json")
     if verified_spec != opportunity.lesson_spec:
         opportunity.lesson_spec = verified_spec
+    # Validate the final player response, including any regenerated hint drawings.
+    if for_display:
+        return visible_game_lesson(opportunity, db), used_fallback
     return spec, used_fallback
 
 
@@ -461,6 +468,7 @@ def get_training_session(
                 opportunity,
                 db,
                 allow_fallback=fallbacks_remaining > 0,
+                for_display=True,
             )
             if used_fallback:
                 fallbacks_remaining -= 1

@@ -177,6 +177,14 @@ def test_rendered_claims_keep_their_contract_fields() -> None:
     assert explanation.claims[0].evidence_ref == evidence_id
 
 
+def test_score_only_claim_requires_the_saved_decision_board() -> None:
+    context, ref = _context()
+    wrong = dataclasses.replace(context, fen=chess.STARTING_FEN)
+    claim = GeneratedExplanation(claims=(_claim("The evaluation was {eval_before}.", ref),))
+    with pytest.raises(GroundedExplanationValidationError, match="starting position"):
+        validate_generated_explanation(claim, wrong)
+
+
 @pytest.mark.parametrize(
     ("supplied", "expected"),
     [
@@ -319,6 +327,8 @@ def _fuzzed_position(rng: random.Random) -> tuple[Diagnosis, Evidence, str] | No
         "after_fen": after.fen(),
         "best_move": best.uci(),
         "fast_line": fast_line,
+        "fast_analysis_id": "fast_fuzz",
+        "focused_analysis_id": "ea_fuzz",
         "fast_score_cp": rng.randrange(-900, 900),
         "reply_score_cp": rng.randrange(-900, 900),
         "swing_cp": rng.randrange(0, 900),

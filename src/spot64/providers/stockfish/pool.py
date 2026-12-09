@@ -272,7 +272,7 @@ class PooledStockfishAdapter:
         assert self._engine is not None
         engine = self._engine
         await engine.configure(full_strength_options(engine, self.config.threads))
-        board = fen if isinstance(fen, chess.Board) else chess.Board(fen)
+        board = fen.copy() if isinstance(fen, chess.Board) else chess.Board(fen)
         limit = search_limit(nodes, depth, time_ms, node_scale=self.config.node_scale)
         raw_result = await search(
             engine,
@@ -292,7 +292,7 @@ class PooledStockfishAdapter:
             multipv=multipv,
         )
 
-        return EngineAnalysis(position_id=None, config=config_dict, raw_result=raw_result)
+        return EngineAnalysis.from_search(board, config=config_dict, raw_result=raw_result)
 
 
 class EnginePool:

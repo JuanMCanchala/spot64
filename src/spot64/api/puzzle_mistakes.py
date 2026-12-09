@@ -233,7 +233,9 @@ def start_puzzle_mistake(
     # Admission checks pin a usable source analysis first, preventing the helper
     # from choosing a newer analysis or searching when its stored proof is gone.
     analysis_id = opportunity.verification_analysis_id
-    spec, _ = _reverify_persisted_lesson(opportunity, session, allow_fallback=False)
+    spec, _ = _reverify_persisted_lesson(
+        opportunity, session, allow_fallback=False, for_display=True
+    )
     session.add(opportunity)
     if (
         spec is None

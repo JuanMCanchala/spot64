@@ -1,10 +1,16 @@
+import hashlib
+import json
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, ConfigDict
+import chess
+from chess_lesson_spec import Explanation
+from pydantic import BaseModel, ConfigDict, PrivateAttr
 from sqlalchemy import UniqueConstraint
 from sqlmodel import JSON, Field, SQLModel
+
+from spot64.chess.variants import VariantName, board_variant
 
 
 class EngineAnalysisConfig(BaseModel):
@@ -60,6 +66,26 @@ class EngineAnalysis(SQLModel, table=True):
     # and "multipv" (see ``EngineLine``). Absent keys mean "not reported".
     raw_result: list[dict[str, Any]] = Field(default_factory=list, sa_type=JSON)
 
+    # Fresh searches carry their root until persistence supplies the Position link.
+    _search_root: tuple[str, VariantName] | None = PrivateAttr(default=None)
+
+    @classmethod
+    def from_search(
+        cls,
+        board: chess.Board,
+        *,
+        raw_result: list[dict[str, Any]],
+        config: dict[str, Any] | None = None,
+    ) -> "EngineAnalysis":
+        analysis = cls(config=config or {}, raw_result=raw_result)
+        analysis._search_root = board.fen(), board_variant(board)
+        return analysis
+
+    @property
+    def search_root(self) -> tuple[str, VariantName] | None:
+        # SQLAlchemy loads saved rows without initializing Pydantic private attributes.
+        return self._search_root if self.__pydantic_private__ else None
+
     def lines(self) -> list[EngineLine]:
         return [EngineLine.model_validate(line) for line in self.raw_result]
 
@@ -79,6 +105,18 @@ class PersistedDiagnosis(BaseModel):
     confidence: float
 
 
+def explanation_digest(explanation: Explanation | None) -> str | None:
+    """Fingerprint the text and cited lines the server accepted for a saved lesson."""
+    if explanation is None:
+        return None
+    accepted = {
+        "text": explanation.text,
+        "claims": [[c.text, c.evidence_ref, list(c.line)] for c in explanation.claims],
+    }
+    canonical = json.dumps(accepted, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
 class PersistedLessonOpportunity(SQLModel, table=True):
     id: UUID = Field(default_factory=uuid4, primary_key=True)
     game_id: UUID = Field(foreign_key="game.id", index=True)
@@ -89,6 +127,9 @@ class PersistedLessonOpportunity(SQLModel, table=True):
     verification_status: str = Field(default="unverified", index=True)
     verification_analysis_id: UUID | None = Field(default=None, index=True)
     verification_error: str | None = None
+    # SHA-256 of the explanation text and claims the server accepted when it
+    # saved this lesson. Older rows and edited text get the strict text check.
+    explanation_digest: str | None = None
 
 
 class GameMoveReview(SQLModel, table=True):

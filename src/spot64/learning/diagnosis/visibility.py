@@ -8,6 +8,7 @@ from sqlmodel import Session
 
 from spot64.chess.analysis.models import PersistedLessonOpportunity
 from spot64.chess.analysis.stored_lesson import read_stored_lesson
+from spot64.explanations.citations import check_saved_replays
 from spot64.learning.diagnosis.trust import TRUSTED_CODES
 from spot64.learning.evidence.composer import hanging_piece_proof
 from spot64.learning.evidence.models import Evidence
@@ -74,4 +75,5 @@ def visible_game_lesson(
             return None
     # Parse made a detached copy: old rows and evidence remain unchanged.
     spec.diagnosis.secondary = []
+    check_saved_replays(spec, opportunity, proof_evidence, session)
     return spec

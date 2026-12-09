@@ -62,7 +62,7 @@ async def test_both_screens_show_the_verified_reason_for_each_group(
         "assessment",
         AsyncMock(return_value=Assessment("assigned", case["cp_white"], group=row["group"])),
     )
-    analysis = EngineAnalysis(raw_result=[{"pv": list(line), "score_cp": score}])
+    analysis = EngineAnalysis.from_search(board, raw_result=[{"pv": list(line), "score_cp": score}])
     facts = build_board_lines_facts(board, scored_legal_lines(board, analysis))
     resolved = await resolve_board_lines_explanation(facts)
     lead = resolved.explanation.claims[0]

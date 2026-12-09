@@ -385,13 +385,16 @@ def compose_candidate_evidence(
         "analysis_depth": analysis_depth,
     }
     engine_analysis_id = str(focused_analysis.id)
+    engine_record = provenance.copy()
+    if mate_source_analysis is not None:
+        engine_record["mate_source_analysis_id"] = str(mate_source_analysis.id)
     evidence = [
         _evidence(
             kind="engine_analysis",
             position_id=position_id,
             engine_analysis_id=engine_analysis_id,
             claim=f"{analysis_label} analysis for the flagged position",
-            payload=provenance,
+            payload=engine_record,
         )
     ]
     mover = before_board.turn

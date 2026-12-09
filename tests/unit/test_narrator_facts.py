@@ -421,13 +421,26 @@ class _Provider:
 @pytest.mark.asyncio
 async def test_resolve_sends_the_slot_list_and_accepts_a_continuation_line() -> None:
     diagnosis, evidence = _missed_capture()
-    provider = _Provider("After {played}, your opponent has a strong reply.", line=("g1f3", "g5g2"))
+    line = ("g1f3", "g5g2", "h1g1")
+    provider = _Provider("After {played}, your opponent has a strong reply.", line=line)
     explanation = await resolve_explanation(
         diagnosis, evidence, _FEN, local_provider=provider, environment={}
     )
-    assert explanation.claims[0].line == ("g1f3", "g5g2")
+    assert explanation.claims[0].line == line
     assert explanation.text == "After Nf3, your opponent has a strong reply."
     assert provider.requests[0].messages[1].content.startswith("Slot list")
+
+
+@pytest.mark.asyncio
+async def test_played_slot_cannot_identify_a_reply_shared_by_two_searches() -> None:
+    diagnosis, evidence = _missed_capture()
+    shared = ("g1f3", "g5g2")
+    provider = _Provider("After {played}, your opponent has a strong reply.", line=shared)
+    explanation = await resolve_explanation(
+        diagnosis, evidence, _FEN, local_provider=provider, environment={}
+    )
+    assert provider.requests
+    assert all(claim.line != shared for claim in explanation.claims)
 
 
 @pytest.mark.asyncio
