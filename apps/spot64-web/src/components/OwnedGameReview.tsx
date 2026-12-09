@@ -48,13 +48,13 @@ function moveRole(review: GameReviewRead, move: ReviewMove): string {
   return `${move.is_owner_move ? `Your move · ${BAND_LABELS[move.band ?? 'unscored']}` : 'Opponent move'}${only}`;
 }
 
-/** Your only-moves, or why there is no count: a game analysed before only-moves has no second engine line. */
+/** Your only-moves, or why there is no count: an analysis without a second engine line has no gaps. */
 function onlyMovesText(review: GameReviewRead): string {
   if (review.owner_color === null) return 'Unavailable: your side is unknown';
   // A forced move (one legal move) is never an only-move and needs no engine line.
   const yours = review.moves.filter(move => move.is_owner_move && !(move.only_move === false && move.best_gap == null));
   const unchecked = yours.filter(move => move.only_move == null).length;
-  if (yours.length && unchecked === yours.length) return 'Unavailable in this older analysis';
+  if (yours.length && unchecked === yours.length) return 'Unavailable for this analysis';
   const found = yours.filter(move => move.only_move).length;
   return `${found} found${unchecked ? ` · ${unchecked} ${unchecked === 1 ? 'move' : 'moves'} unchecked` : ''}`;
 }
@@ -443,7 +443,7 @@ export function OwnedGameReview({ gameId, initialPly = 0, onPlayFromHere, onGame
       </div>
       <details className="review-rules"><summary>How to read this graph</summary><p>Always White's perspective, including when you played Black. Gaps and hollow points mean unavailable scores, not equal chances. Rings mark trusted key moments.</p></details>
       <details className="review-rules"><summary>How accuracy works</summary><p className="muted">Coarse 10,000-node fast-pass estimates, not Elo ratings. Missing scores are unscored, never zero loss. Accuracy excludes opponent moves and unscored owner moves; read it alongside coverage and all five band counts.</p></details>
-      <details className="review-rules"><summary>How only moves are found</summary><p className="muted">An only move is the engine's best move when the second-best move loses 30 points or more of the chance of winning. The move list marks it {ONLY_MOVE_MARK} for either side, and Auto stops there. Analysis checks the position before every move with a second engine line; for a game analysed before this check, only moves are unavailable.</p></details>
+      <details className="review-rules"><summary>How only moves are found</summary><p className="muted">An only move is the engine's best move when the second-best move loses 30 points or more of the chance of winning. The move list marks it {ONLY_MOVE_MARK} for either side, and Auto stops there. Analysis checks the position before every move with a second engine line. When an analysis has no second line, for example a game analysed before this check, only moves are unavailable for this analysis.</p></details>
           {readHealthPanel() && <Panel className="analysis-health">
           <PositionHealthPanel learner={review.owner_color ?? undefined} fen={selectedFen!}
             previousFen={node.parent === null ? null : selectedMove?.source_fen ?? tree.nodes[node.parent].fen} />

@@ -341,8 +341,8 @@ describe('owned move-by-move review', () => {
 
   it('marks only-moves by either side and counts yours, or says they are unavailable', async () => {
     render(<AnalysisScreen gameId="game-1" />);
-    // The fixture review has no second engine line: an older analysis.
-    expect(await screen.findByTestId('review-only-moves')).toHaveTextContent('Unavailable in this older analysis');
+    // The fixture review has no second engine line.
+    expect(await screen.findByTestId('review-only-moves')).toHaveTextContent('Unavailable for this analysis');
     cleanup();
     const review = makeGameReview();
     vi.mocked(ApiClient.getGameReview).mockResolvedValue({ ...review, moves: review.moves.map(move => ({
