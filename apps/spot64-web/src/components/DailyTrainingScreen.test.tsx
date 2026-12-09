@@ -188,6 +188,27 @@ describe('DailyTrainingScreen', () => {
       );
     });
   });
+  it('says a catalog transfer lesson is not checked by an engine', async () => {
+    vi.mocked(ApiClient.getTrainingSession).mockResolvedValueOnce({
+      session_id: 'transfer-trust-session',
+      contexts: {}, move_choices: {},
+      attempts_used: { 'transfer-lesson': 0 },
+      lessons: [{
+        ...mockLesson,
+        lesson_id: 'transfer-lesson',
+        // The server sends catalog transfer lessons like this: no engine checked them.
+        verification: { status: 'unverified', engine: 'transfer_catalog' },
+      }],
+    });
+
+    render(<DailyTrainingScreen />);
+
+    const trust = await screen.findByTestId('lesson-trust');
+    expect(trust).toHaveAttribute('data-status', 'unverified');
+    expect(trust).toHaveTextContent('Not checked. These answers are not verified.');
+    expect(trust).not.toHaveTextContent('Checked by an engine.');
+  });
+
   it('reveals hints only after a rejected attempt and records their use', async () => {
     const hintedLesson: LessonSpec = {
       ...mockLesson,
