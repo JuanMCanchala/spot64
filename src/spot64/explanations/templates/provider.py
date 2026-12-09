@@ -57,6 +57,41 @@ def _move(payload: Mapping[str, Any], field: str, code: str) -> str:
     return board.san(parsed) if parsed in board.legal_moves else move
 
 
+def _better_move_sentence(payload: Mapping[str, Any]) -> str:
+    """Name the engine's first move from the position before the played move.
+
+    The deep mate-source search is read first, then the stored fast line. A
+    move that is not legal there, or that is the played move, is not named.
+    """
+    fen = payload.get("before_fen")
+    if not isinstance(fen, str):
+        return ""
+    candidates: list[object] = []
+    deep = payload.get("mate_source_multipv")
+    if isinstance(deep, list) and deep and isinstance(deep[0], Mapping):
+        deep_line = deep[0].get("pv")
+        if isinstance(deep_line, list) and deep_line:
+            candidates.append(deep_line[0])
+    fast = payload.get("fast_line")
+    if isinstance(fast, list) and fast:
+        candidates.append(fast[0])
+    try:
+        board = chess.Board(fen)
+        played = board.parse_san(str(payload.get("played_move")))
+    except ValueError:
+        return ""
+    for candidate in candidates:
+        if not isinstance(candidate, str):
+            continue
+        try:
+            move = chess.Move.from_uci(candidate)
+        except ValueError:
+            continue
+        if move in board.legal_moves and move != played:
+            return f" A better move was {board.san(move)}."
+    return ""
+
+
 def _target_list_description(targets: Sequence[Mapping[str, Any]]) -> str:
     return ", ".join(f"{_piece_name(target['piece'])} on {target['square']}" for target in targets)
 
@@ -82,7 +117,8 @@ def _hanging_piece_text(payload: Mapping[str, Any], code: str) -> str:
         raise ExplanationTemplateError("The engine line does not win the named hanging piece")
     return (
         f"After {played_move}, your opponent can take your {piece} on {square} "
-        "and come out ahead after the captures. Before moving, check what can be taken."
+        f"and come out ahead after the captures.{_better_move_sentence(payload)} "
+        "Before moving, check what can be taken."
     )
 
 
@@ -113,6 +149,7 @@ def _missed_direct_threat_text(payload: Mapping[str, Any], code: str) -> str:
     return (
         f"After {played_move}, your opponent can play {threat_move} "
         f"to capture your {threatened_piece} on {threatened_square}."
+        f"{_better_move_sentence(payload)}"
     )
 
 
@@ -132,10 +169,9 @@ def _allowed_mate_text(payload: Mapping[str, Any], code: str) -> str:
         threat = f"The engine's mating line is: {' '.join(line)}."
     else:
         threat = f"The threat starts with {line[0]}."
-    return (
-        f"{played_mate_sentence(played_move, mate_in)} "
-        f"{threat} Look for a move that keeps your king safe."
-    )
+    better = _better_move_sentence(payload)
+    advice = better or " Look for a move that keeps your king safe."
+    return f"{played_mate_sentence(played_move, mate_in)} {threat}{advice}"
 
 
 def _knight_fork_text(payload: Mapping[str, Any], code: str) -> str:

@@ -5,11 +5,14 @@ from __future__ import annotations
 import re
 from typing import Any
 
+import chess
 import pytest
 from chess_lesson_spec import Diagnosis
 
+from spot64.chess.analysis.models import EngineAnalysis
 from spot64.explanations.templates import provider
 from spot64.learning.evidence.models import Evidence
+from spot64.learning.exercises.sound_moves import sound_moves
 
 # 1.e4 d5: White can take on d5.
 BEFORE = "rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 2"
@@ -110,3 +113,56 @@ def test_other_templates_avoid_engine_notation_and_jargon(
     assert expected in text
     assert UCI.search(text) is None
     assert not any(word in text for word in JARGON)
+
+
+@pytest.mark.asyncio
+async def test_a_won_piece_names_the_better_move_from_the_stored_engine_line() -> None:
+    # #43: what the move loses, how, and what was better.
+    fields = {"threat_move": "d5e4", "threatened_square": "e4", "threatened_piece": "P"}
+    text = await _explain(
+        "threat_processing.missed_direct_threat", _payload(fast_line=["e4d5", "d8d5"], **fields)
+    )
+    assert text.endswith("to capture your pawn on e4. A better move was exd5.")
+    # No better move is named when the engine line is the played move, is not
+    # legal before it, or is missing.
+    for line in (["g1f3"], ["e2e4"], []):
+        text = await _explain(
+            "threat_processing.missed_direct_threat", _payload(fast_line=line, **fields)
+        )
+        assert "better move" not in text
+
+
+def test_a_hanging_piece_names_the_better_move() -> None:
+    # 1.e4 d5 2.Bc4?? dxc4 wins the bishop; the stored line starts with exd5.
+    before = "rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 2"
+    after = "rnbqkbnr/ppp1pppp/8/3p4/2B1P3/8/PPPP1PPP/RNBQK1NR b KQkq - 1 2"
+    payload = {
+        "played_move": "Bc4",
+        "before_fen": before,
+        "after_fen": after,
+        "hanging_square": "c4",
+        "hanging_piece": "B",
+        "proving_line": ["d5c4"],
+        "fast_line": ["e4d5"],
+    }
+    code = "board_awareness.hanging_piece"
+    text = provider._TEMPLATES[code](payload, code)
+    assert "your bishop on c4 and come out ahead after the captures. A better move was exd5." in (
+        text
+    )
+
+
+@pytest.mark.asyncio
+async def test_an_allowed_mate_names_a_move_that_avoids_it() -> None:
+    from tests.unit.test_allowed_mate import CASES, CODE, evidence_for
+
+    for case in CASES[:3]:
+        board, evidence = evidence_for(case)
+        proof = next(e for e in evidence if e.payload.get("blunder_type") == "allowed_mate")
+        text = provider._TEMPLATES[CODE](proof.payload, CODE)
+        better = board.san(chess.Move.from_uci(case["mate_source"][0]["pv"][0]))
+        assert text.endswith(f"A better move was {better}.")
+        assert "keeps your king safe" not in text
+        # The named move does not allow the mate the played move allows.
+        accepted = sound_moves(board, EngineAnalysis(raw_result=case["source"]), avoid_mate=True)
+        assert better in {board.san(move) for move in accepted}
