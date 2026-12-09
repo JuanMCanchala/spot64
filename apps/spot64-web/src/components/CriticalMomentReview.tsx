@@ -46,6 +46,7 @@ export function CriticalMomentReview({ lesson, opportunityId, sessionId, onCompl
       submitting
       || submittedMove !== null
       || attemptCount >= attemptLimit
+      || step >= 6
     ) return;
     setSubmitting(true);
     try {
@@ -104,7 +105,10 @@ export function CriticalMomentReview({ lesson, opportunityId, sessionId, onCompl
     }
   };
 
-  const finished = submittedMove !== null || attemptCount >= attemptLimit;
+  // LessonSpec 1.0 section 4.7-4.8: once the answer is shown, the lesson counts as failed.
+  // The board then refuses moves, and only then does the explanation show.
+  const answerShown = step >= 6;
+  const finished = submittedMove !== null || attemptCount >= attemptLimit || answerShown;
   const currentHint = hints[hintIndex];
   const requestHint = () => {
     setHintIndex(value => Math.min(value + 1, hints.length - 1));
@@ -121,12 +125,8 @@ export function CriticalMomentReview({ lesson, opportunityId, sessionId, onCompl
           orientation={lesson.source.fen.split(' ')[1] === 'b' ? 'black' : 'white'}
           resetAfterAttempt
           testId="lesson-board"
-          visualizations={finished || step >= 6 ? lesson.explanation?.visualizations : currentHint?.visualizations}
-          disabled={
-            submitting
-            || submittedMove !== null
-            || attemptCount >= attemptLimit
-          }
+          visualizations={finished ? lesson.explanation?.visualizations : currentHint?.visualizations}
+          disabled={submitting || finished}
           onMove={recordAttempt}
         />
       }>
@@ -176,7 +176,7 @@ export function CriticalMomentReview({ lesson, opportunityId, sessionId, onCompl
           ))}
         </div>
 
-        {(finished || step >= 6) && lesson.explanation && (
+        {finished && lesson.explanation && (
           <div className="explanation" data-testid="explanation">
             <h3>Explanation</h3>
             <LessonExplanationText lesson={lesson} />
@@ -186,7 +186,7 @@ export function CriticalMomentReview({ lesson, opportunityId, sessionId, onCompl
 
         {step === 7 && (
           <div data-testid="step-7-replay">
-            <p>Please replay the corrected line on the board.</p>
+            <p>Please replay the corrected line in your head.</p>
           </div>
         )}
       </div>

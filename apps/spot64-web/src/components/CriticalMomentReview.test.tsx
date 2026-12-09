@@ -125,6 +125,27 @@ describe('CriticalMomentReview', () => {
     fireEvent.click(screen.getByTestId('complete-btn'));
     expect(onComplete).toHaveBeenCalled();
   });
+  it('stops taking moves before it shows the answer and the explanation', async () => {
+    const recordAttempt = vi.spyOn(ApiClient, 'recordLessonAttempt');
+    const lesson: LessonSpec = { ...mockLesson, interaction: { ...mockLesson.interaction, maximum_attempts: 3 } };
+    render(<CriticalMomentReview lesson={lesson} opportunityId="o" sessionId="s" />);
+    fireEvent.click(screen.getByTestId('next-step-btn'));
+    fireEvent.click(screen.getByTestId('next-step-btn'));
+    fireEvent.click(screen.getByTestId('request-cue-btn'));
+    // Before Show Answer: the board takes moves and the explanation is hidden.
+    expect(screen.getByTestId('submit-lesson-move')).toBeEnabled();
+    expect(screen.queryByTestId('explanation')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('request-assist-btn')); // Show Answer
+    expect(screen.getByTestId('explanation')).toBeVisible();
+    expect(screen.getByTestId('submit-lesson-move')).toBeDisabled();
+    expect(screen.getByTestId('request-next-hint')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('submit-lesson-move'));
+    fireEvent.click(screen.getByTestId('replay-btn'));
+    expect(screen.getByTestId('submit-lesson-move')).toBeDisabled();
+    await waitFor(() => expect(recordAttempt).not.toHaveBeenCalled());
+  });
+
   it.each(['0.1.0', '0.2.0'])('reads a %s lesson without an optional explanation', schemaVersion => {
     render(
       <CriticalMomentReview
