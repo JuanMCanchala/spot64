@@ -236,6 +236,9 @@ def _lesson_sources(session: Session, player_id: str) -> set[tuple[str, str]]:
     ).all()
     blocked = set()
     for lesson, source in lessons:
+        # A hand-edited or foreign row may hold a non-object; skip it (#215).
+        if not isinstance(lesson.lesson_spec, dict):
+            continue
         diagnosis = lesson.lesson_spec.get("diagnosis")
         skill = diagnosis.get("primary") if isinstance(diagnosis, dict) else None
         if isinstance(skill, str):

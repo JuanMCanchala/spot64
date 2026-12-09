@@ -1,11 +1,29 @@
 import { useLayoutEffect, type RefObject } from 'react';
 import type { Api } from 'chessground/api';
 
+/** From this window width App.css sizes a board to the window's height, and an anchor opens at the window's top. */
+const fitsHeight = () => Boolean(window.matchMedia?.('(min-width: 960px)').matches);
+
+/** Where an anchor's page scrolls to: the button that opens it when that button sits just above it. */
+function anchorStart(anchor: HTMLElement): Element {
+  const toggle = anchor.previousElementSibling;
+  return anchor.id && toggle?.getAttribute('aria-controls') === anchor.id ? toggle : anchor;
+}
+
+/** The anchor's start's distance below the window's top once its page has scrolled to it (App.css). */
+function startMargin(start: Element): number {
+  return parseFloat(getComputedStyle(start).scrollMarginTop) || 0;
+}
+
 /**
  * Fit a Chessground board to the height left in its `.board-workspace`
  * (`--board-available-height`, read by Board.css), keep room in the window for
  * the rest of its column (`--board-column-rest`: the status line and moves under
  * the board, read by App.css), and redraw it on resize.
+ *
+ * A board that opens below other content, such as a retry under a list, sits in a `[data-board-anchor]`
+ * element that its page scrolls to the top of the window when it opens. That board is sized from where
+ * the page scrolls it to, not from its unscrolled page position, which can be below the window.
  */
 export function useBoardFit(element: RefObject<HTMLElement | null>, board: RefObject<Api | null>): void {
   useLayoutEffect(() => {
@@ -14,11 +32,16 @@ export function useBoardFit(element: RefObject<HTMLElement | null>, board: RefOb
     const workspace = frame.closest<HTMLElement>('.board-workspace');
     const column = frame.closest<HTMLElement>('.board-workspace__board');
     const main = frame.closest('main');
+    const anchor = frame.closest<HTMLElement>('[data-board-anchor]');
     const updateAvailableHeight = () => {
       if (!workspace) return;
-      // Use the unscrolled page position so playing does not resize the board as
-      // the document scrolls. Header/status changes and shell reflows are measured.
-      const top = workspace.getBoundingClientRect().top + window.scrollY;
+      // Use the unscrolled page position, or the position under an anchor scrolled to the window's top,
+      // so playing does not resize the board as the document scrolls. Header/status changes and shell
+      // reflows are measured.
+      const start = anchor && fitsHeight() ? anchorStart(anchor) : null;
+      const top = start
+        ? workspace.getBoundingClientRect().top - start.getBoundingClientRect().top + startMargin(start)
+        : workspace.getBoundingClientRect().top + window.scrollY;
       const styles = getComputedStyle(workspace);
       const clearance = parseFloat(styles.getPropertyValue('--shell-clearance')) || 0;
       const padding = parseFloat(styles.getPropertyValue('--page-padding')) || 0;
@@ -74,4 +97,21 @@ export function useBoardFit(element: RefObject<HTMLElement | null>, board: RefOb
       workspace?.style.removeProperty('--board-column-rest');
     };
   }, [element, board]);
+}
+
+/**
+ * Open a board anchor (see useBoardFit): focus it and scroll its start (the anchor, or the button above
+ * it that opens it) to the top of the window, where useBoardFit sized its board. A narrower window sizes
+ * the board to its width, so the focus scrolls the anchor into view as for any other element.
+ */
+export function openBoardAnchor(anchor: HTMLElement | null): void {
+  if (!anchor) return;
+  const start = anchorStart(anchor);
+  // jsdom has no matchMedia or scrollIntoView.
+  if (!fitsHeight() || typeof start.scrollIntoView !== 'function') {
+    anchor.focus();
+    return;
+  }
+  anchor.focus({ preventScroll: true });
+  start.scrollIntoView({ block: 'start' });
 }

@@ -1,6 +1,6 @@
 # Testing a release candidate
 
-This is the **Test** step of [rule 32](../CONTRIBUTING.md#pull-requests-ci-and-releases) for the **Stable** channel. After Tom publishes `vX.Y.Z` from its `release/X.Y` branch as a GitHub pre-release, each tester installs it on their machines and works through this list. Tom also runs the integration test. A version is promoted to Stable only when every machine below reports it clean. **Preview** builds (`vX.Y.Z-preview.YYYYMMDD.N`) skip this list: CI decides whether they ship.
+This is the **Test** step of [rule 32](../CONTRIBUTING.md#pull-requests-ci-and-releases) for the **Stable** channel. After Tom publishes an owner-annotated `vX.Y.Z` tag from `release/X.Y` as a GitHub pre-release, each tester installs it on their machines and works through this list. Tom also runs the integration test. A version is promoted to Stable only when every machine below reports it clean. Automatic **Preview** builds (numeric patch tags after Stable 0.3.0; earlier tags use `vX.Y.Z-preview.YYYYMMDD.N`) skip this list: CI decides whether they ship.
 
 Testers get the candidate either way:
 
@@ -68,6 +68,79 @@ On `mac`, for every release, check both directions:
 - The release page has every installer, update bundle and `.sig` file, a component list `spot64-X.Y.Z-<platform>.cdx.json` for each of the three platforms, and `latest.json`, and `latest.json` names version `X.Y.Z`.
 - Both the default provenance and the selected-build-source attestation pass for each installer, as [Check where a release came from](#check-where-a-release-came-from) describes.
 
+### Reproduce the local signed-updater check
+
+The Desktop workflow also runs a self-contained acceptance check against real
+installed test apps, without a GitHub release or production signing credentials.
+It builds two fixture versions (`0.6.1` and `0.6.2`), generates an ephemeral
+test-only signing key and binds the fixture feed to loopback. The installed app
+uses a separate test bundle identifier and an explicitly selected temporary data
+directory. Use a disposable checkout on a dedicated test machine or VM, not a
+machine with a running Spot64 instance. In particular, the Windows NSIS and
+Linux `.deb` checks perform OS-level installs; use disposable Windows and Linux
+machines without a real Spot64 installation.
+
+Install the OS build prerequisites and tool versions from the
+[Desktop workflow](../.github/workflows/desktop.yml), then run from the disposable
+checkout:
+
+```sh
+uv sync --frozen --all-groups --python-preference only-managed
+pnpm install --frozen-lockfile
+cargo install cargo-about --version 0.8.2 --locked
+pnpm --dir apps/spot64-web build
+uv run --no-sync python scripts/build-server.py
+uv run --no-sync python scripts/desktop-update-e2e.py
+```
+
+On headless Linux, replace the final command with the workflow's
+`xvfb-run -a -s '-screen 0 1440x1000x24' dbus-run-session -- uv run --no-sync python scripts/desktop-update-e2e.py`.
+The test installs its fixture `.deb` with `sudo dpkg -i` to check that self-update
+is unavailable for that package.
+
+The acceptance receipts in `build/desktop-evidence/update/` cover:
+
+- Correctly signed upgrade with progress, explicit restart, new running version,
+  retained fixture player and database backup.
+- Modified bundle, invalid signature and mismatched signed version rejection.
+- Missing `latest.json` (HTTP 404) and malformed JSON (HTTP 200) on the local
+  feed. Each check must reach the real native updater and Settings must report
+  failure; the installed executable, fixture player and version remain intact,
+  no download starts and no upgrade backup is created.
+- After restoring valid current-version metadata, relaunch the same unchanged
+  installation and check again: the native updater and Settings report up to
+  date, with the same player. This proves recovery on a subsequent launch,
+  not an in-process retry.
+- The `.deb` reports self-update unavailable with its manual download link.
+
+Run the applicable checks on macOS arm64, Windows x64 and Linux x64. The local
+fixture keys and metadata do not replace the production-key verification,
+installer checks or manual release-candidate checks above.
+
+## Offline game and puzzle import checks
+
+With the development dependencies already installed, run from the source checkout:
+
+```sh
+uv run --offline --no-sync pytest -q tests/integration/test_online_import_api.py \
+    tests/unit/test_puzzle_import.py tests/unit/test_puzzle_import_job.py -k loopback
+```
+
+These tests use synthetic games and a small compressed puzzle CSV, with a scripted HTTP
+service bound to `127.0.0.1` on a free port. No provider account, actual player data or
+external credentials are needed. The game import tests call the authenticated API and
+real Lichess and Chess.com adapters, using an isolated HTTP client directed at the loopback service. Chess.com
+history pages are fetched newest-first; Lichess returns a bounded PGN stream rather
+than multiple pages. The puzzle tests exercise the desktop import API and the operator
+CLI using the real downloader and importer with isolated catalog databases and files.
+They cover rate limits, interrupted bodies, streamed replies, invalid responses,
+explicit retry, persisted results, duplicate suppression and temporary-file cleanup.
+
+These checks do not contact live providers, exercise DNS/TLS or provider authentication,
+measure production rate-limit or availability behavior, download the full puzzle database,
+run downstream game analysis or exercise the installed desktop UI. They supplement but
+do not replace the network and manual release checks above.
+
 ## Check where a release came from
 
 Each release lists its components per platform in `spot64-X.Y.Z-<platform>.cdx.json` (CycloneDX 1.5), for `darwin-aarch64`, `windows-x86_64` and `linux-x86_64`. Before publishing, the Release workflow verifies every installer, update bundle and component list, then records GitHub attestations for them. Releases without component lists were published before this and have no attestations.
@@ -84,7 +157,7 @@ This verifies the file's digest and the Release workflow that signed it. The def
 For releases with the `build-source/v1` predicate, fetch the named immutable release tag from the official repository (not the rolling `preview` tag). From a current Spot64 source checkout, run:
 
 ```sh
-tag=vX.Y.Z  # or vX.Y.Z-preview.YYYYMMDD.N
+tag=vX.Y.Z  # legacy Preview tags also accept vX.Y.Z-preview.YYYYMMDD.N
 git fetch https://github.com/spot64-chess/spot64.git tag "$tag"
 python3 scripts/release/source_provenance.py verify Spot64_X.Y.Z_aarch64.dmg "$tag"
 ```
@@ -116,21 +189,22 @@ Today a rebuild on another machine matches the files that don't depend on the bu
 | Tool | Version |
 |---|---|
 | Rust | 1.99.1 |
-| Node.js and pnpm | 24 and 10.33.3 |
+| Node.js and pnpm | 26 and 10.33.3 |
 | `cargo-about` | 0.8.2 (`cargo install cargo-about --version 0.8.2 --locked`) |
 | uv | 0.13.13 for the managed release and Desktop installer build |
 | CPython | 3.12.16 for the managed release build; the exact `python-build-standalone` build is recorded in the `CPython` component's `spot64:python-build-standalone` property and in the interpreter's `BUILD` file |
 | Linux | `libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libfuse2` |
-| Windows | MSYS2 with `mingw-w64-x86_64-gcc` and `mingw-w64-x86_64-make`, its `mingw64/bin` on `PATH`, and Git Bash for the commands below |
+| Windows | MSYS2 with `mingw-w64-ucrt-x86_64-gcc` and `mingw-w64-ucrt-x86_64-make`, its `ucrt64/bin` on `PATH`, and Git Bash for the commands below |
 
 These are the packaging pins. The general source/test matrix can still use any Python 3.12 patch: the hosted `actions/setup-python` manifest does not yet carry 3.12.16 on every platform. The component list's `metadata.properties` records the actual build inputs (`spot64:build:*`), including uv, Python and its build, Rust and LLVM, Node/pnpm, cargo-about, native engine compiler, runner image when available, and the operating system's SDK/toolchain observations. On Windows the installed SDK set and default MSVC toolset are observations, not proof of the linker selected by rustc. For historical tags, use the versions in that tag's workflow and release evidence.
 
-**2. Build from the release's own tag:** `vX.Y.Z` for a Stable release, `vX.Y.Z-preview.YYYYMMDD.N` for a Preview build (a Preview build is not the Stable tag of its version). For a Preview build, also run the stamp line with that tag, as the Release workflow does; skip it for a Stable release. Use `--bundles app` on macOS, `nsis` on Windows and `appimage` on Linux, where the Release workflow also sets `NO_STRIP=true` and `APPIMAGE_EXTRACT_AND_RUN=1`. No signing key is needed.
+**2. Build from the release's own tag:** both Stable and automatic Preview releases use `vX.Y.Z` after the 0.3.0 cutover; older Preview tags use `vX.Y.Z-preview.YYYYMMDD.N`. An automatic numeric Preview has a `spot64-preview` reservation in its tag annotation and release notes. For any automatic Preview, also run the stamp line with that tag, as the Release workflow does; skip it for a Stable candidate or release. Use `--bundles app` on macOS, `nsis` on Windows and `appimage` on Linux, where the Release workflow also sets `NO_STRIP=true` and `APPIMAGE_EXTRACT_AND_RUN=1`. No signing key is needed.
 
 ```sh
 git clone https://github.com/spot64-chess/spot64 && cd spot64 && git checkout <release tag>
 source scripts/release/build-env.sh
 uv run --no-project --python-preference only-managed python scripts/release/preview.py stamp <release tag>
+export SPOT64_BUILD_CHANNEL=preview  # automatic Preview only; omit for a Stable build
 uv sync --frozen --all-groups --python-preference only-managed
 pnpm install --frozen-lockfile
 pnpm --dir apps/spot64-web build

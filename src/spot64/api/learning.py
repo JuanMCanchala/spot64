@@ -17,6 +17,7 @@ from sqlmodel import Session, col, select
 from spot64.api.auth import require_authenticated_player, require_player_token
 from spot64.api.models import PlayerProfile
 from spot64.chess.analysis.models import EngineAnalysis, GameMoveReview, PersistedLessonOpportunity
+from spot64.chess.analysis.stored_lesson import read_stored_lesson
 from spot64.chess.games.models import Game
 from spot64.chess.positions.models import Position
 from spot64.content.models import LessonAttempt, StudySession
@@ -175,8 +176,10 @@ def _reverify_persisted_lesson(
     for_display: bool = False,
 ) -> tuple[LessonSpec | None, bool]:
     used_fallback = False
+    spec = read_stored_lesson(opportunity, db)
+    if spec is None:
+        return None, used_fallback
     try:
-        spec = LessonSpec.model_validate(opportunity.lesson_spec)
         analysis, used_fallback = _objective_analysis_for_lesson(
             opportunity, spec, db, allow_fallback=allow_fallback
         )
@@ -687,7 +690,11 @@ def record_lesson_attempt(
     ):
         raise HTTPException(status_code=409, detail="Persisted lesson is not verified")
     if opportunity.verification_status == "verified":
-        spec = LessonSpec.model_validate(opportunity.lesson_spec)
+        stored_spec = read_stored_lesson(opportunity, db)
+        if stored_spec is None:
+            db.commit()
+            raise HTTPException(status_code=409, detail="Persisted lesson is not verified")
+        spec = stored_spec
     else:
         reverified_spec, _ = _reverify_persisted_lesson(opportunity, db, allow_fallback=True)
         if reverified_spec is None:

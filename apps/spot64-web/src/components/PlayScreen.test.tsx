@@ -28,6 +28,7 @@ const chessgroundMock = vi.hoisted(() => ({
     drawable: { shapes: [] },
   },
   cancelPremove: vi.fn(),
+  setPieces: vi.fn(),
   redrawAll: vi.fn(),
   destroy: vi.fn(),
 }));
@@ -54,7 +55,7 @@ vi.mock('chessground', () => ({
     chessgroundMock.color = config.movable.color;
     chessgroundMock.premoveSet = config.premovable?.events?.set;
     return { set: chessgroundMock.set, redrawAll: chessgroundMock.redrawAll, destroy: chessgroundMock.destroy,
-      state: chessgroundMock.state, cancelPremove: chessgroundMock.cancelPremove };
+      state: chessgroundMock.state, cancelPremove: chessgroundMock.cancelPremove, setPieces: chessgroundMock.setPieces };
   },
 }));
 
@@ -1717,6 +1718,11 @@ describe('PlayScreen', () => {
     await waitFor(() => {
       expect(screen.getByTestId('chessground-board-san-move-list')).toBeEmptyDOMElement();
       expect(screen.getByTestId('takeback-btn')).toHaveTextContent('Take back');
+      // The board takes the replayed move only after its effect has drawn the restored position; the
+      // list and the button can update first, and a move made before that is refused as illegal.
+      expect(chessgroundMock.set).toHaveBeenLastCalledWith(expect.objectContaining({
+        fen: new Chess().fen(), movable: expect.objectContaining({ color: 'white' }),
+      }));
     });
     await act(async () => getRegisteredMoveHandler()('e2', 'e4'));
     await waitFor(() => {

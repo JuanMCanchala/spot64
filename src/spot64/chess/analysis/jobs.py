@@ -33,6 +33,7 @@ from spot64.chess.analysis.review import (
     stage_game_review,
     stage_position_analysis,
 )
+from spot64.chess.analysis.stored_lesson import read_stored_lesson
 from spot64.chess.boards import board_from, uci_moves_to_san
 from spot64.chess.games.models import Game, PlaySession
 from spot64.chess.positions.models import Position
@@ -108,15 +109,18 @@ async def run_analysis_for_game(
     analyzed_color = game.owner_color
 
     # Keep historical rows, but reserve sources and slots only for visible lessons.
+    # Read without the "invalid" mark: a dirty row here would autoflush before
+    # the engine calls. The write phase below applies the mark.
+    stored_lessons = session.exec(
+        select(PersistedLessonOpportunity).where(
+            PersistedLessonOpportunity.game_id == game.id,
+            PersistedLessonOpportunity.player_id == game.owner_player_id,
+        )
+    ).all()
     existing_lessons = [
         lesson
-        for lesson in session.exec(
-            select(PersistedLessonOpportunity).where(
-                PersistedLessonOpportunity.game_id == game.id,
-                PersistedLessonOpportunity.player_id == game.owner_player_id,
-            )
-        ).all()
-        if visible_game_lesson(lesson, session) is not None
+        for lesson in stored_lessons
+        if visible_game_lesson(lesson, session, mark_invalid=False) is not None
     ]
     existing_sources = {lesson.source_position_id for lesson in existing_lessons}
     remaining_slots = max(0, 5 - len(existing_lessons))
@@ -398,6 +402,10 @@ async def run_analysis_for_game(
     session.add_all(analyses.values())
     session.add_all(review_rows)
     session.add_all(all_evidence)
+    visible_ids = {lesson.id for lesson in existing_lessons}
+    for stored_lesson in stored_lessons:
+        if stored_lesson.id not in visible_ids:
+            read_stored_lesson(stored_lesson, session)
     for position_id, skill_id in observations if counts_for_progress else ():
         apply_analysis_observation(
             session=session,
