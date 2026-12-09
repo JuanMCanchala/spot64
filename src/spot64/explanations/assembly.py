@@ -372,7 +372,7 @@ async def resolve_explanation(
             provider, diagnosis, evidence, fen, template_explanation, chosen
         )
 
-    return await run_with_explanation_provider(
+    explanation = await run_with_explanation_provider(
         template_explanation,
         attempt,
         local_provider=local_provider,
@@ -380,3 +380,6 @@ async def resolve_explanation(
         client=client,
         voice=voice,
     )
+    # LessonSpec 1.0 keeps the rule-built text beside a narrated one.
+    explanation.deterministic_text = template_explanation.text
+    return explanation

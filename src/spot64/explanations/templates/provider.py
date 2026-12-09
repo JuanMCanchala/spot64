@@ -279,5 +279,5 @@ class TemplateExplanationProvider:
                 line=(played.uci(), *payload["mating_line"]),
                 disclosure_level=3,
             )
-            return Explanation(text=text, claims=[claim])
-        return Explanation(text=text, visualizations=[])
+            return Explanation(text=text, deterministic_text=text, claims=[claim])
+        return Explanation(text=text, deterministic_text=text, visualizations=[])

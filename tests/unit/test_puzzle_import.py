@@ -16,6 +16,7 @@ import chess
 import httpx
 import pytest
 import zstandard
+from chess_lesson_spec import check_lesson
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, SQLModel, create_engine, select
 
@@ -159,7 +160,7 @@ def test_setup_and_complete_remaining_line(session: Session, tmp_path: Path) -> 
     item = session.get(ContentItem, "lichess:abc12")
     assert item is not None
     assert item.domain == "puzzles"
-    assert item.version == "0.2.0"
+    assert item.version == "1.0.0"
     assert item.licence == "CC0-1.0"
     assert item.skill_mapping == {}
     assert item.payload["fen"] == chess.STARTING_FEN
@@ -171,7 +172,8 @@ def test_setup_and_complete_remaining_line(session: Session, tmp_path: Path) -> 
     board.push_uci("e2e4")
     assert lesson.source.kind == "external"
     assert lesson.source.fen == board.fen()
-    assert lesson.schema_version == "0.2.0"
+    assert lesson.schema_version == "1.0.0"
+    assert check_lesson(item.payload["lesson"]) == []
     assert lesson.interaction.solution == ["e7e5", "g1f3", "b8c6"]
     assert lesson.verification.status == "source_verified"
     assert "diagnosis" not in item.payload["lesson"]

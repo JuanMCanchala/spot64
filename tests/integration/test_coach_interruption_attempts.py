@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
 import pytest
-from chess_lesson_spec import Explanation
+from chess_lesson_spec import Explanation, check_lesson
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
@@ -128,6 +128,9 @@ def test_coach_diagnostic_persists_attempt_context_before_move_response(
     assert opportunity.player_id == "alice"
     assert opportunity.game_id == play_session.game_id
     assert opportunity.verification_status == "verified"
+    assert opportunity.lesson_spec["schema_version"] == "1.0.0"
+    assert check_lesson(opportunity.lesson_spec) == []
+    assert check_lesson(interruption["lesson"]) == []
     assert schedule is not None
     assert interruption["opportunity_id"] == str(opportunity.id)
     assert interruption["study_session_id"] == study_session.id
@@ -315,6 +318,8 @@ def test_coach_diagnostic_uses_template_when_explanation_times_out(
     db_session.rollback()
     opportunity = db_session.exec(select(PersistedLessonOpportunity)).one()
     assert opportunity.lesson_spec["explanation"]["text"] == explanation["text"]
+    assert explanation["deterministic_text"] == explanation["text"]
+    assert check_lesson(opportunity.lesson_spec) == []
 
 
 def test_coach_diagnostic_persists_the_resolved_explanation(

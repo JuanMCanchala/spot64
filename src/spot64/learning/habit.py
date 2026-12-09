@@ -29,6 +29,7 @@ from spot64.chess.boards import board_from
 from spot64.chess.games.models import Game, PlaySession
 from spot64.chess.positions.models import Position
 from spot64.content.models import ContentAttempt, ContentItem, LessonAttempt, StudySession
+from spot64.content.puzzle_import import PUZZLE_LESSON_VERSIONS
 from spot64.content.puzzle_practice import lock_puzzle_player
 from spot64.content.puzzle_practice_models import PuzzleDailySet, PuzzleDailySlot
 from spot64.content.puzzle_runs import PuzzleRun, matches_completed_solution
@@ -508,7 +509,7 @@ def record_puzzle_credit(run: PuzzleRun, session: Session) -> None:
         source = chess.Board(spec.source.fen)
         if (
             not source.is_valid()
-            or spec.schema_version != "0.2.0"
+            or spec.schema_version not in PUZZLE_LESSON_VERSIONS
             or spec.source.kind != "external"
             or spec.verification.status != "source_verified"
             or not spec.interaction.solution
