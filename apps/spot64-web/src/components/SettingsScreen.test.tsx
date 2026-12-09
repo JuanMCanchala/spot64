@@ -196,18 +196,19 @@ const lastBoardTheme = BOARD_THEME_OPTIONS[BOARD_THEME_OPTIONS.length - 1];
 const MATERIAL_BOARDS = BOARD_THEME_OPTIONS.filter((option) => option.material !== 'flat');
 
 describe('Staunton piece sets', () => {
-  it('groups Staunton-pattern sets apart from other designs and defaults to Sophia', () => {
+  it('groups Staunton-pattern sets apart from other designs and defaults to Satin Wood Staunton', () => {
     initializeBoardAppearance();
     render(<SettingsScreen />);
     const pieceSets = screen.getByRole('group', { name: 'Piece set' });
     const staunton = within(pieceSets).getByRole('group', { name: 'Staunton pattern' });
     const other = within(pieceSets).getByRole('group', { name: 'Other designs' });
     expect(within(staunton).getAllByRole('radio').map((radio) => (radio as HTMLInputElement).value)).toEqual([
+      'satin-wood', 'staunton-ivory', 'porcelain-and-navy', 'maple-and-mahogany',
       'wood', 'cburnett', 'merida', 'chessnut', 'california', 'maestro', 'staunty', 'mpchess', 'sophia',
     ]);
-    expect(within(other).getAllByRole('radio').map((radio) => (radio as HTMLInputElement).value)).toEqual(['spatial', 'firi']);
-    expect(within(staunton).getByRole('radio', { name: 'Sophia (GNOME Chess)' })).toBeChecked();
-    expect(document.documentElement.dataset.pieceSet).toBe('sophia');
+    expect(within(other).getAllByRole('radio').map((radio) => (radio as HTMLInputElement).value)).toEqual(['spatial', 'firi', 'deep-sea', 'arcade-robots']);
+    expect(within(staunton).getByRole('radio', { name: 'Satin Wood Staunton' })).toBeChecked();
+    expect(document.documentElement.dataset.pieceSet).toBe('satin-wood');
     const names = new Set(within(pieceSets).getAllByRole('radio').map((radio) => (radio as HTMLInputElement).name));
     expect(names.size).toBe(1);
   });
@@ -237,7 +238,7 @@ describe('Material boards', () => {
     const boards = screen.getByRole('group', { name: 'Board palette' });
     const groups = ['Flat colours', 'Wood', 'Stone'] as const;
     const radios = Object.fromEntries(groups.map((name) => [name, within(within(boards).getByRole('group', { name })).getAllByRole('radio').map((radio) => radio.closest('label')?.textContent)]));
-    expect(radios['Flat colours']).toEqual(['Brown and cream', 'Green and buff', 'Classic brown', 'Classic green', 'Walnut', 'Sand', 'Slate', 'Sage', 'Graphite']);
+    expect(radios['Flat colours']).toEqual(['Brown and cream', 'Green and buff', 'Classic brown', 'Classic green', 'Walnut', 'Sand', 'Slate', 'Sage', 'Graphite', 'Tidewater and slate', 'Lavender and plum']);
     expect(radios.Wood).toEqual(['Walnut and maple', 'Rosewood and boxwood', 'Mahogany and maple', 'Ebony and boxwood']);
     expect(radios.Stone).toEqual(['White and black marble', 'Grey and blue granite']);
     expect(within(boards).getByRole('radio', { name: 'Green and buff' })).toBeChecked();
@@ -262,7 +263,7 @@ describe('Material boards', () => {
     expect(document.documentElement.dataset.boardTheme).toBe(value);
     view.unmount();
     delete document.documentElement.dataset.boardTheme;
-    expect(initializeBoardAppearance()).toEqual({ pieceSet: 'sophia', boardTheme: value });
+    expect(initializeBoardAppearance()).toEqual({ pieceSet: 'satin-wood', boardTheme: value });
     render(<SettingsScreen />);
     expect(screen.getByRole('radio', { name: label })).toBeChecked();
   });
@@ -315,8 +316,9 @@ describe('Independent board preferences', () => {
   });
 
   it.each([
-    [null, null, 'sophia', 'green', 'Sophia (GNOME Chess)', 'Green and buff'],
-    ['untrusted', 'untrusted', 'sophia', 'green', 'Sophia (GNOME Chess)', 'Green and buff'],
+    [null, null, 'satin-wood', 'green', 'Satin Wood Staunton', 'Green and buff'],
+    ['untrusted', 'untrusted', 'satin-wood', 'green', 'Satin Wood Staunton', 'Green and buff'],
+    ['sophia', 'green', 'sophia', 'green', 'Sophia (GNOME Chess)', 'Green and buff'],
     ['firi', null, 'firi', 'walnut-maple', 'Firi', 'Walnut and maple'],
     [null, 'graphite', 'wood', 'graphite', 'Wooden Staunton', 'Graphite'],
     ['wood', 'walnut-maple', 'wood', 'walnut-maple', 'Wooden Staunton', 'Walnut and maple'],
@@ -333,7 +335,7 @@ describe('Independent board preferences', () => {
 
   it.each([
     ['Firi', 'firi', 'green'],
-    ['Graphite', 'sophia', 'graphite'],
+    ['Graphite', 'satin-wood', 'graphite'],
   ])('keeps a new player’s other default after saving %s', (label, pieceSet, boardTheme) => {
     const view = render(<SettingsScreen />);
     fireEvent.click(screen.getByRole('radio', { name: label }));
@@ -354,7 +356,7 @@ describe('Independent board preferences', () => {
     expect(localStorage.getItem('spot64-piece-set')).toBeNull();
     expect(localStorage.getItem('spot64-board-theme')).toBeNull();
     view.unmount();
-    expect(initializeBoardAppearance()).toEqual({ pieceSet: 'sophia', boardTheme: 'green' });
+    expect(initializeBoardAppearance()).toEqual({ pieceSet: 'satin-wood', boardTheme: 'green' });
   });
 
   it('validates each saved choice independently at startup', () => {
@@ -374,7 +376,7 @@ describe('Independent board preferences', () => {
 
   it.each([
     ['piece set', 'Firi', 'firi', 'pieceSet', 'spot64-piece-set', 'spatial', 'Spatial'],
-    ['piece set', 'Firi', 'firi', 'pieceSet', 'spot64-piece-set', null, 'Sophia (GNOME Chess)'],
+    ['piece set', 'Firi', 'firi', 'pieceSet', 'spot64-piece-set', null, 'Satin Wood Staunton'],
     ['board palette', 'Classic green', 'green-classic', 'boardTheme', 'spot64-board-theme', 'walnut', 'Walnut'],
     ['board palette', 'Classic green', 'green-classic', 'boardTheme', 'spot64-board-theme', null, 'Green and buff'],
   ] as const)('keeps %s %s across remounts when saving fails (case %#)', (preference, choice, value, datasetKey, storageKey, savedValue, savedChoice) => {
@@ -399,13 +401,13 @@ describe('Independent board preferences', () => {
     initializeBoardAppearance();
     render(<SettingsScreen />);
     expect(screen.getByRole('radio', { name: savedChoice })).toBeChecked();
-    expect(document.documentElement.dataset[datasetKey]).toBe(savedValue ?? (datasetKey === 'pieceSet' ? 'sophia' : 'green'));
+    expect(document.documentElement.dataset[datasetKey]).toBe(savedValue ?? (datasetKey === 'pieceSet' ? 'satin-wood' : 'green'));
   });
 
   it('keeps session choices and separate error states when persistence is blocked', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('Storage blocked'); });
     const save = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('Storage blocked'); });
-    expect(initializeBoardAppearance()).toEqual({ pieceSet: 'sophia', boardTheme: 'green' });
+    expect(initializeBoardAppearance()).toEqual({ pieceSet: 'satin-wood', boardTheme: 'green' });
     render(<SettingsScreen />);
     fireEvent.click(screen.getByRole('radio', { name: 'Firi' }));
     fireEvent.click(screen.getByRole('radio', { name: 'Classic green' }));

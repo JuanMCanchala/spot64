@@ -720,6 +720,18 @@ def test_refuses_a_shipped_asset_without_a_listed_licence(root: Path) -> None:
         components.component_list(root, "darwin-aarch64")
 
 
+def test_lists_every_piece_set_the_web_client_ships() -> None:
+    public = components.ROOT / "apps" / "spot64-web" / "public"
+    sets = {path.name for path in (public / "pieces").iterdir() if path.is_dir()}
+    listed = {
+        pattern.split("/")[1]
+        for _, _, patterns in components.ASSETS
+        for pattern in patterns
+        if pattern.startswith("pieces/")
+    }
+    assert sets <= listed
+
+
 def test_refuses_a_listed_asset_the_build_does_not_ship(root: Path) -> None:
     (root / components.WEB / "pieces" / "sophia" / "x.svg").unlink()
     with pytest.raises(ValueError, match="Sophia pieces is listed but not in the web build"):
