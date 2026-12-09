@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import sqlite3
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
@@ -12,8 +14,14 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session
 
+import spot64.chess.analysis.jobs as jobs
 import spot64.persistence.database as db_module
-from spot64.chess.analysis.models import EngineAnalysis, PersistedLessonOpportunity
+from spot64.chess.analysis.models import (
+    AnalysisJob,
+    EngineAnalysis,
+    PersistedLessonOpportunity,
+)
+from spot64.chess.analysis.orchestration import FastPassResult
 from spot64.chess.analysis.review import stage_game_review
 from spot64.chess.games.models import Game
 from spot64.chess.positions.models import Position
@@ -185,3 +193,67 @@ def test_attempt_on_verified_lesson_that_fails_validation_is_refused(
         marked = fresh.get(PersistedLessonOpportunity, lesson_id)
         assert marked is not None
         assert marked.verification_status == "invalid"
+
+
+def test_analysis_job_with_invalid_stored_lesson_keeps_writes_open(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _register(client)
+    game, source = _game(db_session)
+    broken = _lesson(db_session, game, source, _unknown_field)
+    job = AnalysisJob(game_id=game.id)
+    db_session.add(job)
+    db_session.commit()
+    job_id, broken_id = job.id, broken.id
+    database = db_module.engine.url.database
+    assert database is not None
+    writes: list[str] = []
+    statuses: list[int] = []
+
+    class _WritingFastPass:
+        def __init__(self, *_: object) -> None:
+            pass
+
+        async def run_fast_pass(
+            self, moves: list[str], initial_fen: str | None = None
+        ) -> FastPassResult:
+            # A player's move commits from another connection during the engine call.
+            raw = sqlite3.connect(database, timeout=0.5)
+            try:
+                raw.execute("BEGIN IMMEDIATE")
+                raw.execute("ROLLBACK")
+                writes.append("write ok")
+            except sqlite3.OperationalError as error:
+                writes.append(str(error))
+            finally:
+                raw.close()
+            statuses.append(client.post("/v1/players", json={"id": "second-writer"}).status_code)
+            return FastPassResult(
+                candidates=[],
+                evaluations=[EngineAnalysis(raw_result=[{"score_cp": 0}]) for _ in moves + [""]],
+            )
+
+    class _NoFocusedPass:
+        def __init__(self, *_: object) -> None:
+            pass
+
+        async def run_focused_pass(self, candidates: list[object]) -> list[EngineAnalysis]:
+            assert candidates == []
+            return []
+
+    monkeypatch.setattr(jobs, "FastPassOrchestrator", _WritingFastPass)
+    monkeypatch.setattr(jobs, "FocusedPassOrchestrator", _NoFocusedPass)
+
+    asyncio.run(jobs.execute_analysis_job_async(job_id))
+
+    assert writes == ["write ok"]
+    assert statuses == [200]
+    with Session(db_module.engine) as fresh:
+        finished = fresh.get(AnalysisJob, job_id)
+        assert finished is not None
+        assert finished.status == "completed", finished.error
+        stored = fresh.get(PersistedLessonOpportunity, broken_id)
+        assert stored is not None
+        assert stored.verification_status == "invalid"
+        assert stored.verification_error is not None
+        assert "validation error for LessonSpec" in stored.verification_error

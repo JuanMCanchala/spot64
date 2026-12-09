@@ -15,10 +15,10 @@ from spot64.learning.stored_lesson import read_stored_lesson
 
 
 def visible_game_lesson(
-    opportunity: PersistedLessonOpportunity, session: Session
+    opportunity: PersistedLessonOpportunity, session: Session, *, mark_invalid: bool = True
 ) -> LessonSpec | None:
     if not isinstance(opportunity.lesson_spec, dict):
-        return read_stored_lesson(opportunity, session)
+        return read_stored_lesson(opportunity, session, mark_invalid=mark_invalid)
     diagnosis = opportunity.lesson_spec.get("diagnosis")
     if not isinstance(diagnosis, dict):
         return None
@@ -37,7 +37,7 @@ def visible_game_lesson(
             proof_evidence.append(evidence)
     if not proof_evidence:
         return None
-    spec = read_stored_lesson(opportunity, session)
+    spec = read_stored_lesson(opportunity, session, mark_invalid=mark_invalid)
     if spec is None or spec.diagnosis is None:
         return None
     if primary == "threat_processing.missed_capture":

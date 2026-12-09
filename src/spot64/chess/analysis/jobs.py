@@ -58,6 +58,7 @@ from spot64.learning.plugins.registry import PluginKind, PluginRegistry
 from spot64.learning.profiling.profile_update import apply_analysis_observation
 from spot64.learning.progress import game_counts_for_progress
 from spot64.learning.scheduling.spaced_repetition import ReviewSchedule
+from spot64.learning.stored_lesson import read_stored_lesson
 from spot64.learning.tolerance import win_probability
 from spot64.learning.verification.verifier import LessonVerificationError, verify_lesson
 from spot64.providers.stockfish.adapter import StockfishAdapter, StockfishConfig
@@ -107,15 +108,18 @@ async def run_analysis_for_game(
     analyzed_color = game.owner_color
 
     # Keep historical rows, but reserve sources and slots only for visible lessons.
+    # Read without the "invalid" mark: a dirty row here would autoflush before
+    # the engine calls. The write phase below applies the mark.
+    stored_lessons = session.exec(
+        select(PersistedLessonOpportunity).where(
+            PersistedLessonOpportunity.game_id == game.id,
+            PersistedLessonOpportunity.player_id == game.owner_player_id,
+        )
+    ).all()
     existing_lessons = [
         lesson
-        for lesson in session.exec(
-            select(PersistedLessonOpportunity).where(
-                PersistedLessonOpportunity.game_id == game.id,
-                PersistedLessonOpportunity.player_id == game.owner_player_id,
-            )
-        ).all()
-        if visible_game_lesson(lesson, session) is not None
+        for lesson in stored_lessons
+        if visible_game_lesson(lesson, session, mark_invalid=False) is not None
     ]
     existing_sources = {lesson.source_position_id for lesson in existing_lessons}
     remaining_slots = max(0, 5 - len(existing_lessons))
@@ -398,6 +402,10 @@ async def run_analysis_for_game(
     session.add_all(analyses.values())
     session.add_all(review_rows)
     session.add_all(all_evidence)
+    visible_ids = {lesson.id for lesson in existing_lessons}
+    for stored_lesson in stored_lessons:
+        if stored_lesson.id not in visible_ids:
+            read_stored_lesson(stored_lesson, session)
     for position_id, skill_id in observations if counts_for_progress else ():
         apply_analysis_observation(
             session=session,
