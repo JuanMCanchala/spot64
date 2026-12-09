@@ -179,7 +179,9 @@ def _key_moments(
             schedule = session.get(ReviewSchedule, (game.owner_player_id, str(opportunity.id)))
             if schedule is None or visible_game_lesson(opportunity, session) is None:
                 continue
-            spec, _ = _reverify_persisted_lesson(opportunity, session, allow_fallback=False)
+            spec, _ = _reverify_persisted_lesson(
+                opportunity, session, allow_fallback=False, for_display=True
+            )
             session.add(opportunity)
             if (
                 spec is None

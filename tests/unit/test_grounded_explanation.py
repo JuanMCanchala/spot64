@@ -35,6 +35,9 @@ def _diagnosis_and_evidence() -> tuple[Diagnosis, list[Evidence]]:
             "targets": [{"square": "d5", "piece": "q"}],
             "results_in_material_gain": True,
             "played_move": "e2e3",
+            "before_fen": _FEN,
+            "fast_analysis_id": "fast_1",
+            "fast_line": ["g1f3"],
             "best_move": "g1f3",
             "focused_line": ["e7e5"],
         },
@@ -63,6 +66,7 @@ async def test_default_disabled_llm_renders_the_template() -> None:
 
     assert "e7" in explanation.text
     assert "g1f3" in explanation.text
+    assert explanation.deterministic_text == explanation.text
 
 
 @pytest.mark.asyncio
@@ -125,6 +129,9 @@ async def test_grounded_generation_replaces_the_template(tmp_path: Path) -> None
         "The knight fork on e7 was there: the black queen on d5 was the target."
     )
     assert explanation.claims[0].evidence_ref == "ev_1"
+    # The rule-built text stays beside the narrated one (LessonSpec 1.0).
+    template = await resolve_explanation(diagnosis, evidence, _FEN, environment={})
+    assert explanation.deterministic_text == template.text != explanation.text
 
 
 @pytest.mark.asyncio

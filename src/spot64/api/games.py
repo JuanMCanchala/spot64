@@ -452,7 +452,7 @@ def list_learning_opportunities(
             if opportunity.verification_status == "invalid":
                 continue
             upgraded, used_fallback = _reverify_persisted_lesson(
-                opportunity, session, allow_fallback=fallbacks_remaining > 0
+                opportunity, session, allow_fallback=fallbacks_remaining > 0, for_display=True
             )
             if used_fallback:
                 fallbacks_remaining -= 1

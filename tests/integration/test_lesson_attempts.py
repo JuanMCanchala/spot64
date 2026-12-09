@@ -6,6 +6,7 @@ from pathlib import Path
 
 import chess
 import pytest
+from chess_lesson_spec import check_lesson
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
@@ -628,7 +629,9 @@ def test_transfer_measurement_is_served_completed_and_reported(
 
     assert served.status_code == 200
     assert str(measurement.id) in {lesson["lesson_id"] for lesson in served.json()["lessons"]}
-    assert all(lesson["schema_version"] == "0.2.0" for lesson in served.json()["lessons"])
+    for lesson in served.json()["lessons"]:
+        assert lesson["schema_version"] == "1.0.0"
+        assert check_lesson(lesson) == []
     served_transfer = next(
         lesson for lesson in served.json()["lessons"] if lesson["lesson_id"] == str(measurement.id)
     )

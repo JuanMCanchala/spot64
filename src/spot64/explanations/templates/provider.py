@@ -116,6 +116,10 @@ def _missed_direct_threat_text(payload: Mapping[str, Any], code: str) -> str:
     )
 
 
+def played_mate_sentence(played_move: str, mate_in: int) -> str:
+    return f"After {played_move}, you allow the opponent a forced mate in {mate_in}."
+
+
 def _allowed_mate_text(payload: Mapping[str, Any], code: str) -> str:
     played_move = _field(payload, "played_move", code)
     mate_in = _field(payload, "mate_in", code)
@@ -129,7 +133,7 @@ def _allowed_mate_text(payload: Mapping[str, Any], code: str) -> str:
     else:
         threat = f"The threat starts with {line[0]}."
     return (
-        f"After {played_move}, you allow the opponent a forced mate in {mate_in}. "
+        f"{played_mate_sentence(played_move, mate_in)} "
         f"{threat} Look for a move that keeps your king safe."
     )
 
@@ -297,5 +301,5 @@ class TemplateExplanationProvider:
                 line=(played.uci(), *payload["mating_line"]),
                 disclosure_level=3,
             )
-            return Explanation(text=text, claims=[claim])
-        return Explanation(text=text, visualizations=[])
+            return Explanation(text=text, deterministic_text=text, claims=[claim])
+        return Explanation(text=text, deterministic_text=text, visualizations=[])

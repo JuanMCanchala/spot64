@@ -13,6 +13,7 @@ from spot64.chess.analysis.models import EngineAnalysis, GameMoveReview
 from spot64.chess.boards import board_from
 from spot64.chess.games.models import Game
 from spot64.chess.positions.models import Position
+from spot64.chess.variants import variant_of
 from spot64.explanations.assembly import run_with_explanation_provider
 from spot64.explanations.board_lines import ScoredLine, scored_legal_lines
 from spot64.explanations.group_lines import MoveIdea
@@ -52,9 +53,11 @@ class ReviewComparisonRead(BaseModel):
     preferred: ReviewBranchRead | None
 
 
-def _review_line(board: chess.Board, analysis_id: UUID, line: ScoredLine) -> Branch:
+def _review_line(board: chess.Board, line: ScoredLine) -> Branch:
     """Limit a validated engine line to what players can reach from this occurrence."""
     replay = board.copy()
+    assert line.citation is not None  # Both callers supply the linked position.
+    analysis_id = UUID(line.citation.analysis_id)
     for length, move in enumerate(line.moves[:-1], 1):
         replay.push(move)
         if replay.is_game_over():
@@ -95,17 +98,17 @@ def review_comparison(session: Session, game: Game, ply: int) -> ReviewCompariso
         or before.position_id != source.id
     ):
         return None
-    lines = scored_legal_lines(board, before)
+    lines = scored_legal_lines(board, before, stored_root=(source.fen, variant_of(game.headers)))
     if not lines:
         return None
     best = lines[0]
-    preferred = _review_line(board, before.id, best)
+    preferred = _review_line(board, best)
     if best.moves[0] == move:
         return ReviewComparison(fen, row.id, preferred, None)
     # Prefer a scored alternative from the very same search, when available.
     for line in lines[1:]:
         if line.moves[0] == move:
-            return ReviewComparison(fen, row.id, _review_line(board, before.id, line), preferred)
+            return ReviewComparison(fen, row.id, _review_line(board, line), preferred)
     board.push(move)
     reached = session.get(Position, row.reached_position_id)
     after = session.get(EngineAnalysis, row.after_analysis_id)
@@ -119,12 +122,14 @@ def review_comparison(session: Session, game: Game, ply: int) -> ReviewCompariso
         return None
     played = Branch(after.id, (row.move_uci,), None)
     if not board.is_game_over():
-        replies = scored_legal_lines(board, after)
+        replies = scored_legal_lines(
+            board, after, stored_root=(reached.fen, variant_of(game.headers))
+        )
         if not replies:
             return None
-        reply = _review_line(board, after.id, replies[0])
+        reply = _review_line(board, replies[0])
         played = Branch(
-            after.id,
+            reply.analysis_id,
             (row.move_uci, *reply.moves),
             -reply.score_cp if reply.score_cp is not None else None,
         )

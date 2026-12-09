@@ -43,6 +43,9 @@ def _after(fen: str, san: str) -> str:
 
 def _scenario(evidence_id: str, fen: str, played: str, payload: dict[str, Any]) -> Scenario:
     full_payload = {
+        "fast_analysis_id": "fast_fixture",
+        "focused_analysis_id": "ea_fixture",
+        "reply_analysis_id": "reply_fixture",
         "played_move": played,
         "before_fen": fen,
         "after_fen": _after(fen, played),

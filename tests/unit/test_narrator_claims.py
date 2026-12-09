@@ -57,7 +57,9 @@ THREATS_FELL = "recorded:https://lichess.org/15lzmn9d:7"  # Threats change again
 def _board(name: str) -> tuple[GroundedExplanationContext, str]:
     entry = BOARD["positions"][name]
     board = chess.Board(entry["fen"])
-    analysis = EngineAnalysis(config=entry["config"], raw_result=entry["raw_result"])
+    analysis = EngineAnalysis.from_search(
+        board, config=entry["config"], raw_result=entry["raw_result"]
+    )
     facts = build_board_lines_facts(board, scored_legal_lines(board, analysis)[:3])
     return board_slot_grounding(facts), "line-1"
 

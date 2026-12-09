@@ -173,7 +173,7 @@ export function SettingsScreen() {
           </div>
         </div>
         <details className="settings-notes"><summary>Standards and licences of these sets</summary>
-          <p>Staunton-pattern sets follow the piece form that the FIDE equipment standard requires for tournament play (FIDE Handbook C.02: Staunton style, light and dark sets, matte finish). Sophia (GNOME Chess) pieces on the Green and buff board are the default for players who have not saved a choice.</p>
+          <p>Staunton-pattern sets follow the piece form that the FIDE equipment standard requires for tournament play (FIDE Handbook C.02: Staunton style, light and dark sets, matte finish). Satin Wood Staunton pieces on the Green and buff board are the default. Pair Deep Sea with Tidewater and slate, or Arcade Robots with Lavender and plum.</p>
           <p>California, Maestro and Staunty are licensed for non-commercial use only (CC BY-NC-SA 4.0). Other artwork has separate licences; see the artwork notices below.</p>
           <p>Brown and cream and Classic brown use the square colours named in the FIDE equipment standard for tournament boards (FIDE Handbook C.02: cream or buff light squares, brown dark squares). Green and buff and Classic green follow earlier editions of that standard, which also named green.</p>
           <p>Wood and stone boards use photographed veneer and stone with a matte finish: no gloss or glare. Every square has its own grain or veining, and light and dark squares keep at least the contrast of Brown and cream. Textures are public-domain (CC0) and load when a board first shows.</p>
@@ -221,7 +221,7 @@ export function SettingsScreen() {
         <p>Spot64 is free software licensed under the GNU General Public License, version 3 or later (GPL-3.0-or-later). Stockfish, python-chess and Chessground are also licensed under GPL-3.0-or-later.</p>
         <p><a href="/licenses.html">Read software and artwork licences</a></p>
         <p>Inter, Playfair Display, Host Grotesk and JetBrains Mono are bundled with the app under the SIL Open Font License 1.1. No font service is contacted.</p>
-        <p>Chess piece artwork is separately licensed, not covered by Spot64's GPL licence. Staunton (Colin M.L. Burnett) and Merida (Armando Hernandez Marroquin): GPL-2.0-or-later. California (Jerry S.), Maestro and Staunty (sadsnake1): CC BY-NC-SA 4.0, non-commercial only. Chessnut (Alexis Luengas): Apache 2.0. Spatial (Maurizio Monge): MIT. Firi (James Faure): CC BY 4.0. mpchess (Maxime Chupin): GPL-3.0-or-later. Sophia (GNOME Chess, after Max Froumentin): W3C Software Notice and License.</p>
+        <p>Original Spot64 artwork uses GPL-3.0-or-later. Third-party sets retain their original licences. Staunton (Colin M.L. Burnett) and Merida (Armando Hernandez Marroquin): GPL-2.0-or-later. California (Jerry S.), Maestro and Staunty (sadsnake1): CC BY-NC-SA 4.0, non-commercial only. Chessnut (Alexis Luengas): Apache 2.0. Spatial (Maurizio Monge): MIT. Firi (James Faure): CC BY 4.0. mpchess (Maxime Chupin): GPL-3.0-or-later. Sophia (GNOME Chess, after Max Froumentin): W3C Software Notice and License.</p>
         <p><a href="/pieces/NOTICE.txt">Piece artwork attribution and licence notices</a></p>
         <ul className="settings-licences" aria-label="Bundled font licences">
           <ListRow label={<a href="/fonts/inter-OFL.txt">Inter licence</a>} />

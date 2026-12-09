@@ -63,7 +63,9 @@ def _longest_board_prompt() -> tuple[int, str]:
     longest = (0, "")
     for name, entry in BOARD_RECORDING["positions"].items():
         board = chess.Board(entry["fen"])
-        analysis = EngineAnalysis(config=entry["config"], raw_result=entry["raw_result"])
+        analysis = EngineAnalysis.from_search(
+            board, config=entry["config"], raw_result=entry["raw_result"]
+        )
         lines = scored_legal_lines(board, analysis)[:HINT_MULTIPV]
         request = board_lines_request(build_board_lines_facts(board, lines))
         longest = max(longest, (_characters(request), f"board {name} MultiPV {len(lines)}"))

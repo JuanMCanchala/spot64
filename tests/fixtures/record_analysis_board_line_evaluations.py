@@ -42,7 +42,9 @@ async def main() -> None:
     try:
         for name, entry in recording["positions"].items():
             board = chess.Board(entry["fen"])
-            analysis = EngineAnalysis(config=entry["config"], raw_result=entry["raw_result"])
+            analysis = EngineAnalysis.from_search(
+                board, config=entry["config"], raw_result=entry["raw_result"]
+            )
             lines = scored_legal_lines(board, analysis)
             # MultiPV 1 to 4 can list different positions (a later ply of one
             # line can repeat another line's first position).

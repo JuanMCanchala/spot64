@@ -255,7 +255,9 @@ def test_analysis_board_factor_slots_name_their_line() -> None:
     )
     entry = recording["positions"]["en_passant"]
     board = chess.Board(entry["fen"])
-    analysis = EngineAnalysis(config=entry["config"], raw_result=entry["raw_result"])
+    analysis = EngineAnalysis.from_search(
+        board, config=entry["config"], raw_result=entry["raw_result"]
+    )
     facts = build_board_lines_facts(board, scored_legal_lines(board, analysis)[:3])
     assert facts.lines[0].factors is None
     catalogue = board_slot_catalogue(facts)

@@ -30,9 +30,13 @@ from spot64.chess.analysis.models import EngineAnalysis
 from spot64.explanations.board_lines import (
     BoardLinesFacts,
     board_lines_grounding,
+    template_board_explanation,
 )
 from spot64.explanations.settings import OPERATOR_LLM_CONFIG, OwnerExplanationSettings
-from spot64.explanations.validator import validate_generated_explanation
+from spot64.explanations.validator import (
+    GroundedExplanationValidationError,
+    validate_generated_explanation,
+)
 from spot64.providers.llm import ExplanationRequest, LLMProviderError
 from spot64.providers.llm import local_ollama as local_ollama_module
 from spot64.providers.llm.contracts import GeneratedExplanation
@@ -64,7 +68,8 @@ def recorded_line_searches(
         for item in items
     }
     return [
-        EngineAnalysis(
+        EngineAnalysis.from_search(
+            board,
             config=LINE_RECORDING["config"],
             raw_result=by_position[
                 (board.root().fen(), tuple(move.uci() for move in board.move_stack))
@@ -99,7 +104,9 @@ def register(session: Session, player_id: str = PLAYER) -> dict[str, str]:
 
 def recorded(name: str) -> AsyncMock:
     entry = POSITIONS[name]
-    analysis = EngineAnalysis(config=entry["config"], raw_result=entry["raw_result"])
+    analysis = EngineAnalysis.from_search(
+        chess.Board(entry["fen"]), config=entry["config"], raw_result=entry["raw_result"]
+    )
     return AsyncMock(side_effect=lambda *args, **kwargs: analysis.model_copy(deep=True))
 
 
@@ -153,9 +160,13 @@ def test_template_explains_three_grounded_lines_for_any_position(
         )
         for claim in data["claims"]
     )
-    validate_generated_explanation(
-        GeneratedExplanation(claims=claims), board_lines_grounding(facts)
-    )
+    # V1 display facts round-trip. A detached sheet has no trusted search identity.
+    with pytest.raises(GroundedExplanationValidationError, match="position and search"):
+        validate_generated_explanation(
+            GeneratedExplanation(claims=claims), board_lines_grounding(facts)
+        )
+    ordinary = template_board_explanation(facts)
+    assert ordinary.text and not ordinary.claims
     assert {claim["line_id"] for claim in data["claims"]} == {"line-1", "line-2", "line-3"}
     for claim in data["claims"]:
         line = next(line for line in data["lines"] if line["line_id"] == claim["line_id"])
@@ -279,11 +290,12 @@ def test_narrated_mate_replays_to_the_terminal_position(
     fen = "8/k1p5/8/2K5/8/8/8/1Q6 w - - 0 1"
     pv = ["c5c6", "a7a6", "b1a1"]
     engine = app.state.engine_pool_manager
-    analysis = EngineAnalysis(
+    analysis = EngineAnalysis.from_search(
+        chess.Board(fen),
         raw_result=[
             {"pv": pv, "score_mate": 2},
             {"pv": ["b1b2", "c7c6", "c5c6", "a7a6", "b2b6"], "score_mate": 3},
-        ]
+        ],
     )
     monkeypatch.setattr(engine, "analyze_hint", AsyncMock(return_value=analysis))
     monkeypatch.setattr(

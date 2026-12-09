@@ -20,6 +20,7 @@ from spot64.content.models import ContentAttempt, ContentItem, LessonAttempt
 from spot64.content.puzzle_import import import_puzzles
 from spot64.content.puzzle_practice_models import PuzzleRatingEvent
 from spot64.content.puzzle_runs import PuzzleRun
+from spot64.learning.habit_models import HabitCredit
 from spot64.learning.profiling.models import ProfileObservation, SkillState
 from spot64.learning.scheduling.spaced_repetition import ReviewSchedule
 from spot64.persistence.database import get_session
@@ -39,6 +40,7 @@ def _seed(
     original_fen: str = chess.STARTING_FEN,
     moves: list[str] | None = None,
     maximum_attempts: int = 3,
+    version: str = "0.2.0",
 ) -> ContentItem:
     moves = moves or ["e2e4", "e7e5", "g1f3", "b8c6"]
     board = chess.Board(original_fen)
@@ -46,7 +48,7 @@ def _seed(
     item = ContentItem(
         id=f"lichess:{puzzle_id}",
         domain="puzzles",
-        version="0.2.0",
+        version=version,
         provenance="Lichess puzzle database",
         licence="CC0-1.0",
         skill_mapping={},
@@ -57,7 +59,7 @@ def _seed(
             "setup": moves[0],
             "import_sequence": sequence,
             "lesson": {
-                "schema_version": "0.2.0",
+                "schema_version": version,
                 "lesson_id": f"lichess:{puzzle_id}",
                 "source": {"kind": "external", "fen": board.fen()},
                 "objective": {"type": "puzzle", "instruction": "Find the continuation."},
@@ -256,6 +258,35 @@ def test_a_run_under_the_lesson_limit_survives_export_and_import(
     db_session.expire_all()
     stored = db_session.exec(select(PuzzleRun)).one()
     assert (stored.state, stored.wrong_attempts) == (state, wrong)
+
+
+@pytest.mark.parametrize("version", ["0.2.0", "1.0.0"])
+def test_a_puzzle_lesson_of_either_version_is_solved_credited_and_restored(
+    client: TestClient, db_session: Session, version: str
+) -> None:
+    # Runs pass the puzzles, habit and data lifecycle lesson checks.
+    auth = _auth(client)
+    _seed(db_session, version=version)
+    run = _start(client, auth)
+    for move in ("e7e5", "b8c6"):
+        run = _action(client, auth, run, "moves", move=move).json()
+    assert run["state"] == "solved"
+    db_session.expire_all()
+    assert len(db_session.exec(select(HabitCredit)).all()) == 1
+    exported = client.post("/v1/exports", json={"player_id": "puzzle-player"}, headers=auth)
+    assert exported.status_code == 200, exported.text
+    deleted = client.request(
+        "DELETE",
+        "/v1/players/puzzle-player/data",
+        headers=auth,
+        json={"dry_run": False, "confirmation": "delete-puzzle-player"},
+    )
+    assert deleted.status_code == 200, deleted.text
+    restored = client.post("/v1/imports", json=exported.json(), headers=auth)
+    assert restored.status_code == 200, restored.text
+    db_session.expire_all()
+    assert db_session.exec(select(PuzzleRun)).one().state == "solved"
+    assert len(db_session.exec(select(HabitCredit)).all()) == 1
 
 
 def test_requested_hints_are_scoped_to_current_turn_and_mark_assistance(

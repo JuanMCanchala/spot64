@@ -544,7 +544,7 @@ def windows_compiler(target: str, macros: str) -> Any:
     ("target", "macros"),
     [
         # MSYS2 MINGW64: the same target, the msvcrt.dll runtime.
-        ("x86_64-w64-mingw32\n", "#define __MINGW32__ 1\n#define __MSVCRT_VERSION__ 0x700\n"),
+        ("x86_64-w64-mingw32\n", "#define __MINGW32__ 1\n#define __MSVCRT_VERSION__ 0x600\n"),
         ("x86_64-w64-mingw32\n", "#define __MINGW32__ 1\n#define _UCRT_LIKE 1\n"),
         ("i686-w64-mingw32\n", "#define __MINGW32__ 1\n#define _UCRT \n"),
         ("x86_64-pc-linux-gnu\n", "#define _UCRT \n"),
@@ -566,6 +566,59 @@ def test_windows_engines_accept_the_ucrt64_compiler(
         builder.subprocess, "check_output", windows_compiler("x86_64-w64-mingw32\n", macros)
     )
     builder.require_windows_compiler()
+
+
+@pytest.mark.parametrize(
+    ("macros", "runtime"),
+    [
+        ("#define __MINGW32__ 1\n#define __MSVCRT_VERSION__ 0xE00\n#define _UCRT \n", "0xE00"),
+        ("#define __MINGW32__ 1\n#define __MSVCRT_VERSION__ 0x600\n", "0x600"),
+    ],
+)
+def test_windows_toolchain_records_the_engines_c_runtime(
+    builder: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    macros: str,
+    runtime: str,
+) -> None:
+    # MINGW64 and UCRT64 g++ print the same --version line; only the macro tells them apart.
+    program_files = tmp_path / "Program Files (x86)"
+    installation = tmp_path / "VisualStudio"
+    (installation / "VC" / "Auxiliary" / "Build").mkdir(parents=True)
+    (
+        installation / "VC" / "Auxiliary" / "Build" / "Microsoft.VCToolsVersion.default.txt"
+    ).write_text("14.44.35207\n")
+    (program_files / "Windows Kits" / "10" / "Lib" / "10.0.26100.0").mkdir(parents=True)
+    (tmp_path / "BUILD").write_text("20251217\n")
+
+    def output(command: list[str], **kwargs: Any) -> str:
+        if command[1:3] == ["-dM", "-E"]:
+            assert kwargs["input"] == "#include <_mingw.h>\n"
+            return macros
+        if command[-1] == "installationPath":
+            return str(installation)
+        return "g++.exe (Rev8, Built by MSYS2 project) 15.2.0\n"
+
+    monkeypatch.setattr(builder.sys, "platform", "win32")
+    monkeypatch.setattr(builder.sys, "base_prefix", str(tmp_path))
+    monkeypatch.setattr(builder.platform, "machine", lambda: "AMD64")
+    monkeypatch.setattr(builder.shutil, "which", lambda tool: tool)
+    monkeypatch.setattr(builder.subprocess, "check_output", output)
+    monkeypatch.setenv("ProgramFiles(x86)", str(program_files))
+    tools = builder.build_toolchain(builder.build_platform())
+    assert tools["engine-c-runtime"] == runtime
+    assert tools["engine-compiler"] == "g++.exe (Rev8, Built by MSYS2 project) 15.2.0"
+
+
+def test_windows_toolchain_refuses_a_compiler_without_a_c_runtime_macro(
+    builder: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        builder.subprocess, "check_output", lambda command, **kwargs: "#define __MINGW32__ 1\n"
+    )
+    with pytest.raises(ValueError, match="No __MSVCRT_VERSION__ from g\\+\\+"):
+        builder.mingw_c_runtime("g++")
 
 
 @pytest.mark.parametrize(("system", "machine"), [("darwin", "x86_64"), ("linux", "aarch64")])

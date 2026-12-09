@@ -19,6 +19,7 @@ from spot64.chess.analysis.models import (
     EngineAnalysis,
     GameMoveReview,
     PersistedLessonOpportunity,
+    explanation_digest,
 )
 from spot64.chess.analysis.notifications import notify_analysis_job
 from spot64.chess.analysis.only_moves import search_second_lines, second_line_fens
@@ -89,6 +90,7 @@ class _LessonCandidate:
     evidence: list[Evidence]
     severity: float
     played_move: chess.Move
+    mate_source_analysis: EngineAnalysis | None
 
 
 async def run_analysis_for_game(
@@ -193,7 +195,6 @@ async def run_analysis_for_game(
     all_evidence: list[Evidence] = []
     observations: list[tuple[UUID, str]] = []
     lesson_candidates: list[_LessonCandidate] = []
-    mate_sources: dict[str, EngineAnalysis] = {}
     for candidate, focused_analysis in zip(candidates, focused_analyses, strict=True):
         fen_before = fens_before[candidate.move_index]
         existing_position = positions_by_fen.get(fen_before)
@@ -211,7 +212,6 @@ async def run_analysis_for_game(
             mate_source_analysis = await adapter.analyze_position(
                 fen_before, nodes=1_000_000, multipv=4
             )
-            mate_sources[fen_before] = mate_source_analysis
             stage_position_analysis(
                 game, fen_before, mate_source_analysis, positions_by_fen, analyses
             )
@@ -277,6 +277,7 @@ async def run_analysis_for_game(
                 evidence,
                 loss,
                 board_from(fen_before).parse_san(san_moves[candidate.move_index]),
+                mate_source_analysis,
             )
         )
 
@@ -319,7 +320,7 @@ async def run_analysis_for_game(
         board_before = chess.Board(fen_before)
         try:
             source_analysis = await analyze_lesson_source(
-                adapter, fen_before, initial_analysis=mate_sources.get(fen_before)
+                adapter, fen_before, initial_analysis=item.mate_source_analysis
             )
             accepted = sound_moves(
                 board_before,
@@ -434,6 +435,7 @@ async def run_analysis_for_game(
             verification_analysis_id=source_analysis.id,
             verification_status="verified",
             lesson_spec=lesson.model_dump(mode="json"),
+            explanation_digest=explanation_digest(lesson.explanation),
         )
         session.add(persisted)
         if counts_for_progress:

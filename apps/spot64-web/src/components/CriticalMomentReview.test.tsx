@@ -111,11 +111,8 @@ describe('CriticalMomentReview', () => {
     // Step 5 -> skips because we only have 2 hints. Wait, length is 2. hintIndex=0. length - 2 = 0. So 0 < 0 is false.
     // So it should go to step 6 (Answer) showing hint 2.
     expect(screen.getByTestId('hint-1').textContent).toContain('Hint 2');
-    expect(screen.getByText('Protect your king. The threat starts with Kc2.')).toBeVisible();
-    const disclosure = screen.getByText('Show continuation');
-    expect(disclosure.closest('details')!.open).toBe(false);
-    fireEvent.click(disclosure);
-    expect(screen.getByText('Kc2 Ka2 Qa7#')).toBeVisible();
+    expect(screen.getByText(mockLesson.explanation!.text)).toBeVisible();
+    expect(screen.queryByText('Show continuation')).toBeNull();
 
     // Step 6 -> 7
     fireEvent.click(screen.getByTestId('replay-btn'));

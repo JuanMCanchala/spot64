@@ -197,9 +197,10 @@ class StockfishAdapter:
             )
             self._identity_signature = signature
             limit = search_limit(nodes, depth, time_ms, node_scale=self.config.node_scale)
+            board = chess.Board(fen)
             raw_result = await search(
                 engine,
-                chess.Board(fen),
+                board,
                 limit,
                 multipv,
                 deadline_s=self.config.search_deadline_s,
@@ -208,8 +209,8 @@ class StockfishAdapter:
             config_dict = dict(
                 self._identity, nodes=nodes, depth=depth, time_ms=time_ms, multipv=multipv
             )
-            return EngineAnalysis(
-                position_id=None,  # To be filled by the caller
+            return EngineAnalysis.from_search(
+                board,
                 config=config_dict,
                 raw_result=raw_result,
             )

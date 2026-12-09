@@ -124,7 +124,9 @@
   .app-shell[data-viewport='phone'] .board-workspace .cg-wrap coords.ranks coord { align-items: flex-start; justify-content: flex-start; padding-top: 2px; }
   .app-shell[data-viewport='phone'] .board-workspace .cg-wrap coords.files { bottom: 0; height: 12px; }
   .app-shell[data-viewport='phone'] .board-workspace .cg-wrap coords.files coord { justify-content: flex-end; padding-inline-end: 3px; }
-  .app-shell[data-viewport='phone'] .board-workspace .cg-wrap coords.ranks coord:nth-child(even), .app-shell[data-viewport='phone'] .board-workspace .cg-wrap coords.files coord:nth-child(odd) { color: var(--ivory); }
+  /* Ivory labels sit on the dark squares: a1, a3… and a, c… with White at the bottom; h2, h4… and b, d… with Black at the bottom. */
+  .app-shell[data-viewport='phone'] .board-workspace .cg-wrap:not(.orientation-black) coords coord:nth-child(odd),
+  .app-shell[data-viewport='phone'] .board-workspace .cg-wrap.orientation-black coords coord:nth-child(even) { color: var(--ivory); }
   .app-shell[data-viewport='phone'] .board-workspace .board-workspace__side.ui-panel { padding: 0; background: none; border: 0; box-shadow: none; border-radius: 0; }
   .app-shell[data-viewport='phone'] .working-screen:has(.coach-board__frame) > .ui-panel, .app-shell[data-viewport='phone'] .working-screen:has(.coach-board__frame) .ui-panel:not(.player-setup, .settings-board-appearance) { padding-inline: 0; background: none; border-color: var(--transparent); border-inline: 0; border-radius: 0; box-shadow: none; }
 }

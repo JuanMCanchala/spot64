@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock
@@ -50,7 +51,9 @@ POSITIONS: dict[str, dict[str, Any]] = RECORDING["positions"]
 def _facts(name: str, count: int = 3) -> BoardLinesFacts:
     entry = POSITIONS[name]
     board = chess.Board(entry["fen"])
-    analysis = EngineAnalysis(config=entry["config"], raw_result=entry["raw_result"])
+    analysis = EngineAnalysis.from_search(
+        board, config=entry["config"], raw_result=entry["raw_result"]
+    )
     return build_board_lines_facts(board, scored_legal_lines(board, analysis)[:count])
 
 
@@ -67,7 +70,7 @@ def _blackburne_facts(
     lines = [{"pv": pv, "score_cp": score_cp}]
     if competing:
         lines.append({"pv": ["d8c8"], "score_cp": score_cp - 30})
-    engine = EngineAnalysis(raw_result=lines)
+    engine = EngineAnalysis.from_search(board, raw_result=lines)
     return build_board_lines_facts(board, scored_legal_lines(board, engine))
 
 
@@ -351,7 +354,10 @@ def test_template_is_grounded_for_every_recorded_position(name: str, count: int)
     for line in facts.lines:
         if len(line.uci) > 1:
             assert numbered_san(chess.Board(facts.position.fen), line.uci) not in explanation.text
-    assert BoardLinesFacts.model_validate_json(facts.to_prompt_json(), strict=True) == facts
+    assert (
+        BoardLinesFacts.model_validate_json(facts.to_prompt_json(), strict=True).model_dump()
+        == facts.model_dump()
+    )
 
 
 @pytest.mark.parametrize("name", sorted(POSITIONS))
@@ -407,6 +413,44 @@ def test_lines_with_an_illegal_or_unscored_move_are_dropped_whole() -> None:
 
 def _claim(text: str, evidence_ref: str, line: tuple[str, ...]) -> ExplanationClaim:
     return ExplanationClaim(text=text, evidence_ref=evidence_ref, line=line, disclosure_level=1)
+
+
+def test_citation_requires_its_original_board_and_search() -> None:
+    board = chess.Board()
+    board.push_san("a3")
+    board.push_san("a6")
+    first = board_lines_grounding(_facts("start", 1))
+    other = board_lines_grounding(_facts("start", 1))
+    claim = GeneratedExplanation(claims=(_claim("Line 1 starts with e4.", "line-1", ("e2e4",)),))
+    assert validate_generated_explanation(claim, first).claims[0].line == ("e2e4",)
+    assert first.evidence[0].engine_analysis_id != other.evidence[0].engine_analysis_id
+    for mismatch in (replace(first, fen=board.fen()), replace(first, evidence=other.evidence)):
+        with pytest.raises(GroundedExplanationValidationError, match="position and search"):
+            validate_generated_explanation(claim, mismatch)
+
+
+def test_cannot_rebuild_a_citation_on_another_search_root() -> None:
+    from chess.variant import AtomicBoard
+
+    board = chess.Board()
+    raw = [{"pv": ["e2e4"], "score_cp": 25}]
+    analysis = EngineAnalysis.from_search(board, raw_result=raw)
+    assert scored_legal_lines(board, analysis)[0].citation is not None
+    assert scored_legal_lines(AtomicBoard(), analysis) == []
+    atomic = AtomicBoard()
+    searched = EngineAnalysis.from_search(atomic, raw_result=raw)
+    facts = build_board_lines_facts(atomic, scored_legal_lines(atomic, searched))
+    context = board_lines_grounding(facts)
+    assert context.variant == "atomic"
+    claim = GeneratedExplanation(claims=(_claim("Line 1 starts with e4.", "line-1", ("e2e4",)),))
+    assert validate_generated_explanation(claim, context).claims[0].line == ("e2e4",)
+    board.push_san("a3")
+    board.push_san("a6")
+    assert board.parse_san("e4") in board.legal_moves
+    assert scored_legal_lines(board, analysis) == []
+    detached = scored_legal_lines(board, EngineAnalysis(raw_result=raw))
+    explanation = template_board_explanation(build_board_lines_facts(board, detached))
+    assert explanation.text and not explanation.claims
 
 
 @pytest.mark.parametrize(
@@ -504,7 +548,7 @@ async def test_rejected_provider_output_falls_back_to_the_template(
 def test_mate_in_two_takes_priority_over_an_attacked_pawn() -> None:
     board = chess.Board("8/k1p5/8/2K5/8/8/8/1Q6 w - - 0 1")
     pv = ["c5c6", "a7a6", "b1a1"]
-    analysis = EngineAnalysis(raw_result=[{"pv": pv, "score_mate": 2}])
+    analysis = EngineAnalysis.from_search(board, raw_result=[{"pv": pv, "score_mate": 2}])
     facts = build_board_lines_facts(board, scored_legal_lines(board, analysis))
     assert facts.lines[0].outcome.first_move_threats
     (claim,) = template_board_explanation(facts).claims
@@ -516,7 +560,7 @@ def test_mate_in_two_takes_priority_over_an_attacked_pawn() -> None:
 def test_promotion_names_the_piece_that_replaces_the_pawn(piece: str) -> None:
     board = chess.Board("8/P7/7k/8/7q/8/8/6K1 w - - 0 1")
     uci = "a7a8" + chess.piece_symbol(chess.PIECE_NAMES.index(piece))
-    analysis = EngineAnalysis(raw_result=[{"pv": [uci], "score_cp": 0}])
+    analysis = EngineAnalysis.from_search(board, raw_result=[{"pv": [uci], "score_cp": 0}])
     facts = build_board_lines_facts(board, scored_legal_lines(board, analysis))
     (claim,) = template_board_explanation(facts).claims
     assert claim.text == f"1.{board.san(board.parse_uci(uci))} promotes the pawn to a {piece}."
@@ -528,7 +572,7 @@ def test_promotion_names_the_piece_that_replaces_the_pawn(piece: str) -> None:
 def test_unfinished_exchange_does_not_turn_into_a_material_loss_lesson() -> None:
     board = chess.Board()
     pv = "e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 d2d4 e5d4".split()
-    analysis = EngineAnalysis(raw_result=[{"pv": pv, "score_cp": 48}])
+    analysis = EngineAnalysis.from_search(board, raw_result=[{"pv": pv, "score_cp": 48}])
     facts = build_board_lines_facts(board, scored_legal_lines(board, analysis))
     assert facts.lines[0].outcome.material_change < 0
     (claim,) = template_board_explanation(facts).claims

@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from 'react';
 import type { ComponentPropsWithRef, ComponentPropsWithoutRef, HTMLAttributes, ReactNode } from 'react';
+import { DEFAULT_BOARD_APPEARANCE } from '../boardAppearance';
 import './Primitives.css';
 
 export type ButtonProps = ComponentPropsWithRef<'button'> & {
@@ -187,7 +188,7 @@ export function ListRow({ label, description, trailing, className = '', children
 
 /** One wooden piece on a round of felt with a brass rim. */
 export function FeltMark({ piece }: { piece: 'wN' | 'wB' | 'wK' | 'wP' | 'wR' }) {
-  return <span className="ui-felt-mark" aria-hidden="true"><img alt="" src={`/pieces/wood/${piece}.svg`} /></span>;
+  return <span className="ui-felt-mark" aria-hidden="true"><img alt="" src={`/pieces/${DEFAULT_BOARD_APPEARANCE.pieceSet}/${piece}.svg`} /></span>;
 }
 
 /** A line of squares that light up in turn, with the words that a screen reader gets. */

@@ -52,7 +52,8 @@ def fill_lesson_hints(spec: LessonSpec, analysis: EngineAnalysis) -> None:
             )
         )
     if spec.explanation is None:
-        spec.explanation = Explanation(text="Review the accepted moves and their engine lines.")
+        fallback = "Review the accepted moves and their engine lines."
+        spec.explanation = Explanation(text=fallback, deterministic_text=fallback)
     spec.explanation.visualizations = [
         drawing for hint in spec.hints if hint.level == 3 for drawing in hint.visualizations
     ]

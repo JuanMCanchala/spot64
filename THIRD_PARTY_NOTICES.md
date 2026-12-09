@@ -228,8 +228,8 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
 
 ## Chess piece artwork
-- **Usage**: Board piece graphics in the web client, selected under **Settings → Chessboard**. The artwork is separately licensed and is not relicensed under Spot64's GPL.
-- **Full attribution and licence texts**: `apps/spot64-web/public/pieces/NOTICE.txt`, served locally and linked from `licenses.html`. It covers every bundled set: Wooden Staunton (adapted from cburnett), Classic black and white (cburnett), Merida, Chessnut, Spatial, Firi, California, Maestro, Staunty, mpchess and Sophia.
+- **Usage**: Board piece graphics in the web client, selected under **Settings → Chessboard**. Original Spot64 artwork uses GPL-3.0-or-later. Third-party artwork retains its original licences.
+- **Full attribution and licence texts**: `apps/spot64-web/public/pieces/NOTICE.txt`, served locally and linked from `licenses.html`.
 - **Changes (2026-12-01)**: Spot64 translated the viewBox origins of board piece SVGs where needed to centre them in their squares without rescaling or changing the drawing. Each changed file carries a dated notice and retains its set's original licence.
 
 ### Wooden Staunton and the notation figurines

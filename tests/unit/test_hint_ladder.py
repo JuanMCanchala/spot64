@@ -3,7 +3,7 @@ from pathlib import Path
 
 import chess
 import pytest
-from chess_lesson_spec import Diagnosis, Explanation
+from chess_lesson_spec import AnimateLineCommand, Diagnosis, Explanation, check_lesson
 
 from spot64.chess.analysis.models import EngineAnalysis
 from spot64.learning.exercises.exact_replay import generate_exact_replay_exercise
@@ -184,6 +184,34 @@ async def test_lesson_ladder_uses_only_accepted_source_lines_and_is_idempotent(n
     previous = lesson.model_dump_json()
     fill_lesson_hints(lesson, analysis)
     assert lesson.model_dump_json() == previous
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", ["A", "C", "D"])
+async def test_a_hinted_lesson_without_explanation_is_a_valid_1_0_lesson(name):
+    record = RECORDING["positions"][name]
+    board = chess.Board(record["fen"])
+    analysis = EngineAnalysis(raw_result=record["raw_result"])
+    candidates = position_insight(board, analysis).candidates
+    lesson = await generate_exact_replay_exercise(
+        Diagnosis(primary="test", confidence=1),
+        board.fen(),
+        "ladder",
+        [candidate.san for candidate in candidates],
+    )
+    fill_lesson_hints(lesson, analysis)
+    verify_lesson(lesson, analysis)
+    assert lesson.schema_version == "1.0.0"
+    assert lesson.explanation is not None
+    assert lesson.explanation.deterministic_text == lesson.explanation.text
+    lines = [
+        drawing.moves
+        for drawing in lesson.explanation.visualizations
+        if isinstance(drawing, AnimateLineCommand)
+    ]
+    assert lines == [candidate.line for candidate in candidates]
+    assert all(chess.Move.from_uci(move).uci() == move for line in lines for move in line)
+    assert check_lesson(lesson.model_dump(mode="json")) == []
 
 
 @pytest.mark.asyncio

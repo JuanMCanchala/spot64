@@ -28,6 +28,9 @@ from spot64.content.validate import validate_solution_line
 DEFAULT_PUZZLE_URL = "https://database.lichess.org/lichess_db_puzzle.csv.zst"
 # Wrong moves an imported puzzle allows; the run reads the lesson's own value.
 MAXIMUM_ATTEMPTS = 3
+# The import writes LESSON_VERSION; puzzles imported before it keep 0.2.0 lessons.
+LESSON_VERSION = "1.0.0"
+PUZZLE_LESSON_VERSIONS = frozenset({"0.2.0", LESSON_VERSION})
 _REQUIRED_COLUMNS = {
     "PuzzleId",
     "FEN",
@@ -248,7 +251,7 @@ def _materialize(
     board = chess.Board(puzzle.fen)
     board.push_uci(puzzle.moves[0])
     lesson = LessonSpec(
-        schema_version="0.2.0",
+        schema_version=LESSON_VERSION,
         lesson_id=puzzle.item_id,
         source=Source(kind="external", fen=board.fen()),
         objective=Objective(type="puzzle", instruction="Find and play the puzzle continuation."),
@@ -260,7 +263,7 @@ def _materialize(
     return ContentItem(
         id=puzzle.item_id,
         domain="puzzles",
-        version="0.2.0",
+        version=LESSON_VERSION,
         payload={
             "puzzle_id": puzzle.puzzle_id,
             "fen": puzzle.fen,
