@@ -8,7 +8,7 @@ from uuid import UUID
 
 import chess
 import chess.engine
-from chess_lesson_spec import LessonSpec
+from chess_lesson_spec import SPEC_VERSION, LessonSpec
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import func
@@ -222,7 +222,7 @@ def _transfer_measurement_lesson(
         return None
     return LessonSpec.model_validate(
         {
-            "schema_version": "1.0.0",
+            "schema_version": SPEC_VERSION,
             "lesson_id": measurement.id,
             "source": {"kind": "custom", "fen": measurement.target_fen},
             "diagnosis": {"primary": measurement.skill_id, "confidence": 1.0},

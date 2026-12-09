@@ -1,11 +1,12 @@
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'vitest';
 import { chromium } from '@playwright/test';
-import { artifactProvenance, compare, compareImages, fixtureVersion, measurementFacts, pictureEvidence, renderReport } from './visual-report.mjs';
+import { acquire, artifactProvenance, captureIdentity, captureMatches, compare, compareImages, downloadArtifact, fixtureVersion, measurementFacts, pictureEvidence, renderReport, renderSummary, sourceEvidence } from './visual-report.mjs';
 
 const SHA = 'a'.repeat(40);
 const OTHER = 'b'.repeat(40);
@@ -17,6 +18,101 @@ test('checkout evidence rejects a synthetic merge, an ambiguous checkout and a s
   assert.deepEqual(artifactProvenance(logs(OTHER), SHA, name, 42), { commit: OTHER, reason: 'Checkout is not the requested exact commit' });
   assert.equal(artifactProvenance(logs(SHA) + logs(SHA), SHA, name, 42).commit, null);
   assert.equal(artifactProvenance(logs(SHA, 424), SHA, name, 42).reason, 'Artifact not tied to this job attempt');
+});
+
+test('advisory identity must match the actual checkout, fixture, project, viewport and job attempt', () => {
+  const project = 'light-desktop';
+  const fixture = { digest: 'c'.repeat(64), viewports: { desktop: '1440×900' } };
+  const run = { id: 42, run_attempt: 2 };
+  const identity = captureIdentity(SHA, project, '42', '2', 'capture', fixture);
+  assert.equal(captureMatches(identity, SHA, project, run, fixture), true);
+  for (const [key, value] of Object.entries({
+    commit: OTHER, project: 'dark-desktop', runId: '43', attempt: '1', job: 'report', fixture: 'd'.repeat(64), viewport: '390×844',
+  })) {
+    assert.equal(captureMatches({ ...identity, [key]: value }, SHA, project, run, fixture), false, key);
+  }
+  assert.equal(captureMatches(null, SHA, project, run, fixture), false);
+  assert.equal(captureMatches(identity, SHA, project, run, null), false);
+});
+
+test('acquisition rejects otherwise valid advisory evidence with a mismatched manifest', t => {
+  const directory = mkdtempSync(join(tmpdir(), 'spot64-advisory-'));
+  t.onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
+  const project = 'light-desktop', artifactName = `ui-exact-pictures-${project}-2`;
+  const fixture = { digest: 'c'.repeat(64), viewports: { desktop: '1440×900' } };
+  const run = { id: 42, run_attempt: 2, head_sha: SHA, path: '.github/workflows/visual-review.yml' };
+  const artifact = { id: 45, name: artifactName, expired: false, digest: `sha256:${'d'.repeat(64)}` };
+  const api = {
+    'actions/runs/42': run,
+    'actions/runs/42/artifacts?per_page=100': { artifacts: [artifact] },
+    'actions/runs/42/attempts/2/jobs?per_page=100': { jobs: [{ name: `Exact-head pictures (${project})`, id: 43, conclusion: 'success' }] },
+  };
+  const identity = captureIdentity(SHA, project, '42', '2', 'capture', fixture);
+  const get = identity => acquire('head', SHA, '42', [project], directory, fixture, {
+    readApi: path => api[path],
+    readLog: () => logs(SHA, artifact.id).replace(name, artifactName),
+    download: (_artifact, target) => {
+      writeFileSync(join(target, 'identity.json'), JSON.stringify(identity));
+      writeFileSync(join(target, `analysis-${project}.webp`), 'picture');
+    },
+  })[project];
+  const accepted = get(identity);
+  assert.equal(accepted.available, true);
+  assert.equal(accepted.pictures.analysis.image, join(directory, 'head', '42', project, `analysis-${project}.webp`));
+  const rejected = get({ ...identity, fixture: 'e'.repeat(64) });
+  assert.equal(rejected.available, false);
+  assert.match(rejected.reason, /Advisory capture identity does not match/);
+  assert.deepEqual(rejected.pictures, {});
+});
+
+test('artifact extraction refuses an expanded set larger than 64 MiB', t => {
+  const directory = mkdtempSync(join(tmpdir(), 'spot64-picture-size-'));
+  t.onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
+  const project = 'light-desktop';
+  const source = join(directory, 'source'), output = join(directory, 'output');
+  mkdirSync(source);
+  mkdirSync(output);
+  const member = Buffer.alloc(4 * 1024 * 1024);
+  const names = Array.from({ length: 17 }, (_, i) => `screen-${i}-${project}.webp`);
+  for (const name of names) writeFileSync(join(source, name), member);
+  const zip = join(directory, 'pictures.zip');
+  execFileSync('zip', ['-q', zip, ...names], { cwd: source });
+  const bytes = readFileSync(zip);
+  const artifact = { id: 42, size_in_bytes: bytes.length, digest: `sha256:${createHash('sha256').update(bytes).digest('hex')}` };
+  assert.throws(() => downloadArtifact(artifact, output, project, () => bytes), /Picture artifact expands beyond limit/);
+});
+
+test('job summary identifies unavailable projects even when neither supplied a single screen', () => {
+  const project = 'light-phone';
+  const sources = commit => ({ commit, projects: {
+    [project]: { available: false, reason: 'Advisory capture failure; exact pictures unavailable' },
+  } });
+  const summary = renderSummary(sources(SHA), sources(OTHER), [project], []);
+  assert.match(summary, /light-phone.*Unavailable: Advisory capture failure/);
+  assert.match(summary, /not a pass/);
+  assert.match(summary, new RegExp(SHA));
+  assert.match(summary, new RegExp(OTHER));
+  assert.match(summary, /retains the same base SHA and captures only the head/);
+  assert.match(summary, /update the PR onto a newer main commit with picture artifacts/);
+  assert.match(summary, /non-exact PR-base evidence/);
+});
+
+test('a failed current capture remains unavailable while other projects reuse exact evidence', () => {
+  const projects = ['light-desktop', 'dark-phone', 'light-phone'];
+  const unavailable = { available: false, reason: 'Run metadata unavailable' };
+  const good = runId => ({ available: true, runId });
+  const runs = {
+    10: Object.fromEntries(projects.map(project => [project, unavailable])),
+    9: { 'light-desktop': good('9'), 'dark-phone': good('9'), 'light-phone': unavailable },
+    8: { 'light-phone': good('8') },
+  };
+  const result = sourceEvidence('head', SHA, undefined, projects, '', {
+    currentRun: '10', captureProjects: ['light-desktop'], fixture: null,
+    find: () => ['9', '8'], read: (_side, _sha, runId) => runs[runId],
+  });
+  assert.deepEqual(result.projects, {
+    'light-desktop': unavailable, 'dark-phone': good('9'), 'light-phone': good('8'),
+  });
 });
 
 test('each direct data fixture and the puzzle generator changes the identity of otherwise identical immutable trees', t => {
@@ -162,6 +258,12 @@ test('real Chromium WebP pixel comparison, evidence states, regions and report l
   assert.match(report, /it can reflect compression or a real subtle change/);
   assert.match(report, /random invitation codes, list ordering or timing/);
   assert.match(report, /not an established product change/);
+  const summary = renderSummary(base, head, [project], rows);
+  assert.match(summary, /\*\*changed: 2\*\* — change \(light-desktop\), spot \(light-desktop\)/);
+  assert.match(summary, /\*\*added: 1\*\* — added \(light-desktop\)/);
+  assert.match(summary, /\*\*missing: 1\*\* — missing \(light-desktop\)/);
+  assert.match(summary, /\*\*incomparable: 2\*\*/);
+  assert.match(summary, /\*\*unchanged: 1\*\*/);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.setContent(report);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0);

@@ -73,6 +73,27 @@ The layout checks open each screen listed in `SCREENS` in `layout.ts` against a 
 
 The access checks open a sample of screens (`SCREENS` in `access.ts`, plus a game in progress, the welcome screen and the coach view). When a page's wording or controls change, update the waits in `screens.ts` in the same pull request, so the picture suite still reaches every screen.
 
+### Exact-commit visual review
+
+For a pull request affecting the UI area, open its **Visual review (advisory)** workflow and the **Compare exact commits (advisory)** job summary. It lists changed, low-amplitude, added, missing, incomparable and unchanged screens, coverage by project, and links to the exact source artifacts. Download the single linked report artifact, extract it and open `report.html` to see the before/after pictures, highlighted differences and geometry/contrast measurements. `report.json` records the source identities and numeric evidence.
+
+The comparison uses the base and head SHAs from the pull request event, not the synthetic merge checkout. It reuses available exact-commit CI or advisory evidence by project; only missing head projects run the picture suite. To request a fresh capture, choose **Re-run all jobs** on the advisory workflow (not CI). This retains the original event's SHAs; for a newer head use its own run. Actual checkout, fixture version, viewport, job attempt and immutable artifact ID are checked before advisory pictures are used. If base evidence is absent (for example, expired), a capture fails or fixtures differ, the report identifies unavailable or incomparable evidence rather than substituting merge pictures. The advisory job does not run the access suite.
+
+If a project's exact base pictures are unavailable (for example, its main CI run was cancelled before uploading them), re-running the advisory workflow alone cannot recover them. Ask a maintainer to check or re-run existing CI for that base commit, then re-run the advisory workflow. If exact base pictures cannot be obtained, update the PR onto a newer main commit with picture artifacts and use the new report. For additional context you may run the local command below against an earlier ancestor with evidence instead; state that ancestor's SHA and label the result as a **non-exact PR-base comparison**, not evidence that the actual PR base is unchanged. Prefer **Re-run all jobs** over **Re-run failed jobs** on the advisory workflow: the latter may leave successful picture artifacts in an earlier attempt, which the latest attempt cannot use.
+
+Capture noise can affect the same screen in separate runs even on UI-neutral commits. For example, comparison of main CI runs 48166461897 and 48186035411 showed differences in `coach`, `coach-empty`, `play-hint`, `today`, `profile`, `import-lessons` and `training-safe-or-blunder`. Inspect such changes alongside the source diff; they are not automatically excluded.
+
+The report is not a required check and does not change `Gate`, the release gate or the [before/after screenshots required by rule 34](../CONTRIBUTING.md#screens). Pixel differences can include capture noise and unchanged pictures cannot establish behaviour or accessibility. Fork PRs use the normal `pull_request` workflow with read-only permissions, no persisted checkout credentials and no secrets.
+
+For a local, read-only comparison of existing artifacts (after installing the web dependencies and Playwright Chromium), run from the repository root:
+
+```sh
+node apps/spot64-web/scripts/visual-report.mjs \
+  --base BASE_SHA --head HEAD_SHA --output /tmp/spot64-visual-review
+```
+
+Use full SHAs present in local Git; optionally pin `--base-run RUN_ID` and `--head-run RUN_ID` or restrict with `--project light-desktop` and `--screen SCREEN`. Automatic discovery searches the most recent completed runs on each exact commit. Output must be a new directory. The command never starts CI or changes a pull request.
+
 ### Adding an exception
 
 - **A proper name** that keeps its own case: add it to `PROPER_NAMES` in `src/labels.ts`. `sentenceCase` and the text-case check both read it.
