@@ -21,6 +21,9 @@ class ExplanationTemplateError(ValueError):
     """
 
 
+_AFTER_MOVE_FIELDS = frozenset({"threat_move", "incoming_threat"})
+
+
 def _piece_name(symbol: str) -> str:
     return chess.piece_name(chess.Piece.from_symbol(symbol).piece_type)
 
@@ -32,6 +35,26 @@ def _field(payload: Mapping[str, Any], field: str, code: str) -> Any:
             f"Evidence for taxonomy code {code!r} is missing required field {field!r}"
         )
     return value
+
+
+def _move(payload: Mapping[str, Any], field: str, code: str) -> str:
+    """A stored move in the notation players read.
+
+    The composer stores engine moves as UCI. ``threat_move`` and
+    ``incoming_threat`` are replies, so they are read on the position after
+    the played move; the others on the position before it. A move that does
+    not parse there (older evidence written in SAN) is shown as stored.
+    """
+    move = _field(payload, field, code)
+    fen = payload.get("after_fen" if field in _AFTER_MOVE_FIELDS else "before_fen")
+    if not isinstance(move, str) or not isinstance(fen, str):
+        return str(move)
+    try:
+        board = chess.Board(fen)
+        parsed = chess.Move.from_uci(move)
+    except ValueError:
+        return move
+    return board.san(parsed) if parsed in board.legal_moves else move
 
 
 def _target_list_description(targets: Sequence[Mapping[str, Any]]) -> str:
@@ -65,7 +88,7 @@ def _hanging_piece_text(payload: Mapping[str, Any], code: str) -> str:
 
 def _missed_check_text(payload: Mapping[str, Any], code: str) -> str:
     played_move = _field(payload, "played_move", code)
-    best_move = _field(payload, "best_move", code)
+    best_move = _move(payload, "best_move", code)
     return (
         f"You played {played_move}. Look for {best_move} instead: it gives check "
         "and your opponent has to answer it."
@@ -74,7 +97,7 @@ def _missed_check_text(payload: Mapping[str, Any], code: str) -> str:
 
 def _missed_capture_text(payload: Mapping[str, Any], code: str) -> str:
     played_move = _field(payload, "played_move", code)
-    best_move = _field(payload, "best_move", code)
+    best_move = _move(payload, "best_move", code)
     captured_square = _field(payload, "captured_square", code)
     captured_piece = _piece_name(_field(payload, "captured_piece", code))
     return (
@@ -84,7 +107,7 @@ def _missed_capture_text(payload: Mapping[str, Any], code: str) -> str:
 
 def _missed_direct_threat_text(payload: Mapping[str, Any], code: str) -> str:
     played_move = _field(payload, "played_move", code)
-    threat_move = _field(payload, "threat_move", code)
+    threat_move = _move(payload, "threat_move", code)
     threatened_square = _field(payload, "threatened_square", code)
     threatened_piece = _piece_name(_field(payload, "threatened_piece", code))
     return (
@@ -113,7 +136,7 @@ def _allowed_mate_text(payload: Mapping[str, Any], code: str) -> str:
 
 def _knight_fork_text(payload: Mapping[str, Any], code: str) -> str:
     played_move = _field(payload, "played_move", code)
-    best_move = _field(payload, "best_move", code)
+    best_move = _move(payload, "best_move", code)
     fork_square = _field(payload, "fork_square", code)
     targets = _field(payload, "targets", code)
     description = _target_list_description(targets)
@@ -125,7 +148,7 @@ def _knight_fork_text(payload: Mapping[str, Any], code: str) -> str:
 
 def _pin_text(payload: Mapping[str, Any], code: str) -> str:
     played_move = _field(payload, "played_move", code)
-    pinning_move = _field(payload, "pinning_move", code)
+    pinning_move = _move(payload, "pinning_move", code)
     pinned_square = _field(payload, "pinned_square", code)
     pinned_piece = _piece_name(_field(payload, "pinned_piece", code))
     return (
@@ -141,9 +164,8 @@ def _overloaded_defender_text(payload: Mapping[str, Any], code: str) -> str:
     defended_targets = _field(payload, "defended_targets", code)
     description = _target_list_description(defended_targets)
     return (
-        f"Your {defender_piece} on {defender_square} is overloaded defending "
-        f"{description}; the opponent's principal line exploits it after "
-        f"{played_move}."
+        f"Your {defender_piece} on {defender_square} has too much to defend: "
+        f"{description}. After {played_move}, your opponent's best line uses this."
     )
 
 
@@ -159,7 +181,7 @@ def _motif_text(payload: Mapping[str, Any], code: str) -> str:
             f"Instead of {played_text}, {best} skewers the "
             f"{_piece_name(payload['front_piece'])} on {payload['front_square']}; "
             f"its retreat exposes the {_piece_name(payload['target_piece'])} on "
-            f"{payload['target_square']}, won net of exchanges in the engine line."
+            f"{payload['target_square']}, and the engine line wins it after the exchanges."
         )
     if code == "tactics.discovered_attack":
         return (
@@ -199,10 +221,10 @@ def _delayed_development_text(payload: Mapping[str, Any], code: str) -> str:
 
 def _king_safety_neglect_text(payload: Mapping[str, Any], code: str) -> str:
     played_move = _field(payload, "played_move", code)
-    incoming_threat = _field(payload, "incoming_threat", code)
+    incoming_threat = _move(payload, "incoming_threat", code)
     return (
-        f"After {played_move}, the opponent's principal line begins with the "
-        f"incoming threat {incoming_threat}, exposing your king."
+        f"After {played_move}, your opponent's best line starts with "
+        f"{incoming_threat}, which exposes your king."
     )
 
 

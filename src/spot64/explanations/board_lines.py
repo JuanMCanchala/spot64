@@ -652,8 +652,11 @@ def _line_claim(board: chess.Board, line: BoardLineFacts) -> ExplanationClaim:
     if move.checkmate:
         text = f"{first} gives checkmate."
     elif outcome.ends_in_checkmate:
-        winner = "the side to move" if line.moves[-1].side == move.side else "the opponent"
-        text = f"After {first}, {winner} gives checkmate in the continuation shown."
+        # Name the mating side and move: "the side to move" reads as the other
+        # side once the first move is played. "White plays Qa1#" is the claim
+        # grammar's checked form of a side's move.
+        winner = line.moves[-1].side.capitalize()
+        text = f"After {first}, {winner} plays {line.moves[-1].san}, which is checkmate."
         witness = line.uci
     elif outcome.ends_in_stalemate:
         text = f"The continuation after {first} ends in stalemate."

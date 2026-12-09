@@ -615,3 +615,47 @@ async def test_explanation_over_the_local_model_limit_gets_the_template(
         async with asyncio.timeout(10):
             await asyncio.gather(holder, return_exceptions=True)
     assert holder.exception() is None
+
+
+@pytest.mark.parametrize(
+    ("fen", "pv", "mate", "expected"),
+    [
+        (
+            "6k1/p4ppp/8/8/8/8/P4PPP/3R2K1 w - - 0 1",
+            ["a2a3", "a7a6", "d1d8"],
+            2,
+            "After 1.a3, White plays Rd8#, which is checkmate.",
+        ),
+        (
+            "3r2k1/p4ppp/8/8/8/8/P4PPP/6K1 b - - 0 1",
+            ["a7a6", "a2a3", "d8d1"],
+            2,
+            "After 1...a6, Black plays Rd1#, which is checkmate.",
+        ),
+        (
+            "3r2k1/5ppp/8/8/8/8/P4PPP/6K1 w - - 0 1",
+            ["a2a3", "d8d1"],
+            -1,
+            "After 1.a3, Black plays Rd1#, which is checkmate.",
+        ),
+    ],
+)
+def test_a_later_mate_names_the_mating_colour_and_move(
+    fen: str, pv: list[str], mate: int, expected: str
+) -> None:
+    # "The side to move" read as the other side once the first move was played.
+    board = chess.Board(fen)
+    facts = build_board_lines_facts(
+        board,
+        scored_legal_lines(board, EngineAnalysis(raw_result=[{"pv": pv, "score_mate": mate}])),
+    )
+    replay = board.copy()
+    for move in pv:
+        replay.push_uci(move)
+    assert replay.is_checkmate()
+    winner = "White" if replay.turn == chess.BLACK else "Black"
+    claim = template_board_explanation(facts).claims[0]
+    assert claim.text == expected
+    assert expected.split(" plays")[0].endswith(winner)
+    assert list(claim.line) == pv
+    assert "side to move" not in claim.text
