@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import type { Key } from 'chessground/types';
 import { Chess } from 'chess.js';
@@ -337,6 +337,24 @@ describe('owned move-by-move review', () => {
     expect(screen.getByTestId('review-move-5')).toHaveTextContent('Your move · Unscored');
     expect(screen.getByTestId('review-graph-ply-5')).toHaveAccessibleName(/probability unavailable/);
     expect(screen.getByText(/not Elo ratings/)).toBeInTheDocument();
+  });
+
+  it('marks only-moves by either side and counts yours, or says they are unavailable', async () => {
+    render(<AnalysisScreen gameId="game-1" />);
+    // The fixture review has no second engine line.
+    expect(await screen.findByTestId('review-only-moves')).toHaveTextContent('Unavailable for this analysis');
+    cleanup();
+    const review = makeGameReview();
+    vi.mocked(ApiClient.getGameReview).mockResolvedValue({ ...review, moves: review.moves.map(move => ({
+      ...move, best_gap: move.ply === 5 ? null : 0.4, only_move: move.ply === 5 ? null : move.ply === 6 || move.ply === 7,
+    })) });
+    render(<AnalysisScreen gameId="game-1" />);
+    expect(await screen.findByTestId('review-only-moves')).toHaveTextContent('1 found · 1 move unchecked');
+    expect(screen.getByTestId('review-move-7')).toHaveTextContent('□');
+    expect(screen.getByTestId('review-move-7')).toHaveTextContent('Your move · Sound · Only move');
+    expect(screen.getByTestId('review-move-6')).toHaveTextContent('Opponent move · Only move');
+    expect(screen.getByTestId('review-move-1')).not.toHaveTextContent('□');
+    expect(screen.getByText('How only moves are found')).toBeInTheDocument();
   });
 
   it('keeps the graph White-perspective for a Black owner and uses only the server owner summary', async () => {

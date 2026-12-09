@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine, select
 
-from spot64.api.learning import _transfer_measurement_lesson
+from spot64.api.learning import _submitted_move_is_accepted, _transfer_measurement_lesson
 from spot64.content.transfer_catalog import TRANSFER_POSITION_CATALOG, seed_transfer_positions
 from spot64.learning.evaluation.transfer_measurement import (
     MeasurementPoint,
@@ -567,6 +567,29 @@ def test_due_production_transfer_measurement_builds_a_lesson(session: Session) -
 
     assert lesson.source.kind == "custom"
     assert lesson.interaction.accepted_moves
+
+
+def test_catalog_transfer_lesson_does_not_claim_engine_verification(session: Session) -> None:
+    now = datetime(2026, 7, 31, 12, 0, tzinfo=UTC)
+    seed_transfer_positions(session)
+    assign_production_transfer_measurements(
+        session,
+        player_id="player-a",
+        skill_id="tactics.pin",
+        target_difficulty=1300,
+        now=now,
+    )
+
+    for measurement in due_transfer_measurements(session, player_id="player-a", now=now):
+        lesson = _transfer_measurement_lesson(measurement)
+        assert lesson is not None
+        # A hand-written catalogue is not an engine check (LessonSpec section 6).
+        assert lesson.verification.status == "unverified"
+        assert lesson.verification.engine == "transfer_catalog"
+        # The attempt path grades by accepted move, not by the trust status.
+        target = measurement.target_move_uci
+        assert target is not None
+        assert _submitted_move_is_accepted(lesson, target)
 
 
 @pytest.mark.parametrize(

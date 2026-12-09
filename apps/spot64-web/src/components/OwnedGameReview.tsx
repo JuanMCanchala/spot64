@@ -38,12 +38,26 @@ interface Props {
 
 /** The usual annotation marks. A sound or unscored move has none. */
 const BAND_MARKS: Partial<Record<ReviewBand, string>> = { inaccuracy: '?!', mistake: '?', blunder: '??' };
+/** The usual mark of an only-move: the one move that holds. */
+const ONLY_MOVE_MARK = '□';
 
 type ReviewMove = GameReviewRead['moves'][number];
 
 function moveRole(review: GameReviewRead, move: ReviewMove): string {
-  if (review.owner_color === null) return `${move.mover === 'white' ? 'White' : 'Black'} · owner unknown`;
-  return move.is_owner_move ? `Your move · ${BAND_LABELS[move.band ?? 'unscored']}` : 'Opponent move';
+  const only = move.only_move ? ' · Only move' : '';
+  if (review.owner_color === null) return `${move.mover === 'white' ? 'White' : 'Black'} · owner unknown${only}`;
+  return `${move.is_owner_move ? `Your move · ${BAND_LABELS[move.band ?? 'unscored']}` : 'Opponent move'}${only}`;
+}
+
+/** Your only-moves, or why there is no count: an analysis without a second engine line has no gaps. */
+function onlyMovesText(review: GameReviewRead): string {
+  if (review.owner_color === null) return 'Unavailable: your side is unknown';
+  // A forced move (one legal move) is never an only-move and needs no engine line.
+  const yours = review.moves.filter(move => move.is_owner_move && !(move.only_move === false && move.best_gap == null));
+  const unchecked = yours.filter(move => move.only_move == null).length;
+  if (yours.length && unchecked === yours.length) return 'Unavailable for this analysis';
+  const found = yours.filter(move => move.only_move).length;
+  return `${found} found${unchecked ? ` · ${unchecked} ${unchecked === 1 ? 'move' : 'moves'} unchecked` : ''}`;
 }
 
 function creditText(move: ReviewMove): string {
@@ -314,7 +328,7 @@ export function OwnedGameReview({ gameId, initialPly = 0, onPlayFromHere, onGame
             <NotationFrame fen={selectedFen!} showDisplayControls={false}
               foot={<div className="review-move-note meta" aria-hidden="true"><p>{selectedMove
               ? `${moveRole(review, selectedMove)}${selectedMove.is_owner_move ? `. ${creditText(selectedMove)}` : ''}`
-              : onGame ? '?! inaccuracy, ? mistake, ?? blunder, ★ key moment' : 'A variation. Press ↑ to return to the game.'}</p></div>}>
+              : onGame ? `?! inaccuracy, ? mistake, ?? blunder, ${ONLY_MOVE_MARK} only move, ★ key moment` : 'A variation. Press ↑ to return to the game.'}</p></div>}>
             <NotationPane tree={tree} selected={selected} onSelect={select} data-testid="review-move-list" aria-label="Game moves"
               extras={ply => {
                 const move = review.moves[ply - 1];
@@ -325,6 +339,7 @@ export function OwnedGameReview({ gameId, initialPly = 0, onPlayFromHere, onGame
                   button: { 'data-testid': `review-move-${ply}`, 'data-band': move.is_owner_move ? move.band ?? 'unscored' : undefined },
                   mark: <>
                     {mark && <span className="notation-symbol" data-symbol={mark} aria-hidden="true">{mark}</span>}
+                    {move.only_move && <span className="notation-symbol" data-symbol={ONLY_MOVE_MARK} aria-hidden="true">{ONLY_MOVE_MARK}</span>}
                     {' '}<span className="visually-hidden">{moveRole(review, move)}</span>
                     {moment && <span className="review-move__star" role="img" aria-label="Key moment">★</span>}
                   </>,
@@ -345,6 +360,7 @@ export function OwnedGameReview({ gameId, initialPly = 0, onPlayFromHere, onGame
           ? 'Unavailable' : `${review.accuracy.toFixed(1)}%`}</p></div>
         <div><h3>Coverage</h3><p data-testid="review-coverage">{review.owner_color === null ? 'Unavailable: your side is unknown'
           : `${review.scored_moves} / ${review.total_owner_moves} owner moves${review.total_owner_moves > 0 ? ` (${(100 * review.scored_moves / review.total_owner_moves).toFixed(1)}%)` : ''}`}</p></div>
+        <div><h3>Only moves</h3><p data-testid="review-only-moves">{onlyMovesText(review)}</p></div>
         <dl className="review-band-counts" data-testid="review-band-counts">
           {Object.entries(BAND_LABELS).map(([band, label]) => <div key={band} data-band={band}>
             <dt>{label}</dt><dd>{review.owner_color === null ? '—' : review.band_counts[band as ReviewBand]}</dd>
@@ -428,6 +444,7 @@ export function OwnedGameReview({ gameId, initialPly = 0, onPlayFromHere, onGame
       </div>
       <details className="review-rules"><summary>How to read this graph</summary><p>Always White's perspective, including when you played Black. Gaps and hollow points mean unavailable scores, not equal chances. Rings mark trusted key moments.</p></details>
       <details className="review-rules"><summary>How accuracy works</summary><p className="muted">Coarse 10,000-node fast-pass estimates, not Elo ratings. Missing scores are unscored, never zero loss. Accuracy excludes opponent moves and unscored owner moves; read it alongside coverage and all five band counts.</p></details>
+      <details className="review-rules"><summary>How only moves are found</summary><p className="muted">An only move is the engine's best move when the second-best move loses 30 points or more of the chance of winning. The move list marks it {ONLY_MOVE_MARK} for either side, and Auto stops there. Analysis checks the position before every move with a second engine line. When an analysis has no second line, for example a game analysed before this check, only moves are unavailable for this analysis.</p></details>
           {readHealthPanel() && <Panel className="analysis-health">
           <PositionHealthPanel learner={review.owner_color ?? undefined} fen={selectedFen!}
             previousFen={node.parent === null ? null : selectedMove?.source_fen ?? tree.nodes[node.parent].fen} />

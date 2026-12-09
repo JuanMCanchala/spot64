@@ -5,6 +5,7 @@ import type { Api } from 'chessground/api';
 import type { Key } from 'chessground/types';
 import type { Visualization } from '../api/types';
 import { BoardVisualizations, VisualizationDescriptions } from './BoardVisualizations';
+import { DRAWN_COMMANDS } from './boardCommands';
 import { linePosition } from './linePosition';
 import { resolveMove } from './moveEntry';
 import { playBoardSound, playMoveSound } from '../boardSounds';
@@ -416,7 +417,7 @@ export function CoachBoard({ fen, pgn, orientation = 'white', disabled = false, 
     </div>
     {entryError && <p role="alert">{entryError}</p>}
     {visualizations.filter(visualization => visualization.command === 'animate_line'
-      || !['draw_arrow', 'highlight_square', 'highlight_piece', 'draw_defence_map'].includes(visualization.command)).map((visualization, index) => <div key={index}>
+      || !DRAWN_COMMANDS.includes(visualization.command)).map((visualization, index) => <div key={index}>
       <p className="board-visualization-description">{visualization.description}</p>
       {visualization.command === 'animate_line' && visualization.moves?.length ? <>
         <button type="button" onClick={() => {

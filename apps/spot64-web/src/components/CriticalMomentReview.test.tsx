@@ -8,15 +8,18 @@ vi.mock('./CoachBoard', () => ({
   CoachBoard: ({
     disabled,
     onMove,
+    orientation,
     visualizations,
   }: {
     disabled?: boolean;
+    orientation?: string;
     onMove: (move: string) => void;
     visualizations?: unknown[];
   }) => (
     <button
       data-testid="submit-lesson-move"
       data-visualizations={JSON.stringify(visualizations ?? [])}
+      data-orientation={orientation}
       disabled={disabled}
       onClick={() => onMove('e2e4')}
     >
@@ -37,7 +40,7 @@ const mockLesson: LessonSpec = {
     { level: 2, kind: 'prompt', text: 'Hint 2', visualizations: [{ command: 'highlight', description: 'square' }] }
   ],
   explanation: { text: "Protect your king. The engine's mating line is: Kc2 Ka2 Qa7#." },
-  verification: { status: 'ok', engine: 'e', engine_binary_digest: 'd', nodes: 1, multipv: 1, verified_at: 'now' },
+  verification: { status: 'verified', engine: 'e', engine_binary_digest: 'd', nodes: 1, multipv: 1, verified_at: 'now' },
   mastery: { skill_key: 'key', delta: 0.1 }
 };
 
@@ -46,6 +49,35 @@ afterEach(() => {
 });
 
 describe('CriticalMomentReview', () => {
+  it('opens with the trust label and the side to move at the bottom', () => {
+    const blackToMove: LessonSpec = { ...mockLesson, source: { ...mockLesson.source, kind: 'player_game',
+      fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1' },
+      verification: { status: 'unverified' } } as LessonSpec;
+    const { rerender } = render(<CriticalMomentReview lesson={blackToMove} opportunityId="o" sessionId="s" />);
+    expect(screen.getByTestId('lesson-trust')).toHaveTextContent('Not checked. These answers are not verified.');
+    expect(screen.getByTestId('submit-lesson-move')).toHaveAttribute('data-orientation', 'black');
+    rerender(<CriticalMomentReview lesson={mockLesson} opportunityId="o" sessionId="s" />);
+    expect(screen.getByTestId('lesson-trust')).toHaveTextContent('Checked by an engine.');
+    expect(screen.getByTestId('submit-lesson-move')).toHaveAttribute('data-orientation', 'white');
+  });
+
+  it('shows hints in level order with their level and draws the shown level\'s commands', () => {
+    const region = { command: 'highlight_region', description: 'Centre', squares: ['d4', 'e4'] };
+    const lesson = { ...mockLesson, hints: [
+      { level: 2, kind: 'moves', text: 'Play e4.' },
+      { level: 1, kind: 'nudge', text: 'Look at the centre.', visualizations: [region] },
+    ] } as LessonSpec;
+    render(<CriticalMomentReview lesson={lesson} opportunityId="o" sessionId="s" />);
+    fireEvent.click(screen.getByTestId('next-step-btn'));
+    fireEvent.click(screen.getByTestId('next-step-btn'));
+    fireEvent.click(screen.getByTestId('request-cue-btn'));
+    expect(screen.getByTestId('hint-0')).toHaveTextContent('Hint 1: Look at the centre.');
+    expect(screen.queryByTestId('hint-1')).toBeNull();
+    expect(JSON.parse(screen.getByTestId('submit-lesson-move').dataset.visualizations!)).toEqual([region]);
+    fireEvent.click(screen.getByTestId('request-next-hint'));
+    expect(screen.getByTestId('hint-1')).toHaveTextContent('Hint 2: Play e4.');
+  });
+
   it('flows through the 7-step sequence', () => {
     const onComplete = vi.fn();
     render(
@@ -93,6 +125,27 @@ describe('CriticalMomentReview', () => {
     fireEvent.click(screen.getByTestId('complete-btn'));
     expect(onComplete).toHaveBeenCalled();
   });
+  it('stops taking moves before it shows the answer and the explanation', async () => {
+    const recordAttempt = vi.spyOn(ApiClient, 'recordLessonAttempt');
+    const lesson: LessonSpec = { ...mockLesson, interaction: { ...mockLesson.interaction, maximum_attempts: 3 } };
+    render(<CriticalMomentReview lesson={lesson} opportunityId="o" sessionId="s" />);
+    fireEvent.click(screen.getByTestId('next-step-btn'));
+    fireEvent.click(screen.getByTestId('next-step-btn'));
+    fireEvent.click(screen.getByTestId('request-cue-btn'));
+    // Before Show Answer: the board takes moves and the explanation is hidden.
+    expect(screen.getByTestId('submit-lesson-move')).toBeEnabled();
+    expect(screen.queryByTestId('explanation')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('request-assist-btn')); // Show Answer
+    expect(screen.getByTestId('explanation')).toBeVisible();
+    expect(screen.getByTestId('submit-lesson-move')).toBeDisabled();
+    expect(screen.getByTestId('request-next-hint')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('submit-lesson-move'));
+    fireEvent.click(screen.getByTestId('replay-btn'));
+    expect(screen.getByTestId('submit-lesson-move')).toBeDisabled();
+    await waitFor(() => expect(recordAttempt).not.toHaveBeenCalled());
+  });
+
   it.each(['0.1.0', '0.2.0'])('reads a %s lesson without an optional explanation', schemaVersion => {
     render(
       <CriticalMomentReview

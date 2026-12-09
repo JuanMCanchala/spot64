@@ -51,6 +51,11 @@ class _NoCandidateOrchestrator:
         return FastPassResult([], [EngineAnalysis(raw_result=[]) for _ in range(len(moves) + 1)])
 
 
+async def _no_second_lines(*_args: object, **_kwargs: object) -> int:
+    """No engine work: these tests cover job completion, not the second line."""
+    return 0
+
+
 def _register(db_session: Session, player_id: str = "alice") -> dict[str, str]:
     token, token_hash = issue_player_token()
     db_session.add(Player(id=player_id))
@@ -84,6 +89,7 @@ def test_playing_to_mate_completes_an_analysis_job_without_a_further_call(
 ) -> None:
     auth = _register(db_session)
     monkeypatch.setattr(jobs, "FastPassOrchestrator", _NoCandidateOrchestrator)
+    monkeypatch.setattr(jobs, "search_second_lines", _no_second_lines)
     play_session = _mate_session(db_session)
 
     response = client.post(
@@ -103,6 +109,7 @@ def test_resigning_completes_an_analysis_job_without_a_further_call(
 ) -> None:
     auth = _register(db_session)
     monkeypatch.setattr(jobs, "FastPassOrchestrator", _NoCandidateOrchestrator)
+    monkeypatch.setattr(jobs, "search_second_lines", _no_second_lines)
     created = client.post(
         "/v1/play-sessions",
         json={"player_id": "alice", "opponent_config": {"bot_level": "1"}},

@@ -1,12 +1,15 @@
+/** A LessonSpec presentation command (SPEC.md section 5). */
 export interface Visualization {
   command: string;
   description: string;
   origin?: string;
   target?: string;
   square?: string;
-  label?: string;
   squares?: string[];
   moves?: string[];
+  piece?: string;
+  fen_a?: string;
+  fen_b?: string;
 }
 
 export type PositionInsightRequest = { player_id: string; step: 1 | 2 | 3 } & (
@@ -325,14 +328,27 @@ export interface Objective {
   instruction: string;
 }
 
+/** A structured statement behind the explanation (SPEC.md section 2.7). */
+export interface LessonClaim {
+  text: string;
+  evidence_ref: string;
+  line?: string[] | null;
+  certainty?: 'observed' | 'likely' | 'certain' | null;
+  disclosure_level: number;
+}
+
 export interface Explanation {
   text: string;
-  claims?: { text: string; line?: string[] }[];
+  deterministic_text?: string | null;
+  claims?: LessonClaim[];
   visualizations?: Visualization[];
 }
 
+/** The trust label a renderer shows (SPEC.md section 6). */
+export type VerificationStatus = 'verified' | 'unverified' | 'source_verified';
+
 export interface Verification {
-  status: string;
+  status: VerificationStatus;
   engine?: string | null;
   engine_binary_digest?: string | null;
   nodes?: number | null;
@@ -417,6 +433,10 @@ export interface GameMoveReviewRead {
   white_probability: number | null;
   loss: number | null;
   band: ReviewBand | null;
+  /** Win probability of the best move minus the second-best, before this move. Null: no second line. */
+  best_gap?: number | null;
+  /** The best move when every other move loses a lot. Null: unavailable for this analysis. */
+  only_move?: boolean | null;
   is_owner_move: boolean;
   credit?: Record<string, unknown> | null;
   credit_exclusion?: string | null;

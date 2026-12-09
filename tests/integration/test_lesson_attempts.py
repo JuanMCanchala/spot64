@@ -632,6 +632,11 @@ def test_transfer_measurement_is_served_completed_and_reported(
     for lesson in served.json()["lessons"]:
         assert lesson["schema_version"] == "1.0.0"
         assert check_lesson(lesson) == []
+    served_transfer = next(
+        lesson for lesson in served.json()["lessons"] if lesson["lesson_id"] == str(measurement.id)
+    )
+    assert served_transfer["verification"]["status"] == "unverified"
+    assert served_transfer["verification"]["engine"] == "transfer_catalog"
     completed = client.post(
         "/v1/learning/lesson-attempts",
         json={

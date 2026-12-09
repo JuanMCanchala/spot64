@@ -3,6 +3,7 @@
 from typing import Any
 from uuid import UUID
 
+import chess
 from chess_lesson_spec import LessonSpec
 from pydantic import BaseModel
 from sqlalchemy import func
@@ -12,6 +13,7 @@ from spot64.api.learning import _reverify_persisted_lesson
 from spot64.api.skill_names import skill_names
 from spot64.chess.analysis.credit import _credit_priority, positive_move_proof, project_move_credits
 from spot64.chess.analysis.models import EngineAnalysis, GameMoveReview, PersistedLessonOpportunity
+from spot64.chess.analysis.only_moves import second_line_searches
 from spot64.chess.analysis.review import REVIEW_NODES
 from spot64.chess.boards import board_from
 from spot64.chess.games.models import Game
@@ -20,7 +22,20 @@ from spot64.content.models import LessonAttempt, StudySession
 from spot64.learning.diagnosis.visibility import visible_game_lesson
 from spot64.learning.scheduling.spaced_repetition import ReviewSchedule
 from spot64.learning.sparring import SparringAttemptRead, project_sparring, winning_position
-from spot64.learning.tolerance import ReviewBand, review_band, review_loss
+from spot64.learning.tolerance import (
+    REVIEW_MISTAKE_LOSS,
+    ReviewBand,
+    review_band,
+    review_loss,
+    win_probability,
+)
+
+# A move is an only-move when it is the best line's first move and the second
+# line's win probability is lower by at least this much, both from the side to
+# move: the second-best move is a blunder by the review's own bands. Chosen from
+# 40 real games (Stockfish 18, 10,000 nodes, MultiPV 2): 64 found only-moves,
+# 1.6 per game; a gap of 0.15 gave 3.1 per game and 0.50 gave 0.35.
+ONLY_MOVE_GAP = REVIEW_MISTAKE_LOSS
 
 
 class ReviewMoveRead(BaseModel):
@@ -35,6 +50,11 @@ class ReviewMoveRead(BaseModel):
     white_probability: float | None
     loss: float | None
     band: ReviewBand | None
+    # Win probability of the best move minus the second-best, at the position
+    # before this move; ``None`` when no second-line search exists.
+    best_gap: float | None = None
+    # ``None``: unavailable (the game was analysed before only-moves existed).
+    only_move: bool | None = None
     is_owner_move: bool
     credit: dict[str, Any] | None = None
     credit_exclusion: str | None = None
@@ -77,6 +97,37 @@ class GameReviewRead(BaseModel):
     initial_sparring: SparringAttemptRead | None = None
     # A name for every skill code the review mentions: lesson diagnoses and credited skills.
     skill_names: dict[str, str]
+
+
+def best_line_gap(analysis: EngineAnalysis | None) -> tuple[float, str] | None:
+    """The best line's win probability minus the second line's, and the best move."""
+    if analysis is None or len(analysis.raw_result) < 2:
+        return None
+    best, second = analysis.raw_result[0], analysis.raw_result[1]
+    pv = best.get("pv")
+    first = win_probability(best)
+    other = win_probability(second)
+    if first is None or other is None or not isinstance(pv, list) or not pv:
+        return None
+    return max(0.0, first - other), str(pv[0])
+
+
+def only_move(
+    board: chess.Board, move_uci: str, analysis: EngineAnalysis | None
+) -> tuple[float | None, bool | None]:
+    """The gap at ``board`` and whether ``move_uci`` is an only-move there.
+
+    ``board`` is the position before the move. A position with one legal move
+    is never an only-move. ``None`` means unavailable: the position has no
+    usable second-line search.
+    """
+    if board.legal_moves.count() <= 1:
+        return None, False
+    gap = best_line_gap(analysis)
+    if gap is None:
+        return None, None
+    value, best_move = gap
+    return round(value, 4), best_move == move_uci and value >= ONLY_MOVE_GAP
 
 
 def _key_moments(
@@ -233,6 +284,13 @@ def build_game_review(
             select(EngineAnalysis).join(Position).where(Position.game_id == game.id)
         ).all()
     }
+    # The second-line search of each position, by FEN: a review row's own
+    # source position is not needed, so games without rows still get gaps.
+    second_lines = {
+        positions[position_id].fen: analysis
+        for position_id, analysis in second_line_searches(analyses.values()).items()
+        if position_id in positions
+    }
     sparring = project_sparring(session, game, rows, positions)
     initial_sparring_eligible = False
     credit_projection = project_move_credits(game, session)
@@ -253,6 +311,7 @@ def build_game_review(
         source_fen = board.fen()
         mover = "white" if board.turn else "black"
         move = board.parse_uci(uci)
+        best_gap, is_only_move = only_move(board, uci, second_lines.get(source_fen))
         legal_history = legal_history and bool(move)
         san = board.san(move)
         board.push(move)
@@ -309,6 +368,8 @@ def build_game_review(
                 else None,
                 loss=loss,
                 band=band,
+                best_gap=best_gap,
+                only_move=is_only_move,
                 is_owner_move=is_owner,
                 credit=credit,
                 credit_exclusion=credit_exclusion,
