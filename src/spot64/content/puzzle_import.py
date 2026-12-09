@@ -17,7 +17,14 @@ from typing import Any, Literal
 import chess
 import httpx
 import zstandard
-from chess_lesson_spec.models import Interaction, LessonSpec, Objective, Source, Verification
+from chess_lesson_spec.models import (
+    SPEC_VERSION,
+    Interaction,
+    LessonSpec,
+    Objective,
+    Source,
+    Verification,
+)
 from sqlalchemy import func
 from sqlmodel import Session, col, select
 
@@ -29,7 +36,7 @@ DEFAULT_PUZZLE_URL = "https://database.lichess.org/lichess_db_puzzle.csv.zst"
 # Wrong moves an imported puzzle allows; the run reads the lesson's own value.
 MAXIMUM_ATTEMPTS = 3
 # The import writes LESSON_VERSION; puzzles imported before it keep 0.2.0 lessons.
-LESSON_VERSION = "1.0.0"
+LESSON_VERSION = SPEC_VERSION
 PUZZLE_LESSON_VERSIONS = frozenset({"0.2.0", LESSON_VERSION})
 _REQUIRED_COLUMNS = {
     "PuzzleId",
