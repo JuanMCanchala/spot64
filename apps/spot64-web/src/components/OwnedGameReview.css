@@ -55,8 +55,6 @@
   .owned-game-review .analysis-header > .review-summary { order: 1; }
   .owned-game-review .analysis-header > button { padding-inline: var(--space-2); font-size: var(--type-label); }
 }
-/* The retry is part of its card. Its board opens low on the page, so the window's height does not limit it. */
+/* The retry is part of its card. The page scrolls it to the window's top when it opens, and its board
+   takes the window's height from there (useBoardFit, App.css). */
 .review-key-moments .critical-moment-review { padding: var(--space-4) 0 0; background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none; }
-@media (min-width: 960px) {
-  .app-canvas .review-key-moments .board-workspace { grid-template-columns: minmax(0, 560px) minmax(var(--controls-min), 1fr); }
-}

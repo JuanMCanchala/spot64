@@ -58,6 +58,11 @@
   .app-canvas .board-workspace { grid-template-columns: minmax(0, min(var(--board-max), max(400px, calc(var(--board-available-height, var(--board-max)) - var(--board-column-rest, 44px))))) minmax(var(--controls-min), 1fr); }
   .app-canvas .board-workspace:has([data-testid='variant-analysis-board']) { grid-template-columns: minmax(0, min(var(--board-max), max(400px, calc(var(--board-available-height, var(--board-max)) - 90px)))) minmax(var(--controls-min), 1fr); }
 }
+/* On a desktop, a board under other content (a retry under a list) is scrolled to the window's top when it opens,
+   with the button just above it that opens it; useBoardFit sizes it from there. Narrower windows keep the focus scroll. */
+@media (min-width: 960px) {
+  :is([data-board-anchor], [aria-controls]:has(+ [data-board-anchor])) { scroll-margin-block-start: var(--space-4); }
+}
 /* Review pages: three squares on a walnut rail. */
 .section-nav { --ink: var(--wood-ink); --focus: var(--brass-2); display: flex; width: fit-content; max-width: 100%; margin: 0 auto var(--space-4); padding: 4px; background: linear-gradient(var(--wood-shade), var(--wood-shade)), var(--walnut-2) var(--tex-walnut) center / 900px 450px; border: 1px solid var(--walnut-3); border-radius: var(--radius-sm); box-shadow: inset 0 1px 0 var(--wood-line), var(--shadow-sm); }
 .section-nav button { flex: 0 1 auto; padding: var(--space-1) var(--space-4); background: var(--transparent); border: 0; border-radius: 3px; box-shadow: none; text-align: center; line-height: 1.25; }
