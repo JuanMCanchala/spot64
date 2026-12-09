@@ -1,8 +1,9 @@
 """Record which explanation text the server accepted for each saved lesson.
 
 Rows saved before this revision have no digest. Their replays keep the strict
-text check. Downgrade drops the column: the older version never reads it, and
-after a new upgrade those lessons get the strict check, as older rows do.
+text check. Downgrade refuses while any lesson has a digest, because dropping it would
+remove the replay of those lessons for good (guardrail 4). Restore the
+pre-migration backup instead.
 """
 
 from collections.abc import Sequence
@@ -36,5 +37,14 @@ def upgrade() -> None:
 def downgrade() -> None:
     columns = _columns()
     if columns is not None and _COLUMN in columns:
+        lessons = sa.table(_TABLE, sa.column(_COLUMN, sa.String()))
+        digest = op.get_bind().execute(
+            sa.select(lessons.c[_COLUMN]).where(lessons.c[_COLUMN].is_not(None)).limit(1)
+        )
+        if digest.first() is not None:
+            raise RuntimeError(
+                "Cannot downgrade while saved lessons record their accepted explanation; "
+                "restore the pre-migration backup instead of dropping it."
+            )
         with op.batch_alter_table(_TABLE) as batch:
             batch.drop_column(_COLUMN)
