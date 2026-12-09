@@ -7,11 +7,11 @@ from chess_lesson_spec import LessonSpec
 from sqlmodel import Session
 
 from spot64.chess.analysis.models import PersistedLessonOpportunity
+from spot64.chess.analysis.stored_lesson import read_stored_lesson
 from spot64.learning.diagnosis.trust import TRUSTED_CODES
 from spot64.learning.evidence.composer import hanging_piece_proof
 from spot64.learning.evidence.models import Evidence
 from spot64.learning.evidence.support import supports_saved_diagnosis
-from spot64.learning.stored_lesson import read_stored_lesson
 
 
 def visible_game_lesson(

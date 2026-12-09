@@ -207,6 +207,7 @@ def test_analysis_job_with_invalid_stored_lesson_keeps_writes_open(
     job_id, broken_id = job.id, broken.id
     database = db_module.engine.url.database
     assert database is not None
+    database_path: str = database
     writes: list[str] = []
     statuses: list[int] = []
 
@@ -218,7 +219,7 @@ def test_analysis_job_with_invalid_stored_lesson_keeps_writes_open(
             self, moves: list[str], initial_fen: str | None = None
         ) -> FastPassResult:
             # A player's move commits from another connection during the engine call.
-            raw = sqlite3.connect(database, timeout=0.5)
+            raw = sqlite3.connect(database_path, timeout=0.5)
             try:
                 raw.execute("BEGIN IMMEDIATE")
                 raw.execute("ROLLBACK")
@@ -257,3 +258,18 @@ def test_analysis_job_with_invalid_stored_lesson_keeps_writes_open(
         assert stored.verification_status == "invalid"
         assert stored.verification_error is not None
         assert "validation error for LessonSpec" in stored.verification_error
+
+
+def test_non_object_stored_lesson_does_not_break_game_review(
+    client: TestClient, db_session: Session
+) -> None:
+    _register(client)
+    bad_game, bad_source = _game(db_session)
+    clean_game, _ = _game(db_session)
+    broken = _lesson(db_session, bad_game, bad_source, _unchanged)
+    broken.lesson_spec = ["hand-edited"]  # type: ignore[assignment]
+    db_session.commit()
+
+    for game in (clean_game, bad_game):
+        response = client.get(f"/v1/games/{game.id}/review")
+        assert response.status_code == 200, response.text

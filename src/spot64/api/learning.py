@@ -17,6 +17,7 @@ from sqlmodel import Session, col, select
 from spot64.api.auth import require_authenticated_player, require_player_token
 from spot64.api.models import PlayerProfile
 from spot64.chess.analysis.models import EngineAnalysis, GameMoveReview, PersistedLessonOpportunity
+from spot64.chess.analysis.stored_lesson import read_stored_lesson
 from spot64.chess.games.models import Game
 from spot64.chess.positions.models import Position
 from spot64.content.models import LessonAttempt, StudySession
@@ -47,7 +48,6 @@ from spot64.learning.scheduling.priority import (
 )
 from spot64.learning.scheduling.session_state import load_player_session_state
 from spot64.learning.scheduling.spaced_repetition import ReviewSchedule
-from spot64.learning.stored_lesson import read_stored_lesson
 from spot64.learning.tolerance import SOUND_MOVE_WIN_PROBABILITY_LOSS, review_loss, win_probability
 from spot64.learning.verification.verifier import LessonVerificationError, verify_lesson
 from spot64.persistence.database import get_session

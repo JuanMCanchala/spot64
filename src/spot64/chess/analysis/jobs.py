@@ -33,6 +33,7 @@ from spot64.chess.analysis.review import (
     stage_game_review,
     stage_position_analysis,
 )
+from spot64.chess.analysis.stored_lesson import read_stored_lesson
 from spot64.chess.boards import board_from, uci_moves_to_san
 from spot64.chess.games.models import Game, PlaySession
 from spot64.chess.positions.models import Position
@@ -58,7 +59,6 @@ from spot64.learning.plugins.registry import PluginKind, PluginRegistry
 from spot64.learning.profiling.profile_update import apply_analysis_observation
 from spot64.learning.progress import game_counts_for_progress
 from spot64.learning.scheduling.spaced_repetition import ReviewSchedule
-from spot64.learning.stored_lesson import read_stored_lesson
 from spot64.learning.tolerance import win_probability
 from spot64.learning.verification.verifier import LessonVerificationError, verify_lesson
 from spot64.providers.stockfish.adapter import StockfishAdapter, StockfishConfig
