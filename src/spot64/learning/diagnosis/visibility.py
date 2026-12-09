@@ -7,6 +7,7 @@ from chess_lesson_spec import LessonSpec
 from sqlmodel import Session
 
 from spot64.chess.analysis.models import PersistedLessonOpportunity
+from spot64.chess.analysis.stored_lesson import read_stored_lesson
 from spot64.learning.diagnosis.trust import TRUSTED_CODES
 from spot64.learning.evidence.composer import hanging_piece_proof
 from spot64.learning.evidence.models import Evidence
@@ -14,8 +15,10 @@ from spot64.learning.evidence.support import supports_saved_diagnosis
 
 
 def visible_game_lesson(
-    opportunity: PersistedLessonOpportunity, session: Session
+    opportunity: PersistedLessonOpportunity, session: Session, *, mark_invalid: bool = True
 ) -> LessonSpec | None:
+    if not isinstance(opportunity.lesson_spec, dict):
+        return read_stored_lesson(opportunity, session, mark_invalid=mark_invalid)
     diagnosis = opportunity.lesson_spec.get("diagnosis")
     if not isinstance(diagnosis, dict):
         return None
@@ -34,8 +37,8 @@ def visible_game_lesson(
             proof_evidence.append(evidence)
     if not proof_evidence:
         return None
-    spec = LessonSpec.model_validate(opportunity.lesson_spec)
-    if spec.diagnosis is None:
+    spec = read_stored_lesson(opportunity, session, mark_invalid=mark_invalid)
+    if spec is None or spec.diagnosis is None:
         return None
     if primary == "threat_processing.missed_capture":
         for evidence in proof_evidence:
