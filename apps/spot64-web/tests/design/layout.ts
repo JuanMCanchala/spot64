@@ -57,6 +57,8 @@ interface Screen {
   name: string;
   path: (data: Seed) => string;
   board?: boolean;
+  /** `open` opens a board below other content, in a board anchor that takes the focus (useBoardFit). */
+  opensBoard?: boolean;
   as?: (data: Seed) => Player;
   /** Opens what the screen hides behind a button, so its labels are checked too. */
   open?: (page: Page) => Promise<void>;
@@ -106,14 +108,14 @@ const SCREENS: Screen[] = [
   { name: 'play', path: () => '/play', board: true },
   { name: 'games', path: () => '/games' },
   { name: 'review', path: data => `/games/${data.games[0]}/analysis?ply=20`, board: true, open: healthRows },
-  { name: 'review retry', path: data => `/games/${data.games[0]}/analysis?ply=20`, board: true, open: openReviewRetry },
+  { name: 'review retry', path: data => `/games/${data.games[0]}/analysis?ply=20`, board: true, opensBoard: true, open: openReviewRetry },
   { name: 'analysis', path: () => '/analysis', board: true, open: showFactors },
   { name: 'import', path: () => '/import' },
   { name: 'training', path: () => '/training', board: true },
   // The setup screen shows no board, so it keeps the reading canvas; the round is the board page.
   { name: 'puzzles', path: () => '/puzzles' },
   // Before the round below: an active round keeps mistakes from starting.
-  { name: 'puzzles retry', path: () => '/puzzles', board: true, open: openMistakeRetry },
+  { name: 'puzzles retry', path: () => '/puzzles', board: true, opensBoard: true, open: openMistakeRetry },
   { name: 'puzzles after retry', path: () => '/puzzles', open: closeMistakeRetry },
   { name: 'puzzle round', path: () => '/puzzles', board: true, open: startPuzzle },
   { name: 'profile', path: () => '/profile' },
@@ -233,16 +235,18 @@ for (const screen of SCREENS) {
           if (!screen.board && canvas > TEXT_CANVAS) problems.push({ check: 'wide window', detail: `text page canvas ${Math.round(canvas)}px of ${size.width}px` });
         }
         if (screen.board && !('touch' in size)) {
-          const { above, overflow, unused } = await page.evaluate(({ floor }) => {
+          const { missing, above, overflow, unused } = await page.evaluate(({ floor, opened }) => {
             // A board that opened below other content sits in a board anchor that holds the focus, and the
             // page has scrolled to it (useBoardFit).
             const boards = ':is(.coach-board__frame, .play-setup__board)';
             const region = document.activeElement?.closest<HTMLElement>('main [data-board-anchor]');
             const focused = region?.querySelector<HTMLElement>(boards);
+            // A screen that opens a board must show it in a focused anchor; the page's first board is another board.
+            if (opened && !focused) return { missing: true, above: 0, overflow: 0, unused: 0 };
             const frame = focused ?? document.querySelector<HTMLElement>(`main ${boards}`);
             const column = frame?.closest<HTMLElement>('.board-workspace__board');
             const end = column?.getClientRects().length ? column : frame;
-            if (!end || !frame) return { above: 0, overflow: 0, unused: 0 };
+            if (!end || !frame) return { missing: false, above: 0, overflow: 0, unused: 0 };
             const styles = getComputedStyle(end);
             const below = (parseFloat(styles.getPropertyValue('--shell-clearance')) || 0) + (parseFloat(styles.getPropertyValue('--page-padding')) || 0);
             // Where the page shows the board: the unscrolled position for a page's first board, the scrolled one for an opened board.
@@ -253,8 +257,9 @@ for (const screen of SCREENS) {
             const atFloor = region && focused && frame.getBoundingClientRect().width <= floor + 1;
             const room = atFloor ? window.innerHeight - below - (parseFloat(getComputedStyle(region).scrollMarginTop) || 0)
               - (box.bottom - region.getBoundingClientRect().top) : 0;
-            return { above: focused ? Math.round(-box.top) : 0, overflow, unused: Math.round(room) };
-          }, { floor: BOARD_FLOOR });
+            return { missing: false, above: focused ? Math.round(-box.top) : 0, overflow, unused: Math.round(room) };
+          }, { floor: BOARD_FLOOR, opened: screen.opensBoard ?? false });
+          if (missing) problems.push({ check: 'board fit', detail: 'no board in a focused board anchor after the board opened' });
           if (above > 0) problems.push({ check: 'board fit', detail: `the board's column starts ${above}px above the window` });
           if (overflow > 0) problems.push({ check: 'board fit', detail: `the board's column ends ${overflow}px too low for the window` });
           if (unused > UNUSED) problems.push({ check: 'board fit', detail: `the board stays at the ${BOARD_FLOOR}px floor with ${unused}px of the window unused under its column` });
