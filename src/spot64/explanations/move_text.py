@@ -56,14 +56,15 @@ _INDEPENDENT_INTRO = re.compile(
 _LEADING_TIME = re.compile(rf"(?:^|(?P<boundary>[.!?;\n]))\s*(?P<time>{_TIMING})\s*\Z", re.I)
 _TIMED_ASIDE = rf"(?=[(,–—-]\s*{_TIMING}\b){_ASIDE}"
 _SPACE = rf"(?:\s*(?:{_ASIDE}\s*)+|\s+)"
-_RELATIVE_ADVERB = r"(?:afterwards?|later|subsequently|earlier|beforehand|previously)"
-_MOVE_ADVERB = (
-    rf"(?:{_RELATIVE_ADVERB}|immediately|directly|quietly|quickly|calmly|carefully|accurately|"
-    r"now|next|here|first|then|at once|straight away)"
-)
+_NEXT_PLY = r"(?:(?:immediately|directly)(?:\s+afterwards?)?|next|then|at once|straight away)"
+_EARLIER = r"(?:earlier|beforehand|previously)"
+_RELATIVE_ADVERB = rf"(?:{_NEXT_PLY}|{_EARLIER}|afterwards?|later|subsequently)"
+_MOVE_ADVERB = rf"(?:{_RELATIVE_ADVERB}|quietly|quickly|calmly|carefully|accurately|now|here|first)"
 _WHEN = re.compile(rf"\b{_RELATIVE_ADVERB}\b", re.I)
 _ACTOR = re.compile(r"\b(?:white|black)\b", re.I)
-_WHEN_AFTER_MOVE = re.compile(rf"\s*,?\s*(?P<when>{_RELATIVE_ADVERB}|next)\b", re.I)
+_WHEN_AFTER_MOVE = re.compile(
+    rf"\s+(?P<when>{_RELATIVE_ADVERB})(?=\s*(?:[,;.!?)]|$)|\s+and\b)", re.I
+)
 _MODIFIERS = rf"(?:(?:{_MOVE_ADVERB}|{_PLACE}){_SPACE})*"
 _CONTINUATION_VERB = r"(?:repl(?:y|ies|ied)|answer(?:s|ed)?|continu(?:e|es|ed)|respond(?:s|ed)?)"
 _BETWEEN = rf"{_SPACE}{_MODIFIERS}"
@@ -156,6 +157,20 @@ def without_verified_check_notes(text: str) -> str:
     return _ANNOTATED_CHECK.sub(r"\g<move>", text)
 
 
+def _actor_words(text: str) -> str:
+    """Keep actor qualifications when removing punctuation around an aside."""
+
+    def unquote(match: re.Match[str]) -> str:
+        words = match[0][1:-1].strip()
+        if not _ACTOR.search(words) or re.fullmatch(
+            r"(?:white|black)['’]s\s+best-known\s+defen[cs]e", words, re.I
+        ):
+            return " "
+        return " " + words + " "
+
+    return _ASIDES.sub(unquote, text)
+
+
 def _event_time(connector: str) -> str | None:
     """Read the stated order of two moves, including active and passive verbs."""
     match = _EVENT_TIME.fullmatch(connector)
@@ -243,7 +258,7 @@ class DisplayedLine:
                 return {i for i in possible if self.plies[i].board.turn == side}
             return set()
         if played := re.fullmatch(
-            r"\s*(?:(?:is|was)\s+played\s+)?by\s+(white|black)\s*", words, re.I
+            r"\s*(?:(?:(?:is|was)\s+)?played\s+)?by\s+(white|black)\s*", words, re.I
         ):
             return {
                 i for i in possible if self.plies[i].board.turn == (played[1].lower() == "white")
@@ -284,7 +299,7 @@ class DisplayedLine:
                 if previous_end is not None
                 else None
             )
-            actor_gap = _ASIDES.sub(" ", text[actor_cursor : token.start()])
+            actor_gap = _actor_words(text[actor_cursor : token.start()])
             if previous_end is not None and (boundary := _CLAUSE_END.search(actor_gap)):
                 possible = self._plies_for_final_actor(actor_gap[: boundary.start()], possible)
                 if not possible:
@@ -413,8 +428,22 @@ class DisplayedLine:
             relative = _WHEN.findall(cue_words)
             if _WHEN.fullmatch(intro.strip(", ")):
                 relative.append(intro.strip(", "))
-            if suffix_when := _WHEN_AFTER_MOVE.match(text, cursor):
+            if suffix_when := _WHEN_AFTER_MOVE.match(text, ordinal.end() if ordinal else cursor):
                 relative.append(suffix_when["when"])
+            modifiers = " ".join((token["prefix"], cue, token["suffix_asides"]))
+            asides = list(_ASIDES.finditer(modifiers))
+            # A parenthetical qualification still belongs to its move.
+            # Check it here, before using adjacency, ordinal or side.
+            suffix = text[ordinal.end() if ordinal else cursor :].lstrip()
+            if suffix.startswith(("(", "—", "–")) and (aside := _ASIDES.match(suffix)):
+                if not _TOKEN.search(aside[0]):
+                    asides.append(aside)
+            for aside in asides:
+                contents = aside[0][1:-1].strip()
+                if _WHEN.search(contents) and not _TOKEN.search(contents):
+                    if not _WHEN.fullmatch(contents):
+                        return False
+                    relative.append(contents)
             if continued_leading:
                 leading_bounds.append((leading_time, possible))
             elif timing:
@@ -471,9 +500,9 @@ class DisplayedLine:
                 ):
                     indices = {i for i in indices if any(i > j for j in possible)}
             for modifier in relative:
-                if modifier.lower() == "next":
-                    indices.intersection_update(j + 1 for j in possible)
-                elif modifier.lower() in {"earlier", "beforehand", "previously"}:
+                if re.fullmatch(_NEXT_PLY, modifier, re.I):
+                    indices.intersection_update({j + 1 for j in possible} if possible else {0})
+                elif re.fullmatch(_EARLIER, modifier, re.I):
                     indices = {i for i in indices if any(i < j for j in possible)}
                 else:
                     indices = {i for i in indices if any(i > j for j in possible)}
@@ -487,9 +516,10 @@ class DisplayedLine:
             )
             # A parenthesis can introduce the instruction, interrupt it or
             # follow its move. Each placement qualifies the same candidate ply.
-            modifiers = " ".join((token["prefix"], cue, token["suffix_asides"]))
-            for aside in _ASIDES.finditer(modifiers):
+            for aside in asides:
                 clauses = _RELATIVE_TIME.split(aside[0][1:-1])
+                if len(clauses) == 1 and not _TOKEN.search(clauses[0]):
+                    indices = self._plies_for_final_actor(_actor_words(aside[0]), indices)
                 if not self._supports_moves(clauses[0], available):
                     return False
                 # A move played after an event needs that event earlier in
@@ -518,7 +548,7 @@ class DisplayedLine:
             actor_cursor = cursor
             previous_ordinal_end = ordinal.end() if ordinal else (cursor if positions else None)
         if previous_end is not None:
-            tail = _CLAUSE_END.split(_ASIDES.sub(" ", text[actor_cursor:]), maxsplit=1)[0]
+            tail = _CLAUSE_END.split(_actor_words(text[actor_cursor:]), maxsplit=1)[0]
             if not self._plies_for_final_actor(tail, possible):
                 return False
         return not _CUE_PLY.search(text, ordinal_cursor)
