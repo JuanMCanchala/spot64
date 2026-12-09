@@ -1,7 +1,27 @@
 {
   "provenance": {
-    "commit": "8357e2c5981d303a8645984815943c6d352485f6",
-    "dirty": false
+    "commit": "5771a31f4dde998c95f799391a5b46fb44a5549b",
+    "dirty": false,
+    "inputs_sha256": {
+      "factor-clusters-v1/signed-score-patterns/half-pawn/big-cluster/four-tests/explore-56/assignments.csv": "c3778db9d755a48ac521432d7bf7d47f6644532bd6d8070245d127c75369e2c1",
+      "factor-clusters-v1/signed-score-patterns/half-pawn/big-cluster/four-tests/explore-56/motif-map/review/all-groups.html": "38aa0d0f17e98b9d52ea3f0426a280f00307ff2476dd8080a26425ec8d6ecc97",
+      "coach-experiment-v1/game_split.csv": "41690f370e9bfcc5ccbad8bbc8e4b471c161403f8cfed50a42631b17824b8294",
+      "registry.sqlite": "3242e77fb699e83d71da99d83551682f99f12d43d6286e8e30138d85e6607f75"
+    },
+    "engine": {
+      "contempt": 0,
+      "depth": 12,
+      "fresh_hash": true,
+      "hash_mib": 16,
+      "multipv": 1,
+      "name": "Stockfish 11 64 POPCNT",
+      "python_chess": "1.11.2",
+      "sha256": "4d3ae69a83fe356e9a20e33bbbebbec839e7f122e9048d4a182c0a21f1049474",
+      "threads": 1
+    },
+    "network_sha256": null,
+    "evidence_plies": 12,
+    "config_sha256": "c6ecf14cac669b4c858a4c26914f2155e6c1e30186b81d487807c5a1ace329ad"
   },
   "cases": [
     {
@@ -155,7 +175,7 @@
         "g5e3",
         "d1e3"
       ],
-      "explanation": "20...Nxd1+ takes the queen on d1 and moves Black’s knight out of the way, so the bishop on e3 gives check. White must answer the check with 21. Bxe3, and the knight takes the bishop on e3 with 21...Nxe3.",
+      "explanation": "20...Nxd1+ takes the queen on d1 and moves Black’s knight out of the way, so the bishop on e3 gives check. White answers the check with 21. Bxe3, and the knight takes the bishop on e3 with 21...Nxe3.",
       "book_notes": [
         {
           "white": "Kennedy, Hugh Alexander",

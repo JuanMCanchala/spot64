@@ -4,23 +4,25 @@ Groups 1, 12 and 24 now try three tactical readings when their own reading finds
 
 | Reading | What the displayed line must show | Gained positions |
 | --- | --- | ---: |
-| Double attack | One move attacks two pieces (or the king and a piece). The same piece takes one of them on its next move. From then to the 12th ply, the favoured side keeps a gain of at least two points of material. | 239 |
-| Defence that works | The side the engine does not favour makes a non-capturing double attack, and a piece that is not one of the targets takes the attacker at once. | 20 |
-| Loose piece | The favoured side takes a piece that has no defender and that no piece can take back. From then to the 12th ply, it keeps a gain of at least two points. If the line shows how the last defender went, the text names that move. A piece that has just made a capture is excluded, because taking it back is an exchange. | 390 |
-| Discovered check | A piece moves out of the way, and the piece behind it gives check. After the reply, the moved piece takes a piece, and the gain of at least two points stays to the 12th ply. | 29 |
+| Double attack | One move attacks two pieces (or the king and a piece). The same piece takes one of them on its next move. From then to the 12th ply, the favoured side keeps a gain of at least two points of material. | 214 |
+| Defence that works | The side the engine does not favour makes a non-capturing double attack, and a piece that is not one of the targets takes the attacker at once. The next ply does not take back on that square. | 17 |
+| Loose piece | The favoured side takes a piece that has no defender and that no piece can take back. From then to the 12th ply, it keeps a gain of at least two points. The sentence is true on the shown board, or it names the move after which it is true; the piece stays undefended from that board to the capture. If that move took the last defender away, the text says how. A piece that has just made a capture is excluded, because taking it back is an exchange. | 359 |
+| Discovered check | A piece moves out of the way, and the piece behind it gives check. After the reply, the moved piece takes a piece, and the gain of at least two points stays to the 12th ply. The text says "must answer" only when one reply is legal. | 28 |
 
-Material uses pawn 1, knight 3, bishop 3, rook 5, queen 9. Every reading words only the moves up to the cited ply. The engine score still decides which side is favoured. The text only states piece moves and captures from the line.
+Material uses pawn 1, knight 3, bishop 3, rook 5, queen 9. Every gain counts from the board the player sees and from the ply before the tactic, so an earlier trade in the line is not a won piece. Every reading words only the moves up to the cited ply. The engine score still decides which side is favoured. The text only states piece moves and captures from the line.
 
 ## Results
 
-[`group-line-coverage-228.json`](group-line-coverage-228.json) is the unchanged evaluator (`evaluate_group_lines.py`) run at commit `8357e2c` with a clean tree. Its inputs, Stockfish 11 configuration and binary digest (`4d3ae69a…`) are identical to the [original replay](group-line-coverage.json), which stays as it was recorded.
+[`group-line-coverage-228-r2.json`](group-line-coverage-228-r2.json) is the unchanged evaluator (`evaluate_group_lines.py`) run at commit `5771a31` with a clean tree, after the PR #289 review. Its inputs, Stockfish 11 configuration and binary digest (`4d3ae69a…`) are identical to the [original replay](group-line-coverage.json). Both the original replay and the first #228 replay ([`group-line-coverage-228.json`](group-line-coverage-228.json), 2,307 matches at `8357e2c`) stay as they were recorded.
 
 | | Positions | Before | After | Gained | Lost |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| All positions | 29,885 | 1,629 | 2,307 | 678 | 0 |
-| Separate game families | 4,237 | 219 | 336 | 117 | 0 |
+| All positions | 29,885 | 1,629 | 2,247 | 618 | 0 |
+| Separate game families | 4,237 | 219 | 327 | 108 | 0 |
 
-In the separate families, matches cover 248 families against 160 before, still across 27 groups. The tactics are found in group 12 (17 → 128 of 432), group 24 (4 → 9 of 106) and group 1 (1 → 2 of 95).
+In the separate families, matches cover 242 families against 160 before, still across 27 groups. The tactics are found in group 12 (17 → 119 of 432), group 24 (4 → 9 of 106) and group 1 (1 → 2 of 95).
+
+Against the first #228 replay, the review fixes remove 60 explanations: gains that net less than two points from the shown board, and defences that the next ply takes back. Of the 28 discovered checks that remain, 25 say "answers" and 3, with one legal reply, say "must answer". Of the 359 loose pieces, 165 are undefended on the shown board, 69 name the move after which they are ("After …,"), and 125 name how the last defender went.
 
 <details><summary>Counts for all 56 groups</summary>
 
@@ -38,7 +40,7 @@ In the separate families, matches cover 248 families against 160 before, still a
 | 9 | 192 | 6 | 6 | 0 | 0 | 14 | 0 | 0 | 0 | 0 |
 | 10 | 574 | 4 | 4 | 0 | 0 | 77 | 2 | 2 | 0 | 0 |
 | 11 | 22 | 3 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| 12 | 2,691 | 112 | 755 | 643 | 0 | 432 | 17 | 128 | 111 | 0 |
+| 12 | 2,691 | 112 | 699 | 587 | 0 | 432 | 17 | 119 | 102 | 0 |
 | 13 | 119 | 13 | 13 | 0 | 0 | 12 | 1 | 1 | 0 | 0 |
 | 14 | 40 | 3 | 3 | 0 | 0 | 1 | 0 | 0 | 0 | 0 |
 | 15 | 74 | 7 | 7 | 0 | 0 | 2 | 0 | 0 | 0 | 0 |
@@ -50,7 +52,7 @@ In the separate families, matches cover 248 families against 160 before, still a
 | 21 | 36 | 2 | 2 | 0 | 0 | 3 | 0 | 0 | 0 | 0 |
 | 22 | 829 | 30 | 30 | 0 | 0 | 116 | 3 | 3 | 0 | 0 |
 | 23 | 1,627 | 579 | 579 | 0 | 0 | 266 | 82 | 82 | 0 | 0 |
-| 24 | 724 | 29 | 60 | 31 | 0 | 106 | 4 | 9 | 5 | 0 |
+| 24 | 724 | 29 | 56 | 27 | 0 | 106 | 4 | 9 | 5 | 0 |
 | 25 | 477 | 72 | 72 | 0 | 0 | 49 | 9 | 9 | 0 | 0 |
 | 26 | 586 | 30 | 30 | 0 | 0 | 70 | 2 | 2 | 0 | 0 |
 | 27 | 300 | 4 | 4 | 0 | 0 | 43 | 0 | 0 | 0 | 0 |
@@ -82,7 +84,7 @@ In the separate families, matches cover 248 families against 160 before, still a
 | 53 | 2,246 | 7 | 7 | 0 | 0 | 280 | 0 | 0 | 0 | 0 |
 | 54 | 675 | 20 | 20 | 0 | 0 | 115 | 4 | 4 | 0 | 0 |
 | 55 | 686 | 34 | 34 | 0 | 0 | 91 | 5 | 5 | 0 | 0 |
-| **All** | **29,885** | **1,629** | **2,307** | **678** | **0** | **4,237** | **219** | **336** | **117** | **0** |
+| **All** | **29,885** | **1,629** | **2,247** | **618** | **0** | **4,237** | **219** | **327** | **108** | **0** |
 
 </details>
 
@@ -94,7 +96,7 @@ In the separate families, matches cover 248 families against 160 before, still a
 | --- | ---: | ---: | --- |
 | Alekhine–Fahrni, Mannheim 1914 | 12 | +9.05 | 22. Nf7+ puts White’s knight on f7, where it attacks the king and the queen on h6. 22...Kc7 moves the king, and the knight takes the queen with 23. Nxh6. |
 | Greco (1620), Hoffmann's edition | 12 | −9.31 | 15...Ne2+ puts Black’s knight on e2, where it attacks the king and the queen on c3. 16. Kh1 moves the king, and the knight takes the queen with 16...Nxc3. White takes back with 17. Nxc3. |
-| Kennedy–Staunton, *The Chess-player’s Companion* | 1 | −3.20 | 20...Nxd1+ takes the queen on d1 and moves Black’s knight out of the way, so the bishop on e3 gives check. White must answer the check with 21. Bxe3, and the knight takes the bishop on e3 with 21...Nxe3. |
+| Kennedy–Staunton, *The Chess-player’s Companion* | 1 | −3.20 | 20...Nxd1+ takes the queen on d1 and moves Black’s knight out of the way, so the bishop on e3 gives check. White answers the check with 21. Bxe3, and the knight takes the bishop on e3 with 21...Nxe3. |
 | Weiss–Gossip, New York 1889 | 12 | +5.64 | 25...Rab8 takes Black’s rook away from guarding the bishop on a7. From then on, the bishop has no defender. White takes it with 27. Qxa7, and no black piece can take back on a7. |
 | Forgács–Cohn, St Petersburg 1909 (the idea fails) | 12 | +5.17 | 25...Be4 puts Black’s bishop on e4, where it attacks the rook on d3 and the queen on g6. White takes the bishop at once with 26. Nxe4, before it can take anything. |
 
@@ -104,9 +106,9 @@ The book notes agree with the lines. Alekhine marks 21. Nd6 as "forcing the win 
 
 ```sh
 uv run python -m benchmarks.factor_calibration.evaluate_group_lines "$DATASET" > /tmp/after.json
-jq -s '.[0].groups == .[1].groups' benchmarks/factor_calibration/group-line-coverage-228.json /tmp/after.json
+jq -s '.[0].groups == .[1].groups' benchmarks/factor_calibration/group-line-coverage-228-r2.json /tmp/after.json
 uv run python -m benchmarks.factor_calibration.tactic_cases "$DATASET" > /tmp/cases.json
 SPOT64_COACH_STOCKFISH_PATH=/path/to/stockfish11 uv run pytest -q tests/unit/test_group_tactics.py
 ```
 
-The replay reads the archived lines and starts no engine. It ran under a thermal guard that pauses its process group at 55 °C (CPU or GPU) and resumes it at or below 40 °C (CPU) and 30 °C (GPU); it never paused.
+The replay reads the archived lines and starts no engine. It ran under a thermal guard that pauses its process group at 55 °C (CPU or GPU) and resumes it at or below 40 °C (CPU) and 30 °C (GPU); neither run paused.
