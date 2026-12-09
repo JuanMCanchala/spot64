@@ -89,7 +89,7 @@ describe('board visualizations', () => {
       { command: 'future_command', description: 'Unsupported description' },
     ]} />);
     expect([...container.querySelectorAll('.board-visualization-description')].map(paragraph => paragraph.textContent)).toEqual(['Animation description', 'Unsupported description']);
-    expect(screen.getByRole('button', { name: 'Next line move' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Example: Animation description' })).toHaveTextContent('Play example');
   });
   it('previews animate_line without moving and retains unknown descriptions', async () => {
     const fen = new Chess().fen();
@@ -100,12 +100,12 @@ describe('board visualizations', () => {
       { command: 'future_command', description: 'Readable fallback' },
     ]} />);
     expect(screen.getByText('Readable fallback')).toBeTruthy();
-    fireEvent.click(screen.getByText('Next line move'));
+    fireEvent.click(screen.getByRole('button', { name: 'Next move' }));
     const expected = new Chess(); expected.move('e4');
     await waitFor(() => expect(ground.set).toHaveBeenLastCalledWith(expect.objectContaining({ fen: expected.fen() })));
     expect(container.querySelector('.board-visualizations line')).toHaveAttribute('stroke', 'var(--annotation-best)');
     expect(screen.getByRole('list', { name: 'Board annotations' })).toHaveTextContent('Main move: 1. Nf3');
-    fireEvent.click(screen.getByText('Show full line')); expected.move('e5');
+    fireEvent.click(screen.getByRole('button', { name: 'Next move' })); expected.move('e5');
     await waitFor(() => expect(ground.set).toHaveBeenLastCalledWith(expect.objectContaining({ fen: expected.fen() })));
     fireEvent.click(screen.getByText('Return to original position'));
     await waitFor(() => expect(ground.set).toHaveBeenLastCalledWith(expect.objectContaining({ fen })));

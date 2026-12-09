@@ -1,8 +1,9 @@
 import { useId, useState, type KeyboardEvent } from 'react';
 import { Chess } from 'chess.js';
-import type { PositionExplanationClaim } from '../api/types';
+import type { PositionExplanationClaim, Visualization } from '../api/types';
 import type { Engine } from './useEngine';
 import { evaluationLabel } from './evaluation';
+import { LinePlayback } from './LinePlayback';
 import { Button } from './Primitives';
 import { San } from './San';
 import './EnginePane.css';
@@ -14,7 +15,8 @@ interface Props {
   onPlay: (moves: string[]) => void;
   /** The claim retained by the board while a move is temporarily previewed. */
   selectedClaim?: PositionExplanationClaim;
-  onPreview: (moves: string[] | null, claim?: PositionExplanationClaim) => void;
+  /** `marks` point at what an example's move does, such as the piece it now defends. */
+  onPreview: (moves: string[] | null, claim?: PositionExplanationClaim, marks?: Visualization[]) => void;
 }
 
 const engineLineId = (index: number) => `line-${index + 1}`;
@@ -154,6 +156,8 @@ export function EnginePane({ engine, fen, onPlay, onPreview, selectedClaim }: Pr
                   <span className="analysis-line-claim__line" aria-hidden="true">{label}</span>
                   <span>{claim.text}</span>
                 </button>
+                {selected === claim && <LinePlayback fen={fen} moves={claim.moves} explanation={claim.text} label={label}
+                  active onFrame={frame => onPreview(frame.moves, claim, frame.marks)} />}
               </li>;
             })}
           </ol>

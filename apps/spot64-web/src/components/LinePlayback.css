@@ -1,0 +1,16 @@
+.line-playback { margin-block: var(--space-2); }
+.line-playback__bar { display: grid; gap: var(--space-1); }
+.line-playback__status { margin: 0; }
+.line-playback__point { font-weight: 600; }
+.line-playback__controls { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.line-playback__controls .btn { margin: 0; }
+/* Phone: the board sits above the words. While an example runs, its words and controls stay at the
+   bottom of the window, so they are on screen together with the board. */
+@media (max-width: 959px) {
+  .line-playback[data-active] .line-playback__bar {
+    /* Above the phone's own bottom bar (navigation, the play dock or the replay bar). */
+    position: fixed; inset-inline: 0; bottom: var(--shell-clearance, 0px); z-index: 6;
+    padding: var(--space-2) var(--space-3);
+    background: var(--surface); color: var(--ink); border-top: 1px solid var(--walnut-3); box-shadow: 0 -3px 10px var(--piece-lift);
+  }
+}

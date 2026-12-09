@@ -1,20 +1,25 @@
 import { useState, type ReactNode } from 'react';
 import { ApiClient } from '../api/client';
-import type { GameMoveReviewRead, ReviewBranchRead, ReviewComparisonRead } from '../api/types';
+import type { GameMoveReviewRead, ReviewBranchRead, ReviewComparisonRead, Visualization } from '../api/types';
 import { errorNotice } from './ErrorNotice';
+import { LinePlayback } from './LinePlayback';
 import { Button, LoadingLine } from './Primitives';
 
 interface Props {
   gameId: string;
   move: GameMoveReviewRead;
   preview: string[] | null;
-  onPreview: (moves: string[] | null) => void;
+  /** `marks` point at what an example's move does, such as the piece it now defends. */
+  onPreview: (moves: string[] | null, marks?: Visualization[]) => void;
 }
 
 export function ReviewMoveExplanation({ gameId, move, preview, onPreview }: Props) {
   const [result, setResult] = useState<ReviewComparisonRead | null>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<ReactNode>(null);
+  // The branch whose example the board shows; a move button or "Return to game" takes the board back.
+  const [playing, setPlaying] = useState<string | null>(null);
+  const show = (moves: string[] | null) => { setPlaying(null); onPreview(moves); };
   const explain = async () => {
     setLoading(true);
     setError(null);
@@ -31,6 +36,9 @@ export function ReviewMoveExplanation({ gameId, move, preview, onPreview }: Prop
   const branch = (title: string, line: ReviewBranchRead) => <div role="group" aria-label={title}>
     <h4>{title} · {number}{black ? '…' : '.'} {line.moves[0].san}</h4>
     <p>{line.explanation}</p>
+    <LinePlayback fen={move.source_fen} moves={line.moves.map(step => step.uci)} explanation={line.explanation} label={title}
+      active={playing === title && preview !== null}
+      onFrame={frame => { setPlaying(title); onPreview(frame.moves, frame.marks); }} />
     <details><summary>Show moves on the board</summary>
       <div className="review-explanation__moves">
         {line.moves.map((item, index) => {
@@ -38,7 +46,7 @@ export function ReviewMoveExplanation({ gameId, move, preview, onPreview }: Prop
           const label = `${number + Math.floor(half / 2)}${half % 2 ? '…' : '.'} ${item.san}`;
           const prefix = line.moves.slice(0, index + 1).map(step => step.uci);
           return <Button key={index} aria-label={`Show ${label}`} aria-pressed={preview?.length === prefix.length && prefix.every((uci, i) => uci === preview[i])}
-            onClick={() => onPreview(prefix)}>{label}</Button>;
+            onClick={() => show(prefix)}>{label}</Button>;
         })}
       </div>
     </details>
@@ -54,8 +62,8 @@ export function ReviewMoveExplanation({ gameId, move, preview, onPreview }: Prop
       {branch(result.preferred ? 'You played' : 'You played the engine’s choice', result.played)}
       {result.preferred && branch('The engine preferred', result.preferred)}
       <div className="review-explanation__moves">
-        <Button aria-pressed={preview?.length === 0} onClick={() => onPreview([])}>Before your move</Button>
-        {preview && <Button onClick={() => onPreview(null)}>Return to game</Button>}
+        <Button aria-pressed={preview?.length === 0} onClick={() => show([])}>Before your move</Button>
+        {preview && <Button onClick={() => show(null)}>Return to game</Button>}
       </div>
     </>}
   </section>;

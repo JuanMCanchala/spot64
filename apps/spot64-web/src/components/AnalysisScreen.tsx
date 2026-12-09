@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import { ApiClient, ApiRequestError, EngineUnavailableError, ensurePlayerAuthorization, getOrCreatePlayerId } from '../api/client';
 import { DEFAULT_BOT_LEVEL } from '../api/opponent';
-import type { PlaySessionRead, PositionExplanationClaim, VariantName } from '../api/types';
+import type { PlaySessionRead, PositionExplanationClaim, VariantName, Visualization } from '../api/types';
 import { VARIANT_NAMES } from '../variants';
 import { VariantAnalysisBoard } from './VariantAnalysisBoard';
 import { OwnedGameReview } from './OwnedGameReview';
@@ -114,7 +114,7 @@ function FreeAnalysisBoard({ onPlayFromHere, hidden }: Pick<AnalysisScreenProps,
   const [lineError, setLineError] = useState<ReactNode>(null);
   const [annotating, setAnnotating] = useState(readAnnotateOpen);
   const [fenInput, setFenInput] = useState(fen);
-  const [preview, setPreview] = useState<{ revision: number; moves: string[]; claim?: PositionExplanationClaim } | null>(null);
+  const [preview, setPreview] = useState<{ revision: number; moves: string[]; claim?: PositionExplanationClaim; marks?: Visualization[] } | null>(null);
   const engine = useEngine(fen, study.revision);
   const { evaluation } = engine;
   // White's chances of every position seen so far, for the graph. Positions not seen yet stay open.
@@ -232,10 +232,11 @@ function FreeAnalysisBoard({ onPlayFromHere, hidden }: Pick<AnalysisScreenProps,
         selectedPly={board.selectedPly} onSelectedPlyChange={ply => selectPosition(tree, replay.path[ply])}
         positionLabel={selected === 0 ? 'Start position.' : `After ${analysisMoveLabel(tree, selected)}.`}
         verdict={ended === null && best ? evaluationVerdict(best) : null}
+        visualizations={shownLine ? preview?.marks : undefined}
         onMove={uci => handleMoves([uci])} disabled={loading} testId="free-analysis-board" />}
       panes={<>
         <EnginePane engine={engine} fen={fen} selectedClaim={preview?.claim}
-          onPreview={(moves, claim) => setPreview(moves && { revision: study.revision, moves, claim })}
+          onPreview={(moves, claim, marks) => setPreview(moves && { revision: study.revision, moves, claim, marks })}
           onPlay={moves => {
             if (study.revision !== revision.current) return;
             try { handleMoves(moves); }
