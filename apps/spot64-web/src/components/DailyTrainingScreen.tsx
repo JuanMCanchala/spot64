@@ -6,6 +6,8 @@ import { ApiClient, LessonAttemptLimitError } from '../api/client';
 import type { LessonContext, LessonSpec, SafeOrBlunderChoice, TrainingMode, Visualization } from '../api/types';
 import { CoachBoard } from './CoachBoard';
 import { LessonExplanationText } from './LessonExplanationText';
+import { LessonTrustLabel } from './LessonTrustLabel';
+import { hintsByLevel } from '../utils/lessonHints';
 import { BoardWithPanel } from './Layout';
 import { Button, EmptyState, Panel } from './Primitives';
 import './Study.css';
@@ -174,7 +176,8 @@ export const DailyTrainingScreen: React.FC = () => {
   const lesson = sessionLessons[currentIndex];
   const context = contexts[lesson.lesson_id];
   const drill = mode === 'safe_or_blunder';
-  const hint = hintIndex >= 0 ? lesson.hints[hintIndex] : undefined;
+  const hints = hintsByLevel(lesson.hints);
+  const hint = hintIndex >= 0 ? hints[hintIndex] : undefined;
   const attemptCount = attemptsUsed[lesson.lesson_id];
   const finished = ending !== null || attemptCount >= lesson.interaction.maximum_attempts;
   const last = currentIndex === sessionLessons.length - 1;
@@ -219,8 +222,8 @@ export const DailyTrainingScreen: React.FC = () => {
           ? `${played.san} is the move from your game. The other move is the good one; the explanation is below.`
           : `${played.san} is not one of the good moves here. That was your last try; the explanation is below.`);
       } else {
-        const nextHintExists = hintIndex < lesson.hints.length - 1;
-        setHintIndex(value => Math.min(value + 1, lesson.hints.length - 1));
+        const nextHintExists = hintIndex < hints.length - 1;
+        setHintIndex(value => Math.min(value + 1, hints.length - 1));
         setHeld({ move, san: played.san, after: game.fen() });
         setFeedback(`${played.san} is not one of the good moves here.${nextHintExists ? ' A new hint is shown.' : ''}`);
       }
@@ -281,6 +284,7 @@ export const DailyTrainingScreen: React.FC = () => {
     <h2 className="lesson-instruction study-task" data-testid="lesson-instruction">
       {drill ? 'One of these is the move you played. Choose the good one.' : instruction(lesson, context)}
     </h2>
+    <LessonTrustLabel verification={lesson.verification} />
     {drill && <div role="group" aria-label="Move choices" className="study-choices">
       {moveChoices[lesson.lesson_id].map(choice => <Button key={choice.uci} aria-pressed={chosen === choice.uci}
         disabled={submitting || finished} onClick={() => void submitMove(choice.uci)}>
@@ -293,11 +297,11 @@ export const DailyTrainingScreen: React.FC = () => {
         : finished ? <Button variant="primary" data-testid="next-lesson-button" disabled={submitting}
           onClick={nextLesson}>{last ? 'Finish session' : 'Next lesson'}</Button> : null}
     </div>
-    <div role="status" aria-atomic="true">{hint !== undefined && <p className="study-hint" data-testid="lesson-hint">Hint: {hint.text}</p>}</div>
+    <div role="status" aria-atomic="true">{hint !== undefined && <p className="study-hint" data-testid="lesson-hint" data-level={hint.level}>Hint {hint.level}: {hint.text}</p>}</div>
     <p className="meta">{attemptCount} of {lesson.interaction.maximum_attempts} tries used</p>
     {drill || finished ? null : <Button data-testid="request-hint-button"
-      disabled={submitting || hintIndex >= lesson.hints.length - 1}
-      onClick={() => setHintIndex(value => Math.min(value + 1, lesson.hints.length - 1))}>
+      disabled={submitting || hintIndex >= hints.length - 1}
+      onClick={() => setHintIndex(value => Math.min(value + 1, hints.length - 1))}>
       {hintIndex < 0 ? 'Show hint' : 'Next hint'}
     </Button>}
     {finished && <section data-testid="lesson-explanation"><h3>Explanation</h3><LessonExplanationText lesson={lesson} />

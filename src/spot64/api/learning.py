@@ -225,7 +225,7 @@ def _transfer_measurement_lesson(
                 "maximum_attempts": 1,
                 "accepted_moves": [{"san": board.san(move)}],
             },
-            "verification": {"status": "verified", "engine": "transfer_catalog"},
+            "verification": {"status": "unverified", "engine": "transfer_catalog"},
         }
     )
 

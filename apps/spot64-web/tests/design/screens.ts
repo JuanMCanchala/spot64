@@ -177,7 +177,7 @@ test.describe('play', () => {
         diagnosis: { primary: 'board_awareness.hanging_piece', secondary: [], confidence: 1, evidence_refs: [] },
         objective: { type: 'tactic', instruction: 'Attack the undefended pawn.' },
         interaction: { input: 'move', maximum_attempts: 1, accepted_moves: [{ san: 'Nf3', lan: 'g1f3' }] },
-        hints: [{ text: 'Look at the e5 pawn.', visualizations: [] }], explanation: { text: 'Nf3 attacks e5 and develops a knight.' },
+        hints: [{ level: 1, kind: 'nudge', text: 'Look at the e5 pawn.', visualizations: [] }], explanation: { text: 'Nf3 attacks e5 and develops a knight.' },
         verification: { status: 'verified', engine: 'stockfish', engine_binary_digest: 'd', nodes: 1, multipv: 1, verified_at: '2026-07-31T00:00:00Z' },
         mastery: { skill_key: 'board_awareness.hanging_piece', delta: 0.1 },
       } },

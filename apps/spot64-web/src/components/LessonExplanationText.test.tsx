@@ -29,7 +29,7 @@ describe('player-facing lesson explanations', () => {
   it('replays a modern citation from the saved FEN and tolerates an invalid older citation', () => {
     const text = 'Develop the knight.';
     render(<LessonExplanationText lesson={{ ...reviewLesson, explanation: { text, claims: [
-      { text, line: ['e2e4', 'e7e5', 'g1f3'] }, { text, line: ['e2e4', 'a1a8'] },
+      { text, evidence_ref: 'line-1', disclosure_level: 1, line: ['e2e4', 'e7e5', 'g1f3'] }, { text, evidence_ref: 'line-2', disclosure_level: 1, line: ['e2e4', 'a1a8'] },
     ] } }} />);
     expect(screen.getByText(text)).toBeVisible();
     const summary = screen.getByText('Show continuation');

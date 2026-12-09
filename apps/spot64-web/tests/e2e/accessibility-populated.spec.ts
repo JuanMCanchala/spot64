@@ -11,7 +11,7 @@ const lesson = {
   diagnosis: { primary: 'tactics.fork', secondary: [], confidence: 1, evidence_refs: [] },
   objective: { type: 'tactic', instruction: `Find a developing move. ${long}` },
   interaction: { input: 'move', maximum_attempts: 2, accepted_moves: [{ san: 'e4', lan: 'e2e4' }] },
-  hints: [{ text: `Inspect the centre. ${long}`, visualizations: [] }],
+  hints: [{ level: 1, kind: 'nudge', text: `Inspect the centre. ${long}`, visualizations: [] }],
   explanation: { text: `Development helps your pieces. ${long}` },
   verification: { status: 'verified', engine: 'stockfish', engine_binary_digest: 'digest', nodes: 1, multipv: 1, verified_at: '2026-11-13T00:00:00Z' },
   mastery: { skill_key: 'tactics.fork', delta: 0.1 },
