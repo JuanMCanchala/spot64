@@ -17,6 +17,7 @@ from spot64.api.auth import require_authenticated_player
 from spot64.content import puzzle_practice
 from spot64.content.models import ContentAttempt, ContentItem, StudySession
 from spot64.content.puzzle_hints import puzzle_hint
+from spot64.content.puzzle_import import PUZZLE_LESSON_VERSIONS
 from spot64.content.puzzle_mode_models import PuzzleModeBinding
 from spot64.content.puzzle_modes import (
     PracticeMode,
@@ -148,11 +149,13 @@ def _item_and_lesson(run: PuzzleRun, session: Session) -> tuple[ContentItem, Les
         raise HTTPException(status_code=404, detail="Puzzle run not found")
     lesson = LessonSpec.model_validate(item.payload["lesson"])
     if (
-        lesson.schema_version != "0.2.0"
+        lesson.schema_version not in PUZZLE_LESSON_VERSIONS
         or lesson.source.kind != "external"
         or lesson.verification.status != "source_verified"
     ):
-        raise ValueError("Imported puzzles require a source-verified external 0.2.0 lesson")
+        raise ValueError(
+            "Imported puzzles require a source-verified external lesson of a known version"
+        )
     verify_lesson(lesson)
     return item, lesson
 

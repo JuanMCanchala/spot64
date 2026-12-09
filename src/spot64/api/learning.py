@@ -215,7 +215,7 @@ def _transfer_measurement_lesson(
         return None
     return LessonSpec.model_validate(
         {
-            "schema_version": "0.2.0",
+            "schema_version": "1.0.0",
             "lesson_id": measurement.id,
             "source": {"kind": "custom", "fen": measurement.target_fen},
             "diagnosis": {"primary": measurement.skill_id, "confidence": 1.0},

@@ -59,6 +59,7 @@ from spot64.content.models import (
     StudySession,
     UncountedContentAttempt,
 )
+from spot64.content.puzzle_import import PUZZLE_LESSON_VERSIONS
 from spot64.content.puzzle_mode_models import PuzzleModeBinding
 from spot64.content.puzzle_practice import lock_puzzle_player
 from spot64.content.puzzle_practice_models import (
@@ -1345,7 +1346,7 @@ def _puzzle_spec(item: ContentItem) -> LessonSpec:
         raise ValueError("Invalid puzzle theme metadata")
     if (
         item.domain != "puzzles"
-        or item.version != "0.2.0"
+        or item.version not in PUZZLE_LESSON_VERSIONS
         or item.skill_mapping
         or not isinstance(puzzle_id, str)
         or not puzzle_id
@@ -1366,7 +1367,7 @@ def _puzzle_spec(item: ContentItem) -> LessonSpec:
     board.push_uci(moves[0])
     spec = LessonSpec.model_validate(payload.get("lesson"))
     if (
-        spec.schema_version != "0.2.0"
+        spec.schema_version != item.version
         or spec.source.kind != "external"
         or spec.verification.status != "source_verified"
         or spec.diagnosis is not None

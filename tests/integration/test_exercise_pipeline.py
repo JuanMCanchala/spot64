@@ -1,7 +1,7 @@
 from pathlib import Path
 
 import pytest
-from chess_lesson_spec import Diagnosis
+from chess_lesson_spec import Diagnosis, check_lesson
 
 from benchmarks.diagnosis.bundle import export_reproducibility_bundle
 from spot64.explanations.templates.provider import (
@@ -21,7 +21,8 @@ async def test_exact_replay_exercise_generation() -> None:
         diagnosis=diagnosis, fen=fen, lesson_id="les_test123", accepted_moves_san=["Nc3"], hints=[]
     )
 
-    assert lesson.schema_version == "0.2.0"
+    assert lesson.schema_version == "1.0.0"
+    assert check_lesson(lesson.model_dump(mode="json")) == []
     assert lesson.diagnosis is not None
     assert lesson.source.kind == "player_game"
     assert lesson.source.fen == fen
@@ -55,6 +56,7 @@ async def test_template_explanation_provider() -> None:
     explanation = await provider.explain(diagnosis_capture, evidence=[fixture])
     assert "e4d5" in explanation.text
     assert "d5" in explanation.text
+    assert explanation.deterministic_text == explanation.text
 
     diagnosis_unknown = Diagnosis(primary="unknown.pattern", confidence=0.5, evidence_refs=[])
     with pytest.raises(ExplanationTemplateError, match="unknown.pattern"):
