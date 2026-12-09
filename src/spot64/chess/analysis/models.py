@@ -1,8 +1,11 @@
+import hashlib
+import json
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
 import chess
+from chess_lesson_spec import Explanation
 from pydantic import BaseModel, ConfigDict, PrivateAttr
 from sqlalchemy import UniqueConstraint
 from sqlmodel import JSON, Field, SQLModel
@@ -102,6 +105,18 @@ class PersistedDiagnosis(BaseModel):
     confidence: float
 
 
+def explanation_digest(explanation: Explanation | None) -> str | None:
+    """Fingerprint the text and cited lines the server accepted for a saved lesson."""
+    if explanation is None:
+        return None
+    accepted = {
+        "text": explanation.text,
+        "claims": [[c.text, c.evidence_ref, list(c.line)] for c in explanation.claims],
+    }
+    canonical = json.dumps(accepted, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
 class PersistedLessonOpportunity(SQLModel, table=True):
     id: UUID = Field(default_factory=uuid4, primary_key=True)
     game_id: UUID = Field(foreign_key="game.id", index=True)
@@ -112,6 +127,9 @@ class PersistedLessonOpportunity(SQLModel, table=True):
     verification_status: str = Field(default="unverified", index=True)
     verification_analysis_id: UUID | None = Field(default=None, index=True)
     verification_error: str | None = None
+    # SHA-256 of the explanation text and claims the server accepted when it
+    # saved this lesson. Older rows and edited text get the strict text check.
+    explanation_digest: str | None = None
 
 
 class GameMoveReview(SQLModel, table=True):

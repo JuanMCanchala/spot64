@@ -19,6 +19,7 @@ from spot64.chess.analysis.models import (
     EngineAnalysis,
     GameMoveReview,
     PersistedLessonOpportunity,
+    explanation_digest,
 )
 from spot64.chess.analysis.notifications import notify_analysis_job
 from spot64.chess.analysis.orchestration import (
@@ -424,6 +425,7 @@ async def run_analysis_for_game(
             verification_analysis_id=source_analysis.id,
             verification_status="verified",
             lesson_spec=lesson.model_dump(mode="json"),
+            explanation_digest=explanation_digest(lesson.explanation),
         )
         session.add(persisted)
         if counts_for_progress:

@@ -10,7 +10,12 @@ import chess
 from chess_lesson_spec import ExplanationClaim, LessonSpec
 from sqlmodel import Session, select
 
-from spot64.chess.analysis.models import EngineAnalysis, GameMoveReview, PersistedLessonOpportunity
+from spot64.chess.analysis.models import (
+    EngineAnalysis,
+    GameMoveReview,
+    PersistedLessonOpportunity,
+    explanation_digest,
+)
 from spot64.chess.games.models import Game
 from spot64.chess.positions.models import Position
 from spot64.chess.variants import (
@@ -542,6 +547,11 @@ def check_saved_replays(
     # The narrator has already attributed every part of a joined summary.
     # A separately written overview still needs checking alongside the claim.
     separate_summary = "" if summary == joined_claim_text(claims) else summary
+    # Text the server accepted when it saved the lesson keeps its verified
+    # lines. Only changed or foreign text needs the strict word check.
+    accepted = opportunity.explanation_digest is not None and (
+        opportunity.explanation_digest == explanation_digest(explanation)
+    )
     for index, claim in enumerate(claims):
         if claim.line and not (
             board is not None
@@ -550,8 +560,8 @@ def check_saved_replays(
                 board,
                 by_id[claim.evidence_ref],
                 claim.line,
-                claim.text,
-                summary=separate_summary,
+                "" if accepted else claim.text,
+                summary="" if accepted else separate_summary,
             )
         ):
             claims[index] = claim.model_copy(update={"line": ()})

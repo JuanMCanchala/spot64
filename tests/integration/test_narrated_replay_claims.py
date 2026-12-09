@@ -1,16 +1,21 @@
-"""A new narrated claim keeps its replay through the real analysis path (#230)."""
+"""A new narrated claim keeps its replay through the real analysis path (#230).
+
+Edited saved text loses the replay and keeps its words: the approved fallback.
+"""
 
 from __future__ import annotations
 
+import copy
 import re
 from typing import Any
 
 import chess
 import pytest
 from fastapi.testclient import TestClient
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 import spot64.chess.analysis.jobs as jobs
+from spot64.chess.analysis.models import PersistedLessonOpportunity
 from spot64.chess.games.models import Game
 from spot64.explanations.move_text import DisplayedLine
 from spot64.explanations.score_text import supports_stated_score
@@ -78,6 +83,22 @@ class _Narrator:
             None,
         ),
         # Sentences that state no score keep the replay of the move they name.
+        # The first six are the review table of comment 7536904100.
+        (FOOLS_MATE, "{move:?:e4} is the better move.", "e4 is the better move.", "e4"),
+        (
+            FOOLS_MATE,
+            "{move:?:e4} would have claimed the centre.",
+            "e4 would have claimed the centre.",
+            "e4",
+        ),
+        (FOOLS_MATE, "{move:?:e4} was a calmer move.", "e4 was a calmer move.", "e4"),
+        (
+            FOOLS_MATE,
+            "Instead, {move:?:e4} claims the centre.",
+            "Instead, e4 claims the centre.",
+            "e4",
+        ),
+        (FOOLS_MATE, "You could play {move:?:e4}.", "You could play e4.", "e4"),
         (FOOLS_MATE, "{move:?:e4} claims the centre.", "e4 claims the centre.", "e4"),
         (MIRRORED, "{move:?:Nf3} develops calmly.", "Nf3 develops calmly.", "Nf3"),
     ],
@@ -91,25 +112,8 @@ async def test_new_narrated_claim_keeps_its_replay(
     shown: str,
     line: str | None,
 ) -> None:
-    async def provider(*_: object) -> LocalNarratorProvider:
-        return LocalNarratorProvider(_Narrator(template))  # type: ignore[arg-type]
-
-    monkeypatch.setattr(jobs, "read_local_explanation_provider", provider)
-    registry = PluginRegistry()
-    register_seeded_detectors(registry)
-    token = client.post("/v1/players", json={"id": "narrated"}).json()["access_token"]
-    game = Game(pgn="", headers={}, moves=moves, owner_color="white", owner_player_id="narrated")
-    db_session.add(game)
-    db_session.commit()
-    await jobs.run_analysis_for_game(game, db_session, registry)
-
-    response = client.get(
-        f"/v1/games/{game.id}/learning-opportunities",
-        params={"player_id": "narrated"},
-        headers={"Authorization": f"Bearer {token}"},
-    )
-    assert response.status_code == 200
-    lessons: list[dict[str, Any]] = response.json()["lessons"]
+    game, token = await _analyse(client, db_session, monkeypatch, moves, template)
+    lessons = _lessons(client, game, token)
     assert len(lessons) == 1
     claim = lessons[0]["explanation"]["claims"][0]
     assert claim["text"] == shown
@@ -122,6 +126,67 @@ async def test_new_narrated_claim_keeps_its_replay(
     for uci in claim["line"][:-1]:
         board.push_uci(uci)
     assert board.san(chess.Move.from_uci(claim["line"][-1])) == line
+
+
+@pytest.mark.asyncio
+async def test_edited_saved_text_falls_back_to_text_only(
+    client: TestClient,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    game, token = await _analyse(
+        client, db_session, monkeypatch, FOOLS_MATE, "{move:?:e4} is the better move."
+    )
+    opportunity = db_session.exec(
+        select(PersistedLessonOpportunity).where(PersistedLessonOpportunity.game_id == game.id)
+    ).one()
+    assert opportunity.explanation_digest is not None
+    # Text that no validator accepted gets the strict word check again.
+    edited = "e4 would have claimed the centre."
+    spec = copy.deepcopy(opportunity.lesson_spec)
+    spec["explanation"]["text"] = edited
+    spec["explanation"]["claims"][0]["text"] = edited
+    opportunity.lesson_spec = spec
+    db_session.add(opportunity)
+    db_session.commit()
+
+    lessons = _lessons(client, game, token)
+    assert len(lessons) == 1
+    claim = lessons[0]["explanation"]["claims"][0]
+    assert claim["text"] == edited
+    assert claim["line"] == []
+
+
+async def _analyse(
+    client: TestClient,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    moves: list[str],
+    template: str,
+) -> tuple[Game, str]:
+    async def provider(*_: object) -> LocalNarratorProvider:
+        return LocalNarratorProvider(_Narrator(template))
+
+    monkeypatch.setattr(jobs, "read_local_explanation_provider", provider)
+    registry = PluginRegistry()
+    register_seeded_detectors(registry)
+    token = client.post("/v1/players", json={"id": "narrated"}).json()["access_token"]
+    game = Game(pgn="", headers={}, moves=moves, owner_color="white", owner_player_id="narrated")
+    db_session.add(game)
+    db_session.commit()
+    await jobs.run_analysis_for_game(game, db_session, registry)
+    return game, token
+
+
+def _lessons(client: TestClient, game: Game, token: str) -> list[dict[str, Any]]:
+    response = client.get(
+        f"/v1/games/{game.id}/learning-opportunities",
+        params={"player_id": "narrated"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 200
+    lessons: list[dict[str, Any]] = response.json()["lessons"]
+    return lessons
 
 
 @pytest.mark.parametrize(

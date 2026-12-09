@@ -11,7 +11,11 @@ from sqlmodel import Session, select
 
 from spot64.api.models import PlayerProfile
 from spot64.chess.analysis.jobs import _resolve_pattern_detectors
-from spot64.chess.analysis.models import EngineAnalysis, PersistedLessonOpportunity
+from spot64.chess.analysis.models import (
+    EngineAnalysis,
+    PersistedLessonOpportunity,
+    explanation_digest,
+)
 from spot64.chess.games.ingestion import resolve_position
 from spot64.chess.games.models import Game
 from spot64.chess.positions.models import Position
@@ -187,6 +191,7 @@ async def prepare_coach_interruption(
         owner_generation,
     )
     prepared.opportunity.lesson_spec = lesson.model_dump(mode="json")
+    prepared.opportunity.explanation_digest = explanation_digest(lesson.explanation)
     return prepared
 
 
@@ -316,6 +321,7 @@ async def _prepare_coach_interruption(
         source_position_id=source_position.id,
         player_id=player_id,
         lesson_spec=lesson.model_dump(mode="json"),
+        explanation_digest=explanation_digest(lesson.explanation),
         verification_status=lesson.verification.status,
         verification_analysis_id=objective_analysis.id,
     )
