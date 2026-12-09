@@ -25,11 +25,25 @@ describe('board visualizations', () => {
   it('marks every square of a highlight_region from the side shown', () => {
     const region = [{ command: 'highlight_region', description: 'Centre', squares: ['d4', 'e4', 'd5', 'e5'] }];
     const view = render(<BoardVisualizations fen={new Chess().fen()} orientation="white" visualizations={region} />);
-    const corners = () => [...screen.getByLabelText('Centre').querySelectorAll('rect')].map(rect => `${rect.getAttribute('x')},${rect.getAttribute('y')}`);
+    const corners = () => [...screen.getByLabelText('Centre').querySelectorAll('[data-square] > rect[fill="var(--board-mark)"]')]
+      .map(rect => `${rect.getAttribute('x')},${rect.getAttribute('y')}`);
     expect(corners()).toEqual(['37.5,50', '50,50', '37.5,37.5', '50,37.5']);
-    expect(screen.getByLabelText('Centre').querySelector('rect')).toHaveAttribute('fill', 'var(--board-mark)');
     view.rerender(<BoardVisualizations fen={new Chess().fen()} orientation="black" visualizations={region} />);
     expect(corners()).toEqual(['50,37.5', '37.5,37.5', '50,50', '37.5,50']);
+  });
+  it('draws a region square with the same tint, ring and halo as a highlighted square', () => {
+    const mark = (command: string) => {
+      const { container, unmount } = render(<BoardVisualizations fen={new Chess().fen()} orientation="white"
+        visualizations={[{ command, description: 'Mark', squares: ['e4'] }]} />);
+      // The clip id holds React's per-render id; everything else must match.
+      const markup = container.querySelector('[data-square="e4"]')!.outerHTML.replace(/id="[^"]*"|url\(#[^)]*\)/g, '');
+      unmount();
+      return markup;
+    };
+    const region = mark('highlight_region');
+    expect(region).toContain('data-ring="ring"');
+    expect(region).toContain('data-ring="halo"');
+    expect(region).toBe(mark('highlight_square'));
   });
   it('draws friendly defenders with orientation-correct coordinates', () => {
     const fen = '4k3/8/8/8/4P3/3P4/8/4K3 w - - 0 1';
