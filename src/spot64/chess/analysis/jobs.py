@@ -21,6 +21,7 @@ from spot64.chess.analysis.models import (
     PersistedLessonOpportunity,
 )
 from spot64.chess.analysis.notifications import notify_analysis_job
+from spot64.chess.analysis.only_moves import search_second_lines, second_line_fens
 from spot64.chess.analysis.orchestration import (
     FastPassConfig,
     FastPassOrchestrator,
@@ -148,6 +149,15 @@ async def run_analysis_for_game(
     san_moves = uci_moves_to_san(game.moves, initial_fen)
     fast_pass = await orchestrator.run_fast_pass(san_moves, initial_fen)
     candidates = fast_pass.candidates
+    # The second line for only-moves, through the batch pool only: the per-call
+    # adapter would start one engine process per position. Without it, the
+    # review shows only-moves as unavailable.
+    if pool_manager is not None:
+        await search_second_lines(
+            adapter,
+            second_line_fens(initial_fen, analyzed_moves),
+            concurrency=pool_manager.batch_pool.concurrency,
+        )
     focused_orchestrator = FocusedPassOrchestrator(
         adapter,
         FocusedPassConfig(
